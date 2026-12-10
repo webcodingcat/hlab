@@ -16,6 +16,9 @@ playwright-report/
 # Scratch folder of the wcc feasibility check
 .project/research/experiments/
 
+# Phase folders of wcc, local to a checkout
+.project/phases/
+
 # Local tool and editor state
 .claude/settings.local.json
 .claude/worktrees/

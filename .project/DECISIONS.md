@@ -5,6 +5,7 @@ here, as long as it holds. Newest entries first.
 
 Format:
 
+```
 ## <date> <short title>
 
 - Type: decision | assumption | change | approval
@@ -13,6 +14,7 @@ Format:
 - Why: <one sentence>
 - Cost of change: low | medium | high
 - Replaces: <date> <title of the earlier entry>   (only if it replaces one)
+```
 
 The cost is high when a later change needs a migration or breaks something
 others already use: data schema, file and save formats, public URLs and
@@ -20,12 +22,22 @@ interfaces, authentication. Claude never takes such decisions alone. They are
 taken with the approval of the spec or by an answer from the user.
 
 An entry that revokes or changes an earlier one states in full what holds
-now, names the earlier entry under `Replaces:`, and the earlier entry moves
-unchanged to DECISIONS-DONE.md, so this file holds only what is valid.
+now, names the earlier entry under `Replaces:`, and the earlier entry is
+deleted, so this file holds only what is valid.
 
 Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
+
+<!-- Entries follow below this line, newest first. -->
+
+## 2026-12-10 Upgrade to wcc 0.40.0
+
+- Type: approval
+- Phase: upgrade
+- What: project files brought from wcc 0.36.0 to 0.40.0: rules in CLAUDE.md in the template's wording, the single command `/wcc:project` in place of the earlier commands, ROADMAP-DONE.md, DECISIONS-DONE.md and BACKLOG-DONE.md deleted (the git history keeps them), `.project/phases/` in `.gitignore`, headers of STATUS.md, ROADMAP.md, BACKLOG.md and DECISIONS.md from the templates.
+- Why: the skills of the installed version search for these keys and rules
+- Cost of change: low
 
 ## 2026-11-26 Upgrade to wcc 0.35.1
 
@@ -75,21 +87,21 @@ in ARCHITECTURE.md or the plan.
 - Why: the old pinned files are no longer published or archived anywhere and may not be committed, so a fresh runner could not get them (user's answer to Q1 of phase 30).
 - Cost of change: low
 
-## 2026-11-25 Releases through /wcc:release, phases do not push
+## 2026-11-25 Releases through /wcc:project, phases do not push
 
 - Type: change
 - Phase: change
-- What: phase 30 creates `webcodingcat/hlab` (Apache-2.0) private, pushes `main` with its history unchanged and builds the CI workflow for every push to `main` and pull request against `main` (build, Go tests, lint, frontend unit tests, installer build) and the release workflow for a tag `vX.Y.Z`, but publishes no release; the user makes the repository public; phases do not push, from milestone 2 on they run on `wcc/milestone-<n>`, only what `/wcc:release` merges reaches `main`, and `/wcc:release` publishes each version (first v0.1.0) as "Release" in SPEC.md describes; a phase still reads the last CI run of `main` at its start.
-- Why: the user wants releases made by `/wcc:release` rather than inside a phase, and decides the publication of the repository themselves.
+- What: phase 30 creates `webcodingcat/hlab` (Apache-2.0) private, pushes `main` with its history unchanged and builds the CI workflow for every push to `main` and pull request against `main` (build, Go tests, lint, frontend unit tests, installer build) and the release workflow for a tag `vX.Y.Z`, but publishes no release; the user makes the repository public; phases do not push, from milestone 2 on they run on `wcc/milestone-<n>`, only what `/wcc:project` merges reaches `main`, and `/wcc:project` publishes each version (first v0.1.0) as "Release" in SPEC.md describes; a phase still reads the last CI run of `main` at its start.
+- Why: the user wants releases made by `/wcc:project` rather than inside a phase, and decides the publication of the repository themselves.
 - Cost of change: low
 - Replaces: 2026-11-25 Repository, CI and releases on GitHub
 
-## 2026-11-25 Approval: Claude creates the private repository and releases with /wcc:release
+## 2026-11-25 Approval: Claude creates the private repository and releases with /wcc:project
 
 - Type: approval
 - Phase: change
-- What: the user approved that Claude creates `webcodingcat/hlab` private with `gh` and pushes `main` in phase 30, and that `/wcc:release` pushes `main` and the version tag and has the release workflow publish the release; the user makes the repository public.
-- Why: the user keeps the publication of the repository and lets releases go through `/wcc:release`.
+- What: the user approved that Claude creates `webcodingcat/hlab` private with `gh` and pushes `main` in phase 30, and that `/wcc:project` pushes `main` and the version tag and has the release workflow publish the release; the user makes the repository public.
+- Why: the user keeps the publication of the repository and lets releases go through `/wcc:project`.
 - Cost of change: low
 - Replaces: 2026-11-25 Approval: Claude creates the repository, pushes and releases
 
@@ -187,7 +199,7 @@ in ARCHITECTURE.md or the plan.
 - Type: change
 - Phase: feedback
 - What: the CA trust switch, its removal at uninstall and the `.wslconfig` reading use the interactive user: the user at the console, else the user of the single active Remote Desktop session; with several such sessions and nobody at the console the switch stays pending as before.
-- Why: the user chose it in /wcc:report after the WSL part of the trust switch never ran in vmconnect's enhanced session, which a developer working over Remote Desktop would hit too.
+- Why: the user chose it in /wcc:project after the WSL part of the trust switch never ran in vmconnect's enhanced session, which a developer working over Remote Desktop would hit too.
 - Cost of change: low
 
 ## 2026-11-25 Setup bundle uses the hyperlink theme with an empty licence URL
@@ -227,7 +239,7 @@ in ARCHITECTURE.md or the plan.
 - Type: change
 - Phase: feedback
 - What: `scripts/release-check-vm.ps1` (development machine, elevated; parameters for the VM name, the Windows ISO, its language and the VM folder) creates a test VM in one call, from the VM with its sizes up to the checkpoint `fresh`, and `scripts/release-check-dev-tools.ps1` (inside the development test VM, elevated) installs the tools of the installer suite and clones the repository bundle; the answer file they build runs the whole Windows setup (language from the ISO language parameter, disk layout for a Generation 2 VM, Windows 11 Pro without activation, licence terms, local account, privacy screens) and, through a one-time automatic sign-in and first-logon commands, enables Hyper-V and restarts; `docs/development/release-checks.md` describes the calls instead of copy-and-paste blocks.
-- Why: the user asked for it in /wcc:report after a pasted block lost its password prompt to the pasted text and went on after an error; a script asks properly, stops at the first error and can be repeated.
+- Why: the user asked for it in /wcc:project after a pasted block lost its password prompt to the pasted text and went on after an error; a script asks properly, stops at the first error and can be repeated.
 - Cost of change: low
 - Replaces: 2026-11-25 Windows in the test VMs installed fully by the answer file
 
@@ -917,7 +929,7 @@ in ARCHITECTURE.md or the plan.
 - Type: decision
 - Phase: change
 - What: Faults are served at `/mgmt/v1/faults` and `/mgmt/v1/projects/{name}/faults` with the fault object of ARCHITECTURE.md (kinds `server_crash`, `server_freeze`, `network`, `latency`, `api_error`, `rate_limit`, `volume_unavailable`, `disk_slow`, `storage_box_unavailable` and their parameter names), as `hlab fault create|list|delete`, as the MCP tools `fault_create`, `fault_list` and `fault_delete`, and to the appliance as `agentapi.Config.Faults`; `api_error` draws one value per matching request in arrival order from a `math/rand/v2` PCG seeded with the fault's seed, and reads are GET and HEAD.
-- Why: The user chose the kinds, parameters, seeds and ways of control in /wcc:change on 2026-11-24 (`decisions/fault-injection.md`); these shapes carry them, and scripts and tests will depend on them.
+- Why: The user chose the kinds, parameters, seeds and ways of control in /wcc:project on 2026-11-24 (`decisions/fault-injection.md`); these shapes carry them, and scripts and tests will depend on them.
 - Cost of change: high
 
 ## 2026-11-24 A network cut also cuts the appliance's services
@@ -2581,7 +2593,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: approval
 - Phase: upgrade
-- What: project files brought from wcc 0.32.13 to 0.32.15: waiting-step deadline rule in CLAUDE.md, `Replaces:` format and DECISIONS-DONE.md with three revoked entries, template key names in SPEC.md and UI-SPEC.md.
+- What: project files brought from wcc 0.32.13 to 0.32.15: waiting-step deadline rule in CLAUDE.md, `Replaces:` format, three revoked entries removed, template key names in SPEC.md and UI-SPEC.md.
 - Why: the skills of the installed version search for these keys and rules
 - Cost of change: low
 
@@ -2726,7 +2738,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: approval
 - Phase: upgrade
-- What: project files brought from wcc 0.32.12 to 0.32.13: `/wcc:feedback` renamed to `/wcc:report` in STATUS.md and ROADMAP.md.
+- What: project files brought from wcc 0.32.12 to 0.32.13: the feedback command renamed in STATUS.md and ROADMAP.md.
 - Why: the skills of the installed version search for these keys and rules
 - Cost of change: low
 
@@ -3159,7 +3171,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: approval
 - Phase: upgrade
-- What: The user confirmed the Go module path `github.com/webcodingcat/hlab`, which /wcc:prepare had taken from a sibling folder before the rule "work from this repository only" existed.
+- What: The user confirmed the Go module path `github.com/webcodingcat/hlab`, which /wcc:project had taken from a sibling folder before the rule "work from this repository only" existed.
 - Why: user's choice.
 - Cost of change: low
 
@@ -3184,7 +3196,7 @@ in ARCHITECTURE.md or the plan.
 - Type: approval
 - Phase: spec
 - What: The user approved REQUIREMENTS, SPEC, ARCHITECTURE, UI-SPEC and ROADMAP with all decisions of cost high listed in the summary, the test levels and the design changes from E1 (private VLAN) and E9 (CDP port in the e2e build).
-- Why: approval step of /wcc:spec.
+- Why: approval step of /wcc:project.
 - Cost of change: low
 
 ## 2026-11-18 Guest-visible identifiers
@@ -5409,7 +5421,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: approval
 - Phase: upgrade
-- What: project files brought from wcc 0.33.0 to 0.34.0: version line only; the "Release" section that SPEC.md now needs follows with `/wcc:change`.
+- What: project files brought from wcc 0.33.0 to 0.34.0: version line only; the "Release" section that SPEC.md now needs follows with `/wcc:project`.
 - Why: the skills of the installed version search for these keys and rules
 - Cost of change: low
 
@@ -5417,7 +5429,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: approval
 - Phase: upgrade
-- What: project files brought from wcc 0.35.1 to 0.36.0: version line, the keys "End users" and "Developers" in IDEA.md "Documentation" in the template's form; the section "Repository and publication" that IDEA.md now needs follows with `/wcc:change`.
+- What: project files brought from wcc 0.35.1 to 0.36.0: version line, the keys "End users" and "Developers" in IDEA.md "Documentation" in the template's form; the section "Repository and publication" that IDEA.md now needs follows with `/wcc:project`.
 - Why: the skills of the installed version search for these keys and rules
 - Cost of change: low
 

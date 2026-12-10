@@ -138,7 +138,7 @@ appear here, only names.
 - No account is needed to build, run or test HLab; API tokens are
   generated locally. The project has no environment variables with secrets
   and no `.env.example`.
-- Publishing only (phase 30 and `/wcc:release`): the user's
+- Publishing only (phase 30 and `/wcc:project`): the user's
   GitHub CLI login (`gh auth status`, account with rights to create and
   push to repositories of the organisation `webcodingcat`; git over SSH
   with the user's key). The credential stays with `gh` and git; the
@@ -227,7 +227,7 @@ appear here, only names.
     with administrator rights. This cannot be avoided. Users never get a
     prompt: the installer (elevated once) gives Interactive Users the right
     to start and stop the service and to use the management pipe.
-  - Development: once per machine, `/wcc:prepare` asks the user to run
+  - Development: once per machine, `/wcc:project` asks the user to run
     `scripts/dev-setup.ps1` in an elevated terminal. It runs `hlabd install
     --dev`, which registers the service `hlab-dev` (profile `dev`, see
     ARCHITECTURE.md "Profiles") with `bin\hlabd.exe` of the working copy and
@@ -292,8 +292,8 @@ appear here, only names.
   setup programs are not signed; the user guide explains the SmartScreen
   warning.
 - Phases do not push. From milestone 2 on they run on the branch
-  `wcc/milestone-2` (and so on); only what `/wcc:release` merges reaches
-  `main`. At its start a `/wcc:phase` reads the last CI run of `main` with
+  `wcc/milestone-2` (and so on); only what `/wcc:project` merges reaches
+  `main`. At its start a phase reads the last CI run of `main` with
   `gh run list --branch main --limit 1` and fixes a red run first.
 
 ## Release
@@ -307,7 +307,7 @@ appear here, only names.
   (`gh run list --commit <sha>`)
 - The tag starts: the workflow `.github/workflows/release.yml` (see
   "Repository")
-- Notes: the message of the annotated tag, which `/wcc:release` writes;
+- Notes: the message of the annotated tag, which `/wcc:project` writes;
   `release.yml` publishes it with `gh release create --notes-from-tag`
 - Done when: `gh release view vX.Y.Z` lists `hlab-X.Y.Z.msi`,
   `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`

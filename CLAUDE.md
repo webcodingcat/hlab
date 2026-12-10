@@ -1,8 +1,9 @@
 # Project rules (wcc)
 
-wcc version: 0.36.0
+wcc version: 0.40.0
 
-These rules come from the wcc plugin; `/wcc:upgrade` updates them.
+These rules come from the wcc plugin; `/wcc:project` brings them up to date
+when the plugin is newer.
 
 ## Language and documents
 
@@ -28,12 +29,13 @@ These rules come from the wcc plugin; `/wcc:upgrade` updates them.
   technical term the first time; use code names, file paths and commands
   only where the user acts on them.
 - Choices only a developer would weigh (internal structure, interfaces
-  between components, storage layout) follow in a short block of their
-  own, marked as technical and safe to skip.
+  between components, storage layout) are left out of the list and
+  recorded where the list is recorded. They follow only when the user asks
+  for them, in a short block of their own, marked as technical.
 
 ## During a phase
 
-Nobody watches a `/wcc:phase` run after its start. In a normal
+Nobody watches a phase while it is built, and nobody can be asked. In a normal
 conversation, ask when something is unclear.
 
 - Ask no questions. Decide with the simplest solution that fits the
@@ -69,6 +71,11 @@ conversation, ask when something is unclear.
 - Never `git stash`, `git reset --hard`, `git clean`, a forced push or a
   checkout that discards changes.
 - A subagent commits only on the branch of its own plan.
+- `.project/phases/` is in `.gitignore` and never committed. A worktree
+  does not contain it; an agent reads the phase folder at the path it was
+  given. Nothing that is committed (planning documents, documentation,
+  code comments) names a path inside it: write what matters there into
+  the committed file itself.
 
 ## Secrets
 
@@ -137,7 +144,7 @@ All commands run from the repository root, without elevated rights.
 
 - Phases do not push. The repository is
   `https://github.com/webcodingcat/hlab` (public); from milestone 2 on,
-  phases run on `wcc/milestone-2` (and so on), and only what `/wcc:release` merges reaches
-  `main` (see DECISIONS.md "2026-11-25 Releases through /wcc:release,
+  phases run on `wcc/milestone-2` (and so on), and only what `/wcc:project` merges reaches
+  `main` (see DECISIONS.md "2026-11-25 Releases through /wcc:project,
   phases do not push"). At the start of a phase, `gh run list --branch main
   --limit 1` shows the last CI run; a red run is fixed first.
