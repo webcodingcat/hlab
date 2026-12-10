@@ -31,6 +31,16 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-10 Phases push the milestone branch, releases through /wcc:project
+
+- Type: change
+- Phase: change
+- What: the repository `webcodingcat/hlab` (Apache-2.0) is public; from milestone 2 on phases run on `wcc/milestone-<n>`, every phase pushes that branch at its close and nothing else, the CI workflow runs on every push to `main` and to `wcc/milestone-*` and on pull requests against `main` (build, Go tests, lint, frontend unit tests, installer build), and a phase reads the last CI run of its milestone branch at its start; only what `/wcc:project` merges reaches `main`, and `/wcc:project` publishes each version as "Release" in SPEC.md describes, through the release workflow for a tag `vX.Y.Z`.
+- Why: the user wants the project to follow the wcc plugin, where every phase pushes its milestone branch so the CI shows a failure after one phase and not at the release; releases stay with `/wcc:project`.
+- Cost of change: low
+- Replaces: 2026-11-25 Releases through /wcc:project, phases do not push
+
+
 ## 2026-12-10 Upgrade to wcc 0.40.0
 
 - Type: approval
@@ -86,15 +96,6 @@ in ARCHITECTURE.md or the plan.
 - What: Phase 30 re-pins `api/openapi.lock` and `api/hetzner-openapi.lock` to the descriptions Hetzner publishes now and fixes what newly fails; CI caches the files keyed on the pins and fails with a clear pin message when Hetzner changes them again.
 - Why: the old pinned files are no longer published or archived anywhere and may not be committed, so a fresh runner could not get them (user's answer to Q1 of phase 30).
 - Cost of change: low
-
-## 2026-11-25 Releases through /wcc:project, phases do not push
-
-- Type: change
-- Phase: change
-- What: phase 30 creates `webcodingcat/hlab` (Apache-2.0) private, pushes `main` with its history unchanged and builds the CI workflow for every push to `main` and pull request against `main` (build, Go tests, lint, frontend unit tests, installer build) and the release workflow for a tag `vX.Y.Z`, but publishes no release; the user makes the repository public; phases do not push, from milestone 2 on they run on `wcc/milestone-<n>`, only what `/wcc:project` merges reaches `main`, and `/wcc:project` publishes each version (first v0.1.0) as "Release" in SPEC.md describes; a phase still reads the last CI run of `main` at its start.
-- Why: the user wants releases made by `/wcc:project` rather than inside a phase, and decides the publication of the repository themselves.
-- Cost of change: low
-- Replaces: 2026-11-25 Repository, CI and releases on GitHub
 
 ## 2026-11-25 Approval: Claude creates the private repository and releases with /wcc:project
 

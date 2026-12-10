@@ -8,7 +8,8 @@ the tool versions of [Developer setup](setup.md#tools).
 ## CI
 
 The workflow `CI` ([.github/workflows/ci.yml](../../.github/workflows/ci.yml))
-runs on every push to `main` and on every pull request against `main`. Its
+runs on every push to `main` and to a milestone branch (`wcc/milestone-<n>`)
+and on every pull request against `main`. Its
 five jobs run in parallel:
 
 | Job | Runs |
@@ -28,7 +29,8 @@ The jobs cache Go modules, the Go build and npm packages. The `test` job
 also caches the two OpenAPI descriptions, keyed on the lock files, so it
 downloads them again only after a re-pin or when the cache has expired.
 
-Read the result of the last run on `main`, then the details of one run:
+Read the result of the last run on a branch (`main`, or the milestone
+branch a phase has pushed), then the details of one run:
 
 ```
 gh run list --branch main --limit 1

@@ -273,15 +273,15 @@ appear here, only names.
 - Host: `https://github.com/webcodingcat/hlab`, public
 - Tool: `gh` logged in with the scopes `repo` and `workflow`
 - Licence: Apache-2.0
-- CI: `.github/workflows/ci.yml`, on pushes to `main` and on pull requests
-  against `main`: `task build`, `task test`, `task lint`, frontend unit
+- CI: `.github/workflows/ci.yml`, on pushes to `main` and `wcc/milestone-*`
+  and on pull requests against `main`: `task build`, `task test`, `task lint`, frontend unit
   tests and the installer build; end-to-end tests stay local
 
 - Repository `https://github.com/webcodingcat/hlab`, public, Apache-2.0
   (`LICENSE` in the root).
 - CI: GitHub Actions on GitHub-hosted `windows-latest` runners, workflow
-  `.github/workflows/ci.yml`, on every push to `main` and every pull request
-  against `main`: build (`task build`), Go unit tests (`task test`), linter
+  `.github/workflows/ci.yml`, on every push to `main` and to a milestone
+  branch `wcc/milestone-*` and every pull request against `main`: build (`task build`), Go unit tests (`task test`), linter
   (`task lint`), frontend unit tests and the installer build, with the tool
   versions of `docs/development/setup.md` and caches for Go modules, the Go
   build and npm; independent jobs run in parallel. End-to-end tests and the
@@ -291,10 +291,12 @@ appear here, only names.
   with `hlab-X.Y.Z.msi`, `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`. The
   setup programs are not signed; the user guide explains the SmartScreen
   warning.
-- Phases do not push. From milestone 2 on they run on the branch
-  `wcc/milestone-2` (and so on); only what `/wcc:project` merges reaches
-  `main`. At its start a phase reads the last CI run of `main` with
-  `gh run list --branch main --limit 1` and fixes a red run first.
+- From milestone 2 on phases run on the branch `wcc/milestone-2` (and so
+  on). Every phase pushes that branch at its close and pushes nothing
+  else; only what `/wcc:project` merges reaches `main`. At its start a
+  phase reads the last CI run of its milestone branch with
+  `gh run list --branch wcc/milestone-<n> --limit 1` and fixes a red run
+  first.
 
 ## Release
 

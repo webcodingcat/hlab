@@ -142,9 +142,10 @@ All commands run from the repository root, without elevated rights.
 
 ## Repository and CI
 
-- Phases do not push. The repository is
-  `https://github.com/webcodingcat/hlab` (public); from milestone 2 on,
-  phases run on `wcc/milestone-2` (and so on), and only what `/wcc:project` merges reaches
-  `main` (see DECISIONS.md "2026-11-25 Releases through /wcc:project,
-  phases do not push"). At the start of a phase, `gh run list --branch main
-  --limit 1` shows the last CI run; a red run is fixed first.
+- The repository is `https://github.com/webcodingcat/hlab` (public). From
+  milestone 2 on, phases run on `wcc/milestone-2` (and so on); every phase
+  pushes that branch at its close and nothing else, and only what
+  `/wcc:project` merges reaches `main` (see DECISIONS.md "2026-12-10
+  Phases push the milestone branch, releases through /wcc:project"). At the
+  start of a phase, `gh run list --branch wcc/milestone-<n> --limit 1` shows
+  the last CI run; a red run is fixed first.
