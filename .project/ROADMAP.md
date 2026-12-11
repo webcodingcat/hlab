@@ -12,4 +12,4 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 
 ## Later
 
-- Linux host with KVM/libvirt, including the tray
+- Linux host with qemu, including the tray

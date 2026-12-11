@@ -135,7 +135,22 @@ official clients.
 The architecture is designed for this target vision; only the first version
 is built for now.
 
-- Linux as a full host with KVM/libvirt, including the UI
+- (none left; the Linux host is the second version)
+
+## Scope of the second version (Linux host, draft)
+
+Being worked out with the user (2026-12-11); open points are under "In
+clarification".
+
+- hlab runs on Linux as a full host with QEMU/KVM, including the tray
+  program, next to the Windows host, which stays supported.
+- Distributions: Debian and Ubuntu, Linux Mint, Arch and CachyOS, openSUSE,
+  Fedora, Red Hat Enterprise Linux.
+- Desktops: KDE Plasma, GNOME, Xfce.
+- Name resolution and networking on the host must work on all of these
+  without breaking the host's own setup; Tailscale's source (the copy the
+  user provided) is the reference for how a large program handles the
+  differences between the distributions.
 
 ## Non-goals
 
@@ -159,7 +174,7 @@ is built for now.
 - Go; the API service runs as a Windows service with admin rights on the
   host, only while the cloud runs; the tray window uses Wails v3. No further
   stack requirements; the rest is chosen in the spec.
-- Everything platform-specific behind interfaces (later KVM/libvirt).
+- Everything platform-specific behind interfaces (Hyper-V on Windows, QEMU/KVM on Linux).
 - Any Windows edition with Hyper-V and desktop, x64: Windows 10/11
   Pro/Enterprise/Education, Windows Server with Desktop Experience.
 - Clients are installed by the user (Ansible in WSL2); no telemetry; hlab
@@ -199,7 +214,9 @@ the per-resource client tests.
 
 ## In clarification
 
-(none)
+- Linux host: packaging, behaviour without a tray area (GNOME), which
+  versions of the distributions, who runs the Windows end-to-end tests
+  while development happens on Linux (asked 2026-12-11)
 
 ## Open for the SPEC
 
