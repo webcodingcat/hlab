@@ -153,7 +153,8 @@ re-implements, a file format or a protocol. Agents read the part a phase
 touches here instead of relying on memory.
 
 - Hetzner Cloud OpenAPI description: `%LocalAppData%\hlab\openapi\cloud.spec.json`
-  (downloaded by `task openapi` from `https://docs.hetzner.cloud/cloud.spec.json`),
+  (on Linux `~/.cache/hlab/openapi/cloud.spec.json`, as for the second
+  description; downloaded by `task openapi` from `https://docs.hetzner.cloud/cloud.spec.json`),
   OpenAPI 3.1.2 pinned by SHA-256 in `api/openapi.lock`; settles the
   request and response shapes, error codes and HTTP statuses hlab serves.
 - Hetzner API OpenAPI description (Storage Boxes):

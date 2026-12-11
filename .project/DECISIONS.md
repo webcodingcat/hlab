@@ -6,6 +6,15 @@ here, as long as it holds. Newest entries first.
 Format:
 
 ```
+
+## 2026-12-11 OpenAPI descriptions re-pinned to Hetzner's current copies
+
+- Type: decision
+- Phase: change
+- What: `api/openapi.lock` and `api/hetzner-openapi.lock` pin the descriptions Hetzner published on 2026-12-11 (cloud e660cf38..., hetzner 17245c02...); no code or test changed.
+- Why: Hetzner replaced both published files, so the old pins could no longer be downloaded on the new Linux machine or in CI (red on `main` since 2026-12-10); every fast test that builds on Linux, the response validation of all resources included, passes against the new copies. The old copies were not at hand, so the comparison of old and new for the paths HLab serves (docs/development/releasing.md, step 5) was not made; the Windows CI run and the end-to-end tests of milestone 2 are the remaining check.
+- Cost of change: low
+
 ## <date> <short title>
 
 - Type: decision | assumption | change | approval
