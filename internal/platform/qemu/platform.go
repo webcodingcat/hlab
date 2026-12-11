@@ -25,11 +25,15 @@ type Options struct {
 type Platform struct {
 	o  Options
 	mu sync.Mutex // guards every vm.json
+
+	pm     sync.Mutex // guards procs and tapSeq
+	procs  map[string]*proc
+	tapSeq int
 }
 
 // New creates <RuntimeDir>/qmp and removes the taps of the bridge a crash
 // left behind.
-func New(o Options) (*Platform, error) {
+func New(o Options) (platform.Platform, error) {
 	if o.DataDir == "" || o.RuntimeDir == "" || o.Bridge == "" {
 		return nil, fmt.Errorf("qemu platform: DataDir, RuntimeDir and Bridge are required")
 	}
@@ -39,7 +43,7 @@ func New(o Options) (*Platform, error) {
 	if err := deleteLinks(o.Bridge); err != nil {
 		return nil, fmt.Errorf("remove leftover taps of %s: %w", o.Bridge, err)
 	}
-	return &Platform{o: o}, nil
+	return &Platform{o: o, procs: map[string]*proc{}}, nil
 }
 
 // DiskFormat is "qcow2".
