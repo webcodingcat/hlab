@@ -8,17 +8,17 @@ import (
 	"path/filepath"
 )
 
-// rescueFile is the prepared rescue base in Dir. Its name carries the
+// rescueName is the prepared rescue base in Dir. Its name carries the
 // version of the preparation: a changed preparation takes a new name, so
 // existing installs prepare the rescue base again. v2 adds the SCSI order
 // script to the initramfs.
-const rescueFile = "rescue-v2.vhdx"
+const rescueName = "rescue-v2"
 
 // EnsureRescue returns the path of the prepared rescue base
-// (<Dir>\rescue-v2.vhdx), preparing it once from the base of RescueImage.
+// (<Dir>\rescue-v2.<Format>), preparing it once from the base of RescueImage.
 // Concurrent calls prepare once.
 func (s *Store) EnsureRescue(ctx context.Context) (string, error) {
-	dst := filepath.Join(s.opts.Dir, rescueFile)
+	dst := filepath.Join(s.opts.Dir, rescueName+"."+s.format())
 
 	lock := s.lock("rescue/")
 	lock.Lock()
