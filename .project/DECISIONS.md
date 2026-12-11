@@ -52,7 +52,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 32
-- What: hlabd sets the data folder to 0755 at every start and creates disks, images and appliance subfolders 0755; the image cache and the storage folder keep their modes.
+- What: hlabd sets the data folder to 0755 at every start and creates the disks and appliance subfolders 0755; the images folder (shared with the image cache, 0750) and the storage folder keep their modes.
 - Why: an existing 0750 folder from phase 31 must change too.
 - Cost of change: low
 
