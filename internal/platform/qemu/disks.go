@@ -175,12 +175,18 @@ func (p *Platform) ResizeDisk(ctx context.Context, path string, sizeBytes int64)
 	return qemuImg(ctx, op, "resize", path, strconv.FormatInt(sizeBytes, 10))
 }
 
+// throttle sets the limit of disk<lun> to iops I/Os of 8 KiB per second, as
+// Hyper-V counts them; 0 removes it (iops_size is refused without a limit).
 func throttle(ctx context.Context, q *QMP, lun, iops int) error {
-	return q.Execute(ctx, "block_set_io_throttle", map[string]any{
+	args := map[string]any{
 		"id":  fmt.Sprintf("disk%d", lun),
 		"bps": 0, "bps_rd": 0, "bps_wr": 0,
 		"iops": iops, "iops_rd": 0, "iops_wr": 0,
-	}, nil)
+	}
+	if iops > 0 {
+		args["iops_size"] = 8192
+	}
+	return q.Execute(ctx, "block_set_io_throttle", args, nil)
 }
 
 // SetDiskIOPS limits the disk of vm to max I/Os per second (0 removes the
