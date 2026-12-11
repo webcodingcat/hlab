@@ -14,7 +14,8 @@ import (
 
 // Options configure the platform.
 type Options struct {
-	DataDir    string // data folder; VMs in <DataDir>/vms/<name>/vm.json
+	DataDir    string // data folder: disks
+	StateDir   string // state folder; VM definitions in <StateDir>/vms/<name>/vm.json
 	RuntimeDir string // QMP and VNC sockets, pid files: <RuntimeDir>/qmp/
 	Bridge     string // the profile's tag
 }
@@ -34,8 +35,8 @@ type Platform struct {
 // New creates <RuntimeDir>/qmp and removes the taps of the bridge a crash
 // left behind.
 func New(o Options) (platform.Platform, error) {
-	if o.DataDir == "" || o.RuntimeDir == "" || o.Bridge == "" {
-		return nil, fmt.Errorf("qemu platform: DataDir, RuntimeDir and Bridge are required")
+	if o.DataDir == "" || o.StateDir == "" || o.RuntimeDir == "" || o.Bridge == "" {
+		return nil, fmt.Errorf("qemu platform: DataDir, StateDir, RuntimeDir and Bridge are required")
 	}
 	if err := os.MkdirAll(filepath.Join(o.RuntimeDir, "qmp"), 0o755); err != nil {
 		return nil, err
