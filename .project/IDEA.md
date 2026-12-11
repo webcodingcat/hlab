@@ -149,10 +149,9 @@ is built for now.
   (`api.hetzner.internal`). The WSL2 part does not apply; the clients run
   on the host itself.
 - Distributions, x64 only: Debian 13, Ubuntu 24.04 and 26.04, Linux Mint
-  22 (built on Ubuntu LTS) and LMDE 7 (built on Debian), Arch and CachyOS.
-  Debian 12, Ubuntu 22.04 and Mint 21 are supported too if the feasibility
-  check shows that hlab works with their older QEMU; if not, the user
-  decides again. Fedora, Red Hat Enterprise Linux and openSUSE are left
+  22 (built on Ubuntu LTS) and LMDE 7 (built on Debian), Arch and CachyOS,
+  and also Debian 12, Ubuntu 22.04 and Mint 21: the feasibility check
+  showed that hlab works with their older QEMU. Fedora, Red Hat Enterprise Linux and openSUSE are left
   out for now (user, 2026-12-11).
 - Desktops: KDE Plasma, GNOME, Xfce, on Wayland and X11. Where the desktop
   has no tray area (GNOME without the AppIndicator extension) hlab starts

@@ -18,7 +18,7 @@ Draft of 2026-12-11, not approved yet.
       against real QEMU/KVM on the development machine.
       Requirements: LNX-01, LNX-07, LNX-08, LLIFE-01, LLIFE-03, REL-04.
       Success criteria:
-      1. After one `sudo` setup script, `hlab start` starts the cloud without a password and `hlab stop` stops it (bridge, host address, route and a hosts-file-free minimum of name resolution for `api.hetzner.internal` in takeover mode; the rest of the host network follows in 33 and 34).
+      1. After one `sudo` setup script, `hlab start` starts the cloud without a password and `hlab stop` stops it (bridge, host address, route and the name resolution of `hetzner.internal` through systemd-resolved; the rest of the host network follows in 33 and 34).
       2. `hcloud server-type list` answers through `api.hetzner.internal` on the Linux host.
       3. On a machine without usable KVM or QEMU the start names what is missing.
       4. The CI builds and runs the fast tests on Linux and Windows.
@@ -34,7 +34,7 @@ Draft of 2026-12-11, not approved yet.
       3. After stop, the host's firewall rules and routes are exactly as before the start.
 - [ ] 34 Name resolution on every kind of host. Requirements: LNX-04, LDNS-01, LDNS-02, LDNS-03, LDNS-04, LDNS-05, LDNS-06. Depends on: 31.
       Success criteria:
-      1. Servers and DNS zones resolve on the development machine, where hlab takes over the name resolution, and in a test machine with systemd-resolved, where only the hlab zones are routed.
+      1. Servers and DNS zones resolve on the development machine, where only the hlab zones are routed, and in a test machine without systemd-resolved, where hlab takes over the name resolution.
       2. Other names resolve as before while the cloud runs.
       3. After stop, and after killing the service, the host's name resolution is as before.
 - [ ] 35 Everything else on Linux. Requirements: LNX-05, LNX-06. Depends on: 33, 34.

@@ -63,11 +63,11 @@ in ARCHITECTURE.md or the plan.
 - Why: The user refused a manual check of every view ("it costs ME time"); Playwright cannot attach to a WebKitGTK window (`research/linux-host-reference.md`).
 - Cost of change: medium
 
-## 2026-12-11 Older distribution releases if the feasibility check passes
+## 2026-12-11 Older distribution releases are supported
 
 - Type: decision
 - Phase: idea
-- What: Debian 12, Ubuntu 22.04 and Mint 21 are supported if the feasibility check shows hlab works with their QEMU (6.2, 7.2); start and stop without a password use a way that works with old and new polkit alike; if the check fails the user decides again.
+- What: Debian 12, Ubuntu 22.04 and Mint 21 are supported: the feasibility check (E49) passed all checks with their QEMU (6.2, 7.2) and polkit (0.105, 122); start and stop without a password use a way that works with old and new polkit alike.
 - Why: The user's answer; the old polkit is no real obstacle, the old QEMU is the open risk.
 - Cost of change: low
 

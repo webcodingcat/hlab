@@ -81,9 +81,8 @@ Linux host (milestone 2; versions as of 2026-12-11, sources in
   no release); no libvirt. Machine type `q35`, UEFI firmware (OVMF with
   Secure Boot) found through the firmware descriptors in
   `/usr/share/qemu/firmware/`, disks in qcow2 made with `qemu-img`.
-  Minimum QEMU version: 6.2 if E40 passes, otherwise 8.2 (Ubuntu
-  24.04's); E40 covers QEMU and that the tray builds and starts with
-  the WebKitGTK 6.0 of Ubuntu 22.04.
+  Minimum QEMU version: 6.2 (E49: every QMP command hlab needs works
+  on 6.2 and 7.2); `qemu-img` is a package of its own on Arch.
 - Go modules added on Linux: `github.com/godbus/dbus/v5` v5.2.4
   (systemd-resolved, logind, the tray tests),
   `github.com/coreos/go-systemd/v22` v22.8.0 (service notification),
@@ -96,8 +95,8 @@ Linux host (milestone 2; versions as of 2026-12-11, sources in
 - Packages: nfpm v2.49.1 builds `hlab_<version>_amd64.deb` and
   `hlab-<version>-1-x86_64.pkg.tar.zst` from `packaging/nfpm.yaml`.
 - Supported distributions: Debian 13, Ubuntu 24.04 and 26.04, Linux Mint
-  22 and LMDE 7, Arch and CachyOS; Debian 12, Ubuntu 22.04 and Mint 21 if
-  E40 passes. Desktops: KDE Plasma, GNOME, Xfce, on Wayland and X11.
+  22 and LMDE 7, Arch and CachyOS, and Debian 12, Ubuntu 22.04 and Mint 21
+  (E49). Desktops: KDE Plasma, GNOME, Xfce, on Wayland and X11.
 - Tests on Linux: the same Go e2e harness against the dev service on the
   development machine, with the clients on the host itself (ansible-core
   through `uv` as in WSL2); Playwright Test with its Chromium against
@@ -268,7 +267,9 @@ appear here, only names.
   `/dev/kvm`, nested virtualization on, QEMU, the OVMF firmware, a
   desktop session with a session bus; at least 16 GB RAM and 150 GB free
   disk (the distribution runs keep one image per distribution). Tools:
-  Go, Node.js, Task, golangci-lint, nfpm, hcloud, OpenTofu, `uv` with
+  Go, Node.js, Task (the Arch package `go-task`, whose binary is
+  `go-task`; `dev-setup.sh` links it as `task`), golangci-lint, nfpm
+  (by `go install`), `qemu-img`, hcloud, OpenTofu, `uv` with
   ansible-core and the collection, GTK4 and WebKitGTK 6.0 with their
   headers, `xorg-server-xvfb`, `ufw` (active, for LFW-01), and `rsync`, `borg`, `smbclient`, `lftp`
   for the storage box tests; versions as in "Stack".

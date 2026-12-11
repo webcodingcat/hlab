@@ -1461,19 +1461,23 @@ counterpart named here.
   package stores each VM's definition as `vm.json` in
   `<state>/vms/<name>/` (with its UEFI variable store and, when saved, its
   state file) and `VMs` lists these folders.
-- Machine `q35` with KVM, UEFI from the firmware descriptor that offers
-  Secure Boot with enrolled keys, virtio-scsi for disks and DVD drives
-  (the SCSI page 83 identifier of `CreateDisk` becomes the device's
-  identifier, so guests see the same `/dev/disk/by-id` names as on
-  Hyper-V), virtio-net on tap devices, enough PCIe root ports for hot-add.
+- Machine `q35` with KVM, UEFI from the firmware descriptors, preferring
+  Secure Boot with enrolled keys, then Secure Boot, then plain UEFI (Arch
+  ships no firmware with enrolled keys, so Secure Boot is not enforced
+  there; a status note says so, the cloud starts, E49), virtio-scsi for disks and DVD drives
+  (the identifier of `CreateDisk` becomes the device's `wwn`, an NAA
+  designator the guests' udev rule reads, so guests see the same
+  `/dev/disk/by-id` names as on Hyper-V; E49), virtio-net on tap devices, enough PCIe root ports for hot-add.
   Control over QMP on a Unix socket in `/run/hlab/qmp/`; the package
   serialises commands per VM and matches replies by `id`.
 - Mapping: disks are qcow2 (`CreateDisk` with `from` copies, `CreateChildDisk`
   uses a backing file, `ResizeDisk`, `CompactDisk` by `qemu-img`);
   `Snapshot` of a running disk uses a QMP backup job, of a stopped one
   `qemu-img convert`; `SetDiskIOPS` is the block I/O throttle; `Power`
-  Save writes the VM state to a file and ends the process, Start resumes
-  from it and deletes it; Shutdown and Reboot go through ACPI and the
+  Save writes the VM state to a file through `exec:` (the `file:` target
+  needs QEMU 9) and ends the process, Start resumes from it with the
+  same devices, hot-added ones included, which `vm.json` therefore
+  records, and deletes it; Shutdown and Reboot go through ACPI and the
   guest agent is not needed; `SetStopAction` only records the value, since
   hlabd itself stops the VMs when the host shuts down; `MetricsAll` reads
   CPU time of the process, QMP block statistics and the tap counters.
@@ -1510,9 +1514,13 @@ counterpart named here.
   `hlab-postrouting` (masquerade for the public range on the way out),
   each entered by one jump rule at the top of the chain the host's other
   firewalls use (the `filter` and `nat` tables of iptables or their
-  nftables form, whichever holds rules; nftables when none does), because
+  nftables form: when iptables holds rules, as with ufw, the chains are
+  added with the `iptables` program, because native nftables rules in
+  those tables break `iptables-save`, E49; nftables when none does), because
   an accept in a table of our own does not stop ufw or Docker from
-  dropping the packet. `Down` and `hlabd cleanup` delete the jump rules
+  dropping the packet. `hlab-forward` also accepts traffic between ports
+  of hlab's bridge, which the host's firewall sees once `br_netfilter` is
+  loaded (Docker loads it). `Down` and `hlabd cleanup` delete the jump rules
   and every chain with the prefix `hlab-`, nothing else. Servers are
   reachable from the host only: `hlab-forward` drops what enters from
   another interface towards the public range (LFW-03).
@@ -1521,7 +1529,7 @@ counterpart named here.
   - `resolved`: systemd-resolved answers on D-Bus and `/etc/resolv.conf`
     really points to it. On link `hlab0`: `SetLinkDNS` with
     `Addrs.Appliance`, `SetLinkDomains` with every zone as routing-only
-    domain, `SetLinkDefaultRoute(false)`; `SetZones` sends the list again;
+    domain, `SetLinkDefaultRoute(false)`, LLMNR and multicast DNS off; `SetZones` sends the list again;
     after a restart of resolved the settings are sent again; `Down` calls
     `RevertLink`. Everything else on the host stays untouched.
   - `takeover`: everything else. hlab saves `/etc/resolv.conf` (content,
@@ -1529,7 +1537,8 @@ counterpart named here.
     with the appliance as the only name server and the previous search
     list; the agent's DNS server, which already forwards what is not an
     hlab zone, gets the previous name servers as upstream. A watch on
-    `/etc` notices another program rewriting the file: its new name
+    `/etc` notices another program rewriting the file (NetworkManager replaces it by
+    rename; when it was a link, its target is watched too): its new name
     servers become the new upstream and the saved copy, and hlab writes
     its file again; after 10 rewrites in 5 seconds it stops trying and
     reports a status problem (LDNS-05). `Down` restores the saved file if
@@ -1591,7 +1600,7 @@ counterpart named here.
 ### Packages
 
 - `packaging/nfpm.yaml` describes one package `hlab` for deb and Arch
-  with the per-format dependencies (QEMU for x86, OVMF, polkit, GTK4,
+  with the per-format dependencies (QEMU for x86 with `qemu-img`, OVMF, polkit with `pkexec`, GTK4,
   WebKitGTK 6.0, nftables, iproute2). Files: `/usr/bin/hlab`,
   `/usr/bin/hlab-tray`, `/usr/lib/hlab/` (hlabd, hlab-agent, the
   appliance and storage package sets, catalogs), the unit, the polkit
@@ -1613,10 +1622,10 @@ counterpart named here.
 - Test machines: `test/distrovm` starts a virtual machine from a
   distribution's cloud image (QEMU with KVM and user-mode networking, no
   root on the development machine) and runs a test program in it as root
-  over SSH. Phase 34 builds it and uses an Ubuntu machine, which resolves
-  through systemd-resolved, for LDNS-02; the development machine, whose
-  `/etc/resolv.conf` is a plain file, covers the takeover mode (LDNS-03,
-  LDNS-04, LDNS-06). Phases 37 and 38 reuse it.
+  over SSH. Phase 34 builds it and uses a Debian machine without
+  systemd-resolved for the takeover mode (LDNS-03, LDNS-04); the
+  development machine, where the detection chooses `resolved` (E49),
+  covers LDNS-02 and LDNS-06. Phases 37 and 38 reuse it.
 - `task e2e:packages` and `task e2e:distros`: the harness starts one
   virtual machine per distribution from its cloud image (QEMU with KVM
   and user-mode networking, no root), copies the package in and runs the
