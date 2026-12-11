@@ -4,6 +4,7 @@ package linux
 
 import (
 	"context"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/coreos/go-systemd/v22/daemon"
 
+	"github.com/webcodingcat/hlab/internal/discard"
 	"github.com/webcodingcat/hlab/internal/sysint"
 )
 
@@ -31,10 +33,18 @@ func (serviceHost) Run(start func(ctx context.Context, params []string) error, s
 		if sock == "" {
 			return
 		}
-		// Not daemon.SdNotify: it reads the environment, which is cleared.
-		_ = os.Setenv("NOTIFY_SOCKET", sock)
-		_, _ = daemon.SdNotify(false, state)
-		_ = os.Unsetenv("NOTIFY_SOCKET")
+		// Not daemon.SdNotify: it needs the variable in the environment, where
+		// a child started meanwhile would inherit it.
+		addr := sock
+		if strings.HasPrefix(addr, "@") {
+			addr = "\x00" + addr[1:]
+		}
+		conn, err := net.DialUnix("unixgram", nil, &net.UnixAddr{Name: addr, Net: "unixgram"})
+		if err != nil {
+			return
+		}
+		_, _ = conn.Write([]byte(state))
+		_ = conn.Close()
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -65,7 +75,9 @@ func readStartParams() []string {
 	_ = os.Remove(f)
 	var params []string
 	for _, l := range strings.Split(string(data), "\n") {
-		if l = strings.TrimSpace(l); l != "" {
+		if l = strings.TrimSpace(l); l == "--discard" {
+			params = append(params, discard.Param)
+		} else if l != "" {
 			params = append(params, l)
 		}
 	}

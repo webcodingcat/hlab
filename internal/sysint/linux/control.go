@@ -11,6 +11,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"github.com/webcodingcat/hlab/internal/discard"
 	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/sysint"
 )
@@ -25,7 +26,14 @@ func NewServiceControl(unit, hlabd string) sysint.ServiceControl {
 }
 
 func (c *serviceControl) Start(ctx context.Context, params ...string) error {
-	return c.pkexec(ctx, "start", append([]string{"service", "start"}, params...), "start")
+	args := []string{"service", "start"}
+	for _, p := range params {
+		if p != discard.Param {
+			return fmt.Errorf("start the cloud: unknown start parameter %q", p)
+		}
+		args = append(args, "--discard")
+	}
+	return c.pkexec(ctx, "start", args, "start")
 }
 
 func (c *serviceControl) Stop(ctx context.Context) error {
