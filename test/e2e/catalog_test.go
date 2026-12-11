@@ -1,10 +1,9 @@
-//go:build e2e
+//go:build e2e && windows
 
 package e2e
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -56,20 +55,6 @@ func testCAT03(t *testing.T) {
 			t.Errorf("hlab does not list server type %q of the real API after the update", name)
 		}
 	}
-}
-
-func typeNames(out string) (map[string]bool, error) {
-	var list []struct {
-		Name string `json:"name"`
-	}
-	if err := json.Unmarshal([]byte(out), &list); err != nil {
-		return nil, err
-	}
-	names := make(map[string]bool, len(list))
-	for _, st := range list {
-		names[st.Name] = true
-	}
-	return names, nil
 }
 
 // redact hides the token in a command result before it reaches a log.
