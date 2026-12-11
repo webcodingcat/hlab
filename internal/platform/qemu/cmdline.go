@@ -35,9 +35,6 @@ func wwn(id [16]byte) uint64 {
 // not recorded yet. I/O limits are applied after the start. incoming, when
 // not empty, is the saved state to resume from. QEMU stays in the foreground.
 func (p *Platform) cmdline(d *VMDef, taps []string, incoming string) ([]string, error) {
-	if len(d.NICs) > rootPorts-2 {
-		return nil, fmt.Errorf("at most %d adapters", rootPorts-2)
-	}
 	fw := d.Firmware
 	mt := d.Machine
 	if mt == "" {
@@ -110,9 +107,6 @@ func (p *Platform) cmdline(d *VMDef, taps []string, incoming string) ([]string, 
 		a = append(a, "-device", dev+bootindex("dvd", slot))
 	}
 	for i, n := range d.NICs {
-		if n.Port < 3 || n.Port > rootPorts {
-			return nil, fmt.Errorf("adapter %s has no root port", n.MAC)
-		}
 		a = append(a,
 			"-netdev", fmt.Sprintf("tap,id=n%d,ifname=%s,script=no,downscript=no", n.Port, taps[i]),
 			"-device", fmt.Sprintf("virtio-net-pci,netdev=n%d,bus=rp%d,id=nic%d,mac=%s", n.Port, n.Port, n.Port, n.MAC),
