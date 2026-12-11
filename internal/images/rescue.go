@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-// rescueFile is the prepared rescue base in Dir. Its name carries the
+// rescueName is the prepared rescue base in Dir. Its name carries the
 // version of the preparation: a changed preparation takes a new name, so
 // existing installs prepare the rescue base again. v2 adds the SCSI order
 // script to the initramfs.
