@@ -1530,3 +1530,495 @@ Observed (VM time from start):
 Pitfalls: Get-VM Uptime includes firmware (add 2 to 4.3 s to guest `Up`);
 PowerShell starts in 1 to 5 s; scripts need LF endings; a failed guest's
 `cloud-init.log` may be gone after reset (use the persistent journal).
+
+## E49 QEMU 6.2 and 7.2 run everything platform/qemu needs (milestone 2)
+
+- Result: confirmed on QEMU 6.2.0 (Ubuntu 22.04) and 7.2.22 (Debian 12), also on 11.1.4 (CachyOS). Refuted: the `file:` migration URI before QEMU 9.0; a Secure Boot descriptor with enrolled keys on Arch and CachyOS
+- Checked on: 2026-12-11, development machine CachyOS (kernel 7.3.8, QEMU 11.1.4, edk2-ovmf 202611); QEMU 6.2 and 7.2 inside cloud-image VMs of Ubuntu 22.04 (`ubuntu-22.04-server-cloudimg-amd64.img`, ovmf 2022.02) and Debian 12 (`debian-12-genericcloud-amd64.qcow2`, ovmf 2022.11) started without root with nested KVM (method in E55); guest: the Ubuntu 22.04 cloud image
+- By: experiment and code reading
+- Status: valid
+
+Method: a Python script (stdlib only) picks the firmware from
+`/usr/share/qemu/firmware/*.json` (interface `uefi`, device `flash`,
+target `x86_64` with machine `pc-q35-*`; score enrolled-keys > secure-boot >
+plain), copies the descriptor's `nvram-template`, starts QEMU, waits for
+SSH in the guest and runs each operation over QMP on a Unix socket (JSON
+lines: greeting, `qmp_capabilities`, commands with `id`, events arrive
+between replies and are buffered). Command line, identical on all versions:
+
+```
+qemu-system-x86_64 -machine q35,smm=on,accel=kvm,pflash0=fwc,pflash1=fwv \
+ -global driver=cfi.pflash01,property=secure,value=on -cpu host -m 2048 -smp 2 \
+ -blockdev driver=file,filename=<executable.filename>,node-name=fwc-f,read-only=on \
+ -blockdev driver=<executable.format>,file=fwc-f,node-name=fwc,read-only=on \
+ -blockdev driver=file,filename=<copy of nvram-template>,node-name=fwv-f \
+ -blockdev driver=<nvram-template.format>,file=fwv-f,node-name=fwv \
+ -device pcie-root-port,id=rp1,bus=pcie.0,chassis=1,slot=1   (rp1 to rp6) \
+ -device virtio-scsi-pci,id=scsi0,bus=rp1 \
+ -blockdev driver=file,filename=os.qcow2,node-name=os-f -blockdev driver=qcow2,file=os-f,node-name=os \
+ -device scsi-hd,bus=scsi0.0,scsi-id=0,lun=0,drive=os,id=disk-os,bootindex=0,wwn=0x5000484c41420001 \
+ -device scsi-hd,bus=scsi0.0,scsi-id=0,lun=1,drive=seed,id=disk-seed   (raw FAT seed, label CIDATA) \
+ -device scsi-cd,bus=scsi0.0,scsi-id=0,lun=2,id=cd0 \
+ -netdev user,id=n0,hostfwd=tcp:127.0.0.1:<port>-:22 -device virtio-net-pci,netdev=n0,bus=rp2,id=nic0,mac=52:54:00:12:34:01 \
+ -vnc unix:<dir>/vnc.sock -qmp unix:<dir>/qmp.sock,server=on,wait=off \
+ -serial file:<dir>/serial.log -display none -daemonize -pidfile <dir>/qemu.pid
+```
+
+Observed (26 of 26 checks on 6.2 and 7.2; on 11.1 all but Secure Boot):
+
+| Operation | QMP | Result |
+|---|---|---|
+| qcow2 disk without qemu-img | `blockdev-add` file node on an empty file; `blockdev-create` `{job-id, options: {driver: qcow2, file, size}}`; poll `query-jobs` until `concluded`; `job-dismiss`; `blockdev-add` qcow2 | pass |
+| hot-add disk | `device_add` `scsi-hd` `bus=scsi0.0 scsi-id=0 lun=3 drive=data id=disk-data wwn=<uint64> device_id=<string> serial=<string>` | in the guest within about 1 s, no rescan |
+| hot-remove disk | `device_del id=disk-data`, event `DEVICE_DELETED` with `data.device`, then `blockdev-del` of both nodes | pass |
+| I/O limit at run time | `block_set_io_throttle id=disk-data iops=200` with all six bps/iops fields | `query-block` shows `iops: 200` |
+| metrics | `query-blockstats` | pass |
+| backup of a running disk | target made by `blockdev-create` with the size from `query-named-block-nodes` `image.virtual-size`; `blockdev-backup {job-id, device: os, target: bk, sync: full, auto-dismiss: false}`; wait for `concluded` | pass |
+| hot-add NIC | `netdev_add` (user, or `tap` with `ifname`, `script=no`, `downscript=no`), `device_add virtio-net-pci bus=rp3 id=nic1 mac=...` | link in the guest |
+| hot-remove NIC | `device_del id=nic1`, wait for `DEVICE_DELETED` with `device: nic1`, `netdev_del` | pass |
+| DVD change | `blockdev-change-medium id=cd0 filename=<file> format=raw read-only-mode=read-only`; `eject id=cd0 force=true` | `blkid /dev/sr0` in the guest shows the new label |
+| VNC on a Unix socket | `-vnc unix:<path>`, read 12 bytes | `RFB 003.008\n` |
+| keys and mouse | `input-send-event` with `key` (qcode), `abs`, `btn` | pass |
+| ACPI shutdown | `system_powerdown`, event `SHUTDOWN {guest: true, reason: guest-shutdown}` | QEMU exits by itself |
+
+- Saving to a file: `migrate uri="exec:cat > <file>"` works on all three;
+  `migrate uri="file:<path>"` answers `Parameter 'uri' expects a valid
+  migration protocol` on 6.2 and 7.2 (works on 11.1). Use `exec:` (runs
+  `/bin/sh -c`, quote the path) or `fd:` with `getfd` (descriptor sent over
+  the QMP socket with SCM_RIGHTS, no shell). Save and resume in E50.
+- Disk identifier: VPD page 0x83 in the guest (`sg_vpd -p di`) holds
+  `device_id` as a "vendor specific [0x0]" ASCII designator (not T10 type 1
+  as on Hyper-V) and `wwn` as an NAA designator. udev names:
+  `wwn-0x<wwn>`, `scsi-3<wwn>`, `scsi-0QEMU_QEMU_HARDDISK_<device_id>`,
+  `scsi-SQEMU_QEMU_HARDDISK_<serial>`. With `wwn = 0x5000 << 48 | <48-bit
+  volume ID>` the NAA designator carries the volume ID in its last 6 bytes,
+  which hlab's udev rule already reads.
+- Firmware: Debian 12 and Ubuntu 22.04 have
+  `40-edk2-x86_64-secure-enrolled.json` (features `enrolled-keys`,
+  `secure-boot`, `requires-smm`); the guest reports `SecureBoot` = 1
+  (`od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c`,
+  5th byte). Arch `edk2-ovmf` 202611 has only `50-edk2-ovmf-x86_64-secure-4m.json`
+  (`secure-boot`, `requires-smm`, no `enrolled-keys`; template
+  `/usr/share/edk2/x64/OVMF_VARS.4m.fd` without keys): the guest runs in
+  setup mode, `SecureBoot` = 0, and Ubuntu still boots.
+- Arch's `qemu-system-x86` does not pull `qemu-img` (package `qemu-img`);
+  Debian and Ubuntu: `qemu-utils`.
+
+Pitfalls: `wwn` in `device_add` must be a JSON number; `DEVICE_DELETED`
+comes twice for virtio-net (first for `.../virtio-backend` without
+`device`), so match `data.device`; PCIe hot-unplug needs a guest OS that
+answers it (firmware alone never does); the secure firmware needs `smm=on`
+and `cfi.pflash01 secure=on`; `auto-dismiss: false` keeps a failed job's
+error readable; on Debian `mkfs.fat` is in `/usr/sbin`, outside a user's PATH.
+
+## E50 Save and resume of a Secure Boot q35 VM with virtio devices (LLIFE-04)
+
+- Result: confirmed
+- Checked on: 2026-12-11, QEMU 6.2.0, 7.2.22 (Secure Boot enforced) and 11.1.4 (not enforced, E49); guest Ubuntu 22.04 cloud image, 2 GB RAM, command line as in E49
+- By: experiment
+- Status: valid
+
+Method: write a marker file in the guest and `sync`; QMP `stop`,
+`migrate uri="exec:cat > <file>"`, poll `query-migrate` until `completed`,
+`quit`. Start a new process with the same command line (same device ids,
+buses and VARS file) plus `-incoming "exec:cat <file>"`; poll
+`query-status` until it leaves `inmigrate` (it is then `paused`); `cont`.
+
+Observed: status `running`; SSH answers again; the marker is there, a new
+file is written and synced (disk works); a name resolves over the network
+(network works); `SecureBoot` keeps its value; guest `uptime -s` unchanged;
+a NIC hot-added after the resume appears. State file about 1 GB for a 2 GB
+guest after boot; save plus resume took a few seconds.
+
+Pitfalls: the resume command line must contain every device present at the
+save, hot-added ones included, with the same ids and buses, so `vm.json`
+has to record them; the `file:` URI is missing before QEMU 9.0 (E49).
+
+## E51 Linux bridge port isolation, VLAN filtering and nftables bridge guards
+
+- Result: confirmed: isolated ports reach only non-isolated ones, for veth and tap ports, within each VLAN; MAC, IP, DHCP-server and router-advertisement guards in a `bridge` table work
+- Checked on: 2026-12-11, as root inside the E55 VMs: kernel 5.15, iproute2 5.15, nftables 1.0.2 (Ubuntu 22.04) and kernel 6.1, iproute2 6.1, nftables 1.0.6 (Debian 12); not yet on the development machine (kernel 7.3)
+- By: experiment
+- Status: valid
+
+Method: everything in own network namespaces: the bridge in `hlx-br`,
+endpoints `app` (appliance), `g1`, `g2`, `g3` (guests), `host`, each
+connected by a veth pair; `ping -c1 -W1` as the probe.
+
+```
+ip netns exec hlx-br ip link add br0 type bridge vlan_filtering 1 vlan_default_pvid 1
+ip link add p-g1 netns hlx-br type veth peer name eth0 netns hlx-g1
+ip -n hlx-br link set p-g1 master br0 up
+ip netns exec hlx-br bridge link set dev p-g1 isolated on     # guests, host: on; appliance: off
+# private network VLAN 100: guest access ports, appliance trunk with eth1.100
+ip netns exec hlx-br bridge vlan del dev q-g1 vid 1
+ip netns exec hlx-br bridge vlan add dev q-g1 vid 100 pvid untagged
+ip netns exec hlx-br bridge vlan del dev t-app vid 1
+ip netns exec hlx-br bridge vlan add dev t-app vid 100
+ip netns exec hlx-br ip tuntap add tap-x mode tap   # then master br0, isolated on
+```
+
+Guards (family `bridge`, chain hook `prerouting` priority -200, policy accept):
+
+```
+iifname "p-g1" ether saddr != 52:54:00:00:00:11 drop
+iifname "p-g1" arp operation reply arp saddr ip != 10.99.0.11 drop
+iifname "p-g1" ether type ip ip saddr != 10.99.0.11 drop
+iifname { "p-g1", "p-g2", "q-g1", "q-g2" } udp sport 67 drop
+iifname { "p-g1", "p-g2", "q-g1", "q-g2" } icmpv6 type nd-router-advert drop
+```
+
+Observed on both kernels: guest to appliance yes, host (veth end) to
+appliance yes, guest to guest no, host to guest no; in VLAN 100 guest to the
+appliance's `eth1.100` yes, guest to guest no; a port only in VLAN 100
+cannot reach VLAN 1 even with an address of that subnet; a tap port can be
+made isolated. With the guards: a changed MAC or a changed IP on g1 makes
+the appliance unreachable, the original values work again; a broadcast UDP
+67->68 packet from g1 never reaches the appliance (the rule's counter
+counts it).
+
+Pitfalls: `ping -I <if>` proves nothing about VLAN separation (the kernel
+treats a bound destination as on-link); use a separate namespace on the
+other VLAN.
+
+## E52 Name resolution modes: detection, systemd-resolved split DNS, NetworkManager rewrites
+
+- Result: confirmed: the development machine is detected as `resolved`; `SetLinkDNS`, routing-only `SetLinkDomains`, `SetLinkDefaultRoute(false)` give split DNS on a veth with NetworkManager running; NetworkManager rewrites `/etc/resolv.conf` by temp file and rename. Found: Debian 12 cloud images run resolved but link resolv.conf to its non-stub file (takeover mode)
+- Checked on: 2026-12-11, development machine (systemd 262.2, NetworkManager 1.58.1, read without root); Ubuntu 22.04 VM (systemd 249.11, stub symlink); Debian 12 VM (systemd 252.39, NetworkManager 1.42.4 installed), both as root (E55)
+- By: experiment
+- Status: valid
+
+Detection on the development machine: `busctl call org.freedesktop.resolve1
+/org/freedesktop/resolve1 org.freedesktop.DBus.Peer Ping` succeeds;
+`/etc/resolv.conf` is a regular file, header `# Generated by NetworkManager`,
+only `nameserver 127.0.0.53`; NetworkManager's
+`org.freedesktop.NetworkManager.DnsManager` properties `Mode` =
+`systemd-resolved`, `RcManager` = `symlink`; nsswitch `hosts: mymachines
+resolve [!UNAVAIL=return] files myhostname dns`. By Tailscale's rules
+(research/linux-host-reference.md) the mode is `resolved`; the takeover
+mode never runs there.
+
+resolved mode, method: veth `hlab0` (10.97.0.254/24) in the root namespace,
+its peer in namespace `hlx-dns` with a 40-line Python DNS server on
+10.97.0.1:53 (A 10.98.0.42 for `*.hlab.test`/`*.other.test`, PTR
+`srv1.hlab.test` for `*.0.98.10.in-addr.arpa`, REFUSED otherwise, every
+query logged):
+
+```
+idx=$(cat /sys/class/net/hlab0/ifindex)
+R="busctl call org.freedesktop.resolve1 /org/freedesktop/resolve1 org.freedesktop.resolve1.Manager"
+$R SetLinkDNS 'ia(iay)' $idx 1 2 4 10 97 0 1
+$R SetLinkDomains 'ia(sb)' $idx 2 hlab.test true 0.98.10.in-addr.arpa true
+$R SetLinkDefaultRoute 'ib' $idx false
+$R RevertLink 'i' $idx
+```
+
+Observed on Ubuntu 22.04 and on Debian 12 set up like the development
+machine (NetworkManager `dns=systemd-resolved`, `rc-manager=symlink`,
+regular resolv.conf with 127.0.0.53): `getent hosts srv1.hlab.test` and
+the reverse lookup answer from hlab's server; foreign names resolve as
+before and never reach it; calling `SetLinkDomains` again adds or removes a
+zone at once (after removal plus `resolvectl flush-caches`); `RevertLink`
+removes everything; NetworkManager lists the veth as `10 (unmanaged)` and
+leaves its DNS alone. The link settings survive `systemctl restart
+systemd-resolved` (kept under `/run/systemd/resolve/netif/`). Without
+`SetLinkLLMNR` and `SetLinkMulticastDNS` set to "no", LLMNR is on for
+`hlab0` (`+LLMNR`).
+
+NetworkManager rewrites, method: Debian 12 VM, NetworkManager 1.42.4 with
+`dns=default`, `rc-manager=symlink`, a dummy connection with a DNS server;
+before each trigger `/etc/resolv.conf` is replaced by a regular file as
+hlab would write it; inotify on the directory `/etc`.
+
+| Trigger | rewritten |
+|---|---|
+| 6 s idle | no |
+| `nmcli general reload dns-rc` or `dns-full` | yes |
+| connection up or down | yes |
+| `nmcli con mod` without reapply | no |
+| `nmcli dev reapply` (DNS change; DHCP changes take the same path) | yes |
+| `systemctl restart NetworkManager` | yes, twice within 10 ms |
+| SIGHUP | yes |
+
+Every rewrite: `CREATE resolv.conf.XXXXXX`, `CLOSE_WRITE`, `MOVED_FROM
+resolv.conf.XXXXXX`, `MOVED_TO resolv.conf` (new inode). A watch on `/etc`
+for `IN_MOVED_TO` and `IN_CLOSE_WRITE` with name `resolv.conf` sees it; a
+watch on the file itself is lost after the first rename. The new file holds
+only NetworkManager's own upstreams.
+
+Found: the Debian 12 genericcloud image runs systemd-resolved but
+`/etc/resolv.conf` is a symlink to `/run/systemd/resolve/resolv.conf` (real
+upstreams, not 127.0.0.53) and nsswitch is `files dns`: detection gives
+takeover, and after hlab replaces the symlink, upstream changes go only to
+the `/run` file, which a watch on `/etc` does not see.
+
+Pitfalls: resolved cannot run in a separate network namespace, so the
+check uses the host's resolved through one new link; in a bash cleanup trap
+`kill ${PID:-0}` kills the whole process group.
+
+## E53 pkexec with a polkit `.policy` action and `allow_active yes`, polkit 0.105 and 122
+
+- Result: confirmed for processes of a user with an active local session, also for processes outside any session (desktop apps on systemd < 256); a user with only an SSH session needs authentication. Condition: pkexec must be a child of the calling program
+- Checked on: 2026-12-11, development machine (polkit 128, systemd 262, pkcheck only); Ubuntu 22.04 VM (polkit 0.105-33ubuntu0.2, systemd 249) and Debian 12 VM (polkit 122, systemd 252), as root (E55)
+- By: experiment
+- Status: valid
+
+Method: action file `/usr/share/polkit-1/actions/io.github.webcodingcat.hlabtest.policy`:
+
+```
+<action id="io.github.webcodingcat.hlabtest.service">
+  <description>Start and stop the hlab test service</description>
+  <message>Authentication is required to start or stop the hlab test service</message>
+  <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive>
+    <allow_active>yes</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/hlx-svc</annotate>
+</action>
+```
+
+`/usr/local/bin/hlx-svc` prints its uid. A local active session in the VM:
+getty autologin on tty1 (`/etc/systemd/system/getty@tty1.service.d/override.conf`:
+`ExecStart=` and `ExecStart=-/sbin/agetty --autologin hl --noclear %I $TERM`),
+with `.bash_profile` running the test on tty1. Callers: `pkexec
+/usr/local/bin/hlx-svc start` directly, from `setsid -w`, as a child of a
+`systemd-run --user` process (`bash -c "pkexec ..."`), and as the unit's
+own process; `sudo pkcheck --action-id ... --process <pid>` for a process
+in a user service, in the tty1 session and in the SSH session.
+
+Observed (same on 0.105 and 122): from the tty1 session (Seat seat0,
+Remote no, Active yes) and its `setsid` child: runs as uid 0 without a
+prompt; as a child of a process in a user service
+(`user@1000.service/app.slice/run-*.service`, no session; how GNOME and
+Plasma start apps on systemd < 256) also without a prompt (polkit falls
+back to the user's display session, here tty1); pkcheck agrees. With the
+tty1 session ended (only SSH left, Display = the SSH session): every case
+needs authentication (`Error creating textual authentication agent`, exit
+127). pkexec as the unit's main process (parent `systemd --user`) always
+needs authentication. On the development machine this agent's process
+(started by the Claude desktop app) and processes from `systemd-run --user`
+are in session 3, `Class=manager`, `Active=yes`, `Remote=no`, and `pkcheck
+--process $$` authorizes existing `allow_active yes` actions without
+JavaScript rules (`org.freedesktop.login1.set-reboot-to-firmware-setup`).
+
+Pitfalls: Debian 12 and Ubuntu 24.04+ ship `pkexec` as its own package
+(`policykit-1` on Ubuntu 22.04, `polkit` on Arch); the deb dependency is
+`pkexec | policykit-1`. `loginctl show-user <user> -p Display` shows which
+session the fallback uses.
+
+## E54 Firewall chains next to ufw: iptables program, native nftables, br_netfilter
+
+- Result: confirmed: own chains with one jump each, added through the `iptables` program, let servers reach the internet and the appliance reach hlabd while ufw drops forwarded traffic, and survive `ufw reload` and `ufw disable`/`enable`. Refuted: writing the same rules with native nftables into the iptables-nft tables (breaks `iptables-save`). Found: with `br_netfilter` bridged traffic needs its own accept
+- Checked on: 2026-12-11, Ubuntu 22.04 VM as root (E55): kernel 5.15, iptables 1.8.7 (nf_tables), ufw 0.36.1 enabled; development machine read without root: ufw 0.36.2, `DEFAULT_FORWARD_POLICY="DROP"`, `MANAGE_BUILTINS=no`, `iptables` = `xtables-nft-multi` 1.8.13, module `nft_compat` in use, no `ip_tables`
+- By: experiment
+- Status: valid
+
+Method: `ufw allow 22/tcp; ufw --force enable`; bridge `br-hlab` (VLAN
+filtering, no address); veth `hlab0` 10.99.0.254/24 on an isolated port;
+appliance namespace with 10.99.0.1/24 and a "server" address 10.98.0.5/32,
+default route via 10.99.0.254; host route `10.98.0.0/24 via 10.99.0.1 dev
+hlab0`; `net.ipv4.ip_forward=1`. Probes: `curl --interface 10.98.0.5` to a
+web server on the internet; curl from the appliance to a listener on
+10.99.0.254; curl from the host to a listener on 10.99.0.1; `iptables-save`
+before and after.
+
+Rules that worked (variant A):
+
+```
+iptables -N hlab-input;   iptables -I INPUT 1 -j hlab-input
+iptables -A hlab-input -i hlab0 -d 10.99.0.254 -j ACCEPT
+iptables -N hlab-forward; iptables -I FORWARD 1 -j hlab-forward
+iptables -A hlab-forward -i hlab0 -s 10.98.0.0/24 -j ACCEPT
+iptables -A hlab-forward -o hlab0 -d 10.98.0.0/24 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+iptables -A hlab-forward -o hlab0 -d 10.98.0.0/24 -j DROP
+iptables -t nat -N hlab-postrouting; iptables -t nat -I POSTROUTING 1 -j hlab-postrouting
+iptables -t nat -A hlab-postrouting -s 10.98.0.0/24 ! -o hlab0 -j MASQUERADE
+```
+
+Observed:
+- ufw alone: appliance to hlabd blocked (INPUT), server to internet
+  blocked (FORWARD); host to appliance and host to server work.
+- Variant A: all three paths work; after `ufw reload` and after `ufw
+  disable; ufw enable` the jump is still the first rule of FORWARD and
+  traffic still flows. Removing jumps and chains (`-D`, `-F`, `-X`) leaves
+  ufw's rules as before; the only difference is an empty `nat` table,
+  created by iptables-nft on first use.
+- Variant B (`nft add chain ip filter hlab-forward`, `nft insert rule ip
+  filter FORWARD jump hlab-forward`, native `masquerade` in `ip nat`):
+  traffic works, but `iptables-save` then prints `# Table 'filter' is
+  incompatible, use 'nft' tool.` instead of the table (same for `nat`) and
+  `iptables -t nat -S` fails with that message; `ufw reload` still exits 0.
+  Tools that save and restore iptables rules break while such rules exist.
+- Variant C (own `table inet hlab`, forward hook priority -10 with accept,
+  postrouting masquerade): server to internet stays blocked, ufw's drop wins.
+- `modprobe br_netfilter; sysctl net.bridge.bridge-nf-call-iptables=1` (as
+  Docker does): bridged TCP host to appliance is dropped by ufw's FORWARD
+  policy; `iptables -I hlab-forward 1 -i br-hlab -o br-hlab -j ACCEPT`
+  lets it through.
+
+Pitfalls: enabling ufw in a VM without `ufw allow 22/tcp` cuts off SSH;
+ping is no probe for forwarding under ufw (its `before.rules` accept
+forwarded echo requests).
+
+## E55 Distribution VMs started without root run QEMU/KVM guests with bridges and taps
+
+- Result: confirmed at nesting depth 2
+- Checked on: 2026-12-11, development machine CachyOS, QEMU 11.1.4, `/dev/kvm` mode 0666, `kvm_*` `nested=Y`; VMs: Ubuntu 22.04 server cloud image (SHA256 from `https://cloud-images.ubuntu.com/releases/22.04/release/SHA256SUMS`) and Debian 12 genericcloud qcow2 (SHA512 from `https://cloud.debian.org/images/cloud/bookworm/latest/SHA512SUMS`)
+- By: experiment
+- Status: valid
+
+Method: as the normal user: copy the image (`cp --reflink=auto`), seed as
+a FAT image (`mkfs.fat -C -n CIDATA seed.img 2048; mcopy -i seed.img
+meta-data user-data ::`, user with SSH key and passwordless sudo, packages
+`qemu-system-x86 qemu-utils ovmf nftables python3 mtools dosfstools
+sg3-utils`), then
+
+```
+qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 8 -m 12288 \
+ -drive if=virtio,file=disk.qcow2,format=qcow2,node-name=disk0 \
+ -drive if=virtio,file=seed.img,format=raw,readonly=on \
+ -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n0 \
+ -qmp unix:qmp.sock,server=on,wait=off -serial file:serial.log -display none -daemonize -pidfile qemu.pid -S
+```
+
+and over QMP `block_resize {node-name: disk0, size: 32212254720}` before
+`cont` (grows the disk without qemu-img; cloud-init grows the partition).
+Inside, as root: the E49 checks with a guest, and a guest on a tap:
+`ip link add br-x type bridge vlan_filtering 1; ip addr add 10.95.0.1/24 dev
+br-x; ip tuntap add tap-x mode tap; ip link set tap-x master br-x up`,
+QEMU with `-netdev tap,id=n1,ifname=tap-x,script=no,downscript=no`, address
+10.95.0.2/24 set in the guest, `ping 10.95.0.2` from the VM.
+
+Observed: `/dev/kvm` and nested KVM inside both VMs; depth-2 guests boot
+with KVM in 20 to 22 s; the guest on the tap answers. Downloads: Ubuntu
+22.04 690 MB, Debian 12 330 MB.
+
+Pitfalls: a VM whose SSH is lost (for example by ufw) is recovered by a
+new seed with a new `instance-id` and a `bootcmd`; 12 GB RAM per VM was
+used.
+
+## E56 nfpm v2.49.1: deb and Arch packages with per-format dependencies, removal versus upgrade
+
+- Result: confirmed
+- Checked on: 2026-12-11, nfpm documentation (nfpm.goreleaser.com/docs/configuration) and source `arch/arch.go` at tag v2.49.1; Debian policy for maintainer script arguments
+- By: documentation
+- Status: valid
+
+Observed:
+- `overrides:` with keys `deb` and `archlinux` replaces every field marked
+  overridable, `depends` and `scripts` included, per format.
+- Arch `.INSTALL`: `scripts.preinstall`/`postinstall` become
+  `pre_install`/`post_install`, `scripts.preremove`/`postremove` become
+  `pre_remove`/`post_remove`, `archlinux.scripts.preupgrade`/`postupgrade`
+  become `pre_upgrade`/`post_upgrade`. pacman runs only the new package's
+  `*_upgrade` functions on an upgrade and `pre_remove` only on removal.
+  File name `<name>-<version>-<release>-x86_64.pkg.tar.zst`; dependencies
+  are written as `depend`.
+- deb: `prerm` gets `remove` or `upgrade <new-version>` as `$1`; `postrm`
+  gets `purge`. On an upgrade the old package's `prerm` runs.
+- Dependencies the experiments found: Arch `qemu-system-x86 qemu-img
+  edk2-ovmf polkit gtk4 webkitgtk-6.0 nftables iproute2 iptables`; deb
+  `qemu-system-x86 qemu-utils ovmf pkexec | policykit-1 nftables iproute2
+  iptables libgtk-4-1 libwebkitgtk-6.0-4`.
+- nfpm is not in the Arch repositories; `go install
+  github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1` installs it per user.
+
+## E57 Wails v3.1.0 server mode with Playwright Chromium
+
+- Result: confirmed: window and tray objects are non-nil stubs, bound calls, Go events to every tab, the Host check, a second tab with its own identity, the real frontend loads. Refuted: events addressed to one window or tab
+- Checked on: 2026-12-11, development machine, go 1.27.5, Wails v3.1.0, `@wailsio/runtime` 3.1.0, Vite 8.3.8, `@playwright/test` 1.65.1 with Chrome Headless Shell 159 (`npx playwright install chromium`, no `--with-deps`, works on CachyOS)
+- By: experiment and code reading
+- Status: valid
+
+Method: an experiment app with the tray's structure: service `Svc`
+(`application.NewService`) with `Echo(s) string`, `Caller(ctx) string`
+(`ctx.Value(application.WindowKey).(application.Window).Name()`),
+`Emit(name, data)` (`app.Event.Emit`), `EmitTo(window, name, data)`
+(`app.Window.GetByName(window)` then `EmitEvent`), `OpenConsole(name)`
+(`app.Window.NewWithOptions`); window "main"; `app.SystemTray.New()` with a
+menu; options `Server: application.ServerOptions{Host: "127.0.0.1", Port:
+34115}`; assets: a copy of `ui/frontend` built with Vite plus a test page
+doing `import { Call, Events } from "@wailsio/runtime"`. Build
+`CGO_ENABLED=0 go build -tags server`. Playwright launches Chromium and
+opens `http://127.0.0.1:34115/t.html` in two tabs; `curl -H "Host: ..."`
+for the Host check.
+
+Observed:
+- `app.Window.NewWithOptions` and `app.SystemTray.New` return non-nil
+  objects; their methods do nothing (`application_server.go`).
+- `Call.ByName("main.Svc.Echo", "x")` returns `echo:x`; `Caller` reports
+  `browser-1` and `browser-2` for the two tabs.
+- `app.Event.Emit` reaches both tabs over the WebSocket `/wails/events`,
+  which `/wails/custom.js` opens; the npm runtime loads that script itself.
+- `EmitEvent` on window "main" reaches both tabs (`sender: "main"`);
+  `GetByName("browser-2")` finds nothing; the broadcaster sends each event
+  to every client. On the desktop `EmitEvent` is a global event with a
+  sender too, so per-window events do not exist in either mode.
+- Host header: `127.0.0.1:34115` and `localhost:34115` get 200;
+  `evil.example` and `attacker.localhost.evil.com` get 403 (logged "Server
+  request rejected"); further hosts can be allowed through
+  `ServerOptions.WebSocketOriginPatterns`.
+- A second tab at another URL works as its own client; `OpenConsole`
+  returns a stub and opens no tab, so a test opens
+  `/#/server-console/<project>/<id>` itself.
+- The real frontend renders its banner and start view at `/`; its calls
+  fail with 422 `unknown bound method name` only because the experiment
+  binds none of the bridge services. `/wails/runtime.js` is served (200).
+- Server mode has no single-instance lock.
+
+Pitfalls: `WAILS_SERVER_HOST` and `WAILS_SERVER_PORT` override the
+options; the default port is 8080; give a page about a second after load
+before expecting events (the WebSocket connects asynchronously).
+
+## E58 Wails v3.1.0 tray on Linux over D-Bus with a StatusNotifierWatcher stub
+
+- Result: confirmed: detection by `NameHasOwner`, registration with the watcher, item properties, menu layout, `Event` "clicked", `Activate`; without a watcher the program keeps running
+- Checked on: 2026-12-11, development machine, go 1.27.5, Wails v3.1.0 desktop build (cgo, GTK4 4.24.2, WebKitGTK 6.0 2.54.4), Xvfb 21.1.26, `github.com/godbus/dbus/v5` as pulled by Wails
+- By: experiment and code reading
+- Status: valid
+
+Method: the E57 app built without tags (`go build`); a Go probe owns
+`org.kde.StatusNotifierWatcher` at `/StatusNotifierWatcher`, exports
+`RegisterStatusNotifierItem(sender dbus.Sender, service string)` and
+`RegisterStatusNotifierHost`, and the properties
+`RegisteredStatusNotifierItems` (as), `IsStatusNotifierHostRegistered`
+(true), `ProtocolVersion` (0) through `prop.Export`; it emits
+`StatusNotifierItemRegistered`, then acts as host:
+`org.freedesktop.DBus.Properties.GetAll("org.kde.StatusNotifierItem")`,
+`com.canonical.dbusmenu.GetLayout(0, -1, [])` (reply: revision `u` and
+`(ia{sv}av)`), `Event(id, "clicked", <"">, 0)`, `GetLayout` again,
+`org.kde.StatusNotifierItem.Activate(10, 10)`. Run: `Xvfb :97 -screen 0
+1280x1024x24 -nolisten tcp`; inside `dbus-run-session`: `GDK_BACKEND=x11
+DISPLAY=:97`, WAYLAND_DISPLAY unset; (1) app alone, (2) probe first, then
+app, (3) app first, probe 4 s later. The app calls
+`conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0,
+"org.kde.StatusNotifierWatcher")` before `application.New`.
+
+Observed:
+- `NameHasOwner`: false on the private bus without the probe, true with it
+  and on the real Plasma session bus.
+- Without a watcher Wails logs `systray error: failed to register: The name
+  org.kde.StatusNotifierWatcher was not provided by any .service files` and
+  keeps running.
+- Wails calls `RegisterStatusNotifierItem("/StatusNotifierItem")`, only the
+  object path; the item is the sender's unique name plus that path. It
+  registers also when the watcher appears later (NameOwnerChanged).
+- Properties: Id and Title "Wails" (default while no label is set;
+  `SystemTray.SetLabel` sets Title), Status "Active", Category
+  "ApplicationStatus", ToolTip `["", [], "Wails", "<tooltip>"]`, Menu
+  `/StatusNotifierMenu`, ItemIsMenu false; well-known name
+  `org.kde.StatusNotifierItem-<pid>-1`.
+- Layout revision 2: id 1 "Cloud: stopped" (`enabled` false), 2
+  `type=separator`, 3 "Open HLab", 4 "Start cloud", 5 "Quit". `Event(4,
+  "clicked")` runs the Go `OnClick`; its `SetLabel` plus `menu.Update()`
+  appears in the next layout (revision 3). `Activate` runs
+  `SystemTray.OnClick`; `window.Show()` from there works under Xvfb without
+  a panel.
+
+Pitfalls: a `dbus-run-session` bus uses the system's activatable services,
+so GTK and WebKit start `xdg-desktop-portal*` and the accessibility bus, and
+an activated `xdg-desktop-portal-kde` outlived the private bus (reparented
+to the user manager); use a `dbus-daemon` with its own configuration
+without `<servicedir>` (or `NO_AT_BRIDGE=1`, `GTK_A11Y=none`,
+`GDK_DEBUG=no-portals`) and kill its process group at the end. Under Xvfb
+`MESA-EGL: DRI3 error` and Gtk-CRITICAL "Unable to register the
+application" are harmless. Without `SetLabel` desktops list the item as
+"Wails".

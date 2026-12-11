@@ -1595,7 +1595,13 @@ counterpart named here.
   covered by the D-Bus test: the desktop build with tag `e2e` under Xvfb
   on a private session bus with a watcher stub, where a Go test reads the
   item and its menu and clicks it (LUI-04). Release builds carry neither
-  tag.
+  tag. Verified in E57 and E58, with these consequences: in server mode
+  a window opened from Go opens nothing, so the tests open the server
+  console's route in a second tab themselves; the private bus is a
+  `dbus-daemon` with a configuration of its own, not `dbus-run-session`,
+  which would start the desktop's portal services; the tray icon sets
+  its label to "HLab", or desktops list it as "Wails". Events go to all
+  windows, as hlab-tray already sends them; Wails cannot address one.
 
 ### Packages
 
