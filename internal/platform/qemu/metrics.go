@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -54,10 +55,21 @@ func (p *Platform) MetricsAll(ctx context.Context, vms []string) (map[string]pla
 		p.cpu(name, pr, &s)
 		if q := pr.qmp.Load(); q != nil {
 			if err := diskStats(ctx, q, d, &s); err != nil {
-				return nil, vmErr(op, platform.Failed, err)
+				select {
+				case <-pr.done:
+					out[name] = platform.Sample{Time: s.Time}
+				default:
+					if pr.stopping.Load() {
+						out[name] = platform.Sample{Time: s.Time}
+					} else {
+						// Leave the VM out: zero counters would look like a spike later.
+						slog.Warn("metrics: block counters of a running VM unreadable", "vm", name, "err", err)
+					}
+				}
+				continue
 			}
 		}
-		for _, t := range pr.taps {
+		for _, t := range pr.tapNames() {
 			l, err := netlink.LinkByName(t)
 			if err != nil {
 				continue // the tap is gone with the process
