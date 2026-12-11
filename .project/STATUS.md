@@ -30,11 +30,7 @@ STATUS: IN_PROGRESS
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- Q30 (B5, verifier): Should SPEC.md "References" say that `task openapi` downloads the Storage Box description from the release `openapi-pins`, as it already says for the Cloud API description?
-  - Context: since phase B5 `task openapi` fetches both descriptions from the release `openapi-pins`, and Hetzner's address is only the lock file's `source`; the "Stack" section and the Cloud API entry say so, but the Storage Box entry under "References" still names `https://docs.hetzner.cloud/hetzner.spec.json` as the download.
-  - Options: 1. Reword the entry like the Cloud API one 2. Leave it as it is
-  - Recommendation: 1, because it is only a wording fix that makes SPEC.md match what Q29 decided and what is built
-  - Affects: API-10, SPEC.md "References"
+- none
 
 ## If BLOCKED
 

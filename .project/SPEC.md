@@ -164,8 +164,9 @@ touches here instead of relying on memory.
   request and response shapes, error codes and HTTP statuses hlab serves.
 - Hetzner API OpenAPI description (Storage Boxes):
   `%LocalAppData%\hlab\openapi\hetzner.spec.json` (downloaded by
-  `task openapi` from `https://docs.hetzner.cloud/hetzner.spec.json`, a
-  copy from after 2026-04-21), OpenAPI 3.1.2 pinned by SHA-256 in
+  `task openapi` from the release `openapi-pins`; published at
+  `https://docs.hetzner.cloud/hetzner.spec.json`, a copy from after
+  2026-04-21), OpenAPI 3.1.2 pinned by SHA-256 in
   `api/hetzner-openapi.lock`; settles the same for `/hetzner/v1`.
 - QEMU Machine Protocol and the QMP command reference of the installed
   QEMU (`https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html`; the
