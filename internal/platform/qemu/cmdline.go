@@ -32,9 +32,6 @@ func wwn(id [16]byte) uint64 {
 // cmdline builds the arguments of qemu-system-x86_64 for d; taps[i] is the
 // tap device of d.NICs[i]. QEMU stays in the foreground.
 func (p *Platform) cmdline(d *VMDef, taps []string) ([]string, error) {
-	if len(d.NICs) != len(taps) {
-		return nil, fmt.Errorf("%d adapters but %d taps", len(d.NICs), len(taps))
-	}
 	if len(d.NICs) > rootPorts-2 {
 		return nil, fmt.Errorf("at most %d adapters", rootPorts-2)
 	}

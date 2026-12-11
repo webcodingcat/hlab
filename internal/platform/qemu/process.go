@@ -21,11 +21,10 @@ import (
 )
 
 const (
-	qmpWait       = 30 * time.Second
-	stopGrace     = 10 * time.Second
-	shutdownRetry = 60 * time.Second
-	retryEvery    = 2 * time.Second
-	cleanupGrace  = 5 * time.Second
+	qmpWait      = 30 * time.Second
+	stopGrace    = 10 * time.Second
+	rebootWait   = 120 * time.Second
+	cleanupGrace = 5 * time.Second
 )
 
 var _ platform.Platform = (*Platform)(nil)
@@ -269,30 +268,29 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 	case platform.PowerShutdown:
 		return exec("system_powerdown")
 	case platform.PowerShutdownRetry:
-		deadline := time.NewTimer(shutdownRetry)
-		defer deadline.Stop()
-		tick := time.NewTicker(retryEvery)
-		defer tick.Stop()
-		for {
-			if err := exec("system_powerdown"); err != nil {
-				select {
-				case <-pr.done:
-					return nil
-				default:
-					return err
-				}
-			}
+		// Returns once QEMU accepted the ACPI request, like Hyper-V.
+		if err := exec("system_powerdown"); err != nil {
 			select {
 			case <-pr.done:
 				return nil
-			case <-deadline.C:
-				return vmErr(o, platform.Failed, fmt.Errorf("vm %s did not shut down in %s", name, shutdownRetry))
-			case <-ctx.Done():
-				return vmErr(o, platform.Failed, ctx.Err())
-			case <-tick.C:
+			default:
+				return err
 			}
 		}
-	case platform.PowerReboot, platform.PowerReset:
+		return nil
+	case platform.PowerReboot:
+		if err := exec("system_powerdown"); err != nil {
+			return err
+		}
+		select {
+		case <-pr.done:
+		case <-time.After(rebootWait):
+			return vmErr(o, platform.Failed, fmt.Errorf("vm %s did not shut down in %s", name, rebootWait))
+		case <-ctx.Done():
+			return vmErr(o, platform.Failed, ctx.Err())
+		}
+		return p.start(ctx, name)
+	case platform.PowerReset:
 		return exec("system_reset")
 	case platform.PowerPause:
 		return exec("stop")
