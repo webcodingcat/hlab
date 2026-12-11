@@ -127,7 +127,7 @@ func (p *Platform) start(ctx context.Context, name string) error {
 		}
 		taps = append(taps, t)
 	}
-	args, err := p.cmdline(d, taps)
+	args, err := p.cmdline(d, taps, "")
 	if err != nil {
 		return fail(err)
 	}
@@ -210,6 +210,11 @@ func (p *Platform) qmpExec(ctx context.Context, pr *proc, command string, reply 
 
 func (p *Platform) stop(ctx context.Context, pr *proc) {
 	pr.stopping.Store(true)
+	if pr.qmp.Load() == nil { // still starting
+		_ = pr.cmd.Process.Kill()
+		<-pr.done
+		return
+	}
 	qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	_ = p.qmpExec(qctx, pr, "quit", nil)
 	cancel()
