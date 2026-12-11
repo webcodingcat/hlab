@@ -151,6 +151,9 @@ func (p *Platform) ResizeDisk(ctx context.Context, path string, sizeBytes int64)
 		return vmErr(op, platform.Failed, err)
 	}
 	if vm != "" {
+		if p.saved(vm) {
+			return vmErr(op, platform.InvalidState, fmt.Errorf("vm %s is saved", vm))
+		}
 		q, err := p.liveQMP(op, vm)
 		if err != nil {
 			return err
@@ -225,7 +228,7 @@ func (p *Platform) SetDiskIOPS(ctx context.Context, vm, path string, max int) er
 }
 
 // applyIOPS sets the I/O limit of every disk of d that has one.
-func (p *Platform) applyIOPS(ctx context.Context, pr *proc, d *VMDef) error { //nolint:unused // called at start (32-05)
+func (p *Platform) applyIOPS(ctx context.Context, pr *proc, d *VMDef) error {
 	q := pr.qmp.Load()
 	if q == nil {
 		return errors.New("QMP is not connected")

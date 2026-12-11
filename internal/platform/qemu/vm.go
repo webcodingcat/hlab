@@ -77,7 +77,7 @@ func freePort(d *VMDef) (int, error) {
 }
 
 // statePath is the saved state file of the VM.
-func (p *Platform) statePath(name string) string { //nolint:unused // used by save and resume (32-05)
+func (p *Platform) statePath(name string) string {
 	return filepath.Join(p.vmDir(name), "saved.state")
 }
 
@@ -167,6 +167,9 @@ func (p *Platform) stopped(op, name string) (*VMDef, error) {
 	if p.running(name) {
 		return nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s is running", name))
 	}
+	if p.saved(name) {
+		return nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s is saved", name))
+	}
 	return d, nil
 }
 
@@ -182,6 +185,9 @@ func (p *Platform) editable(op, name string) (*VMDef, *proc, error) {
 	if pr == nil {
 		if p.running(name) {
 			return nil, nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s runs outside this process", name))
+		}
+		if p.saved(name) {
+			return nil, nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s is saved", name))
 		}
 		return d, nil, nil
 	}

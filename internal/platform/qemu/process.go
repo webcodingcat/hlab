@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,8 @@ const (
 	stopGrace    = 10 * time.Second
 	rebootWait   = 120 * time.Second
 	cleanupGrace = 5 * time.Second
+	resumeWait   = 120 * time.Second
+	saveWait     = 10 * time.Minute
 )
 
 var _ platform.Platform = (*Platform)(nil)
@@ -187,6 +190,17 @@ func logTail(path string) string {
 	return s
 }
 
+// saved reports whether the VM has a saved state and no process.
+func (p *Platform) saved(name string) bool {
+	if p.proc(name) != nil || p.running(name) {
+		return false
+	}
+	_, err := os.Stat(p.statePath(name))
+	return err == nil
+}
+
+// start starts the VM; a saved state is resumed, and when that fails it is
+// deleted and the VM starts cold.
 func (p *Platform) start(ctx context.Context, name string) error {
 	const op = "Power"
 	p.mu.Lock()
@@ -201,6 +215,31 @@ func (p *Platform) start(ctx context.Context, name string) error {
 	if p.running(name) {
 		return vmErr(op, platform.InvalidState, fmt.Errorf("vm %s runs outside this process", name))
 	}
+	state := p.statePath(name)
+	if _, err := os.Stat(state); err != nil {
+		_, err := p.launch(ctx, name, d, "")
+		return err
+	}
+	ran, err := p.launch(ctx, name, d, state)
+	if err == nil {
+		_ = os.Remove(state)
+		return nil
+	}
+	if !ran {
+		return err
+	}
+	_ = os.Remove(state)
+	slog.Warn("resume of a saved VM failed, starting it cold", "vm", name, "error", err,
+		"qemu.log", logTail(filepath.Join(p.vmDir(name), "qemu.log")))
+	_, err = p.launch(ctx, name, d, "")
+	return err
+}
+
+// launch starts QEMU for d. With incoming it resumes that state and leaves
+// the guest running; the file stays for the caller. ran reports that a QEMU
+// process was started (and is ended again on an error).
+func (p *Platform) launch(ctx context.Context, name string, d *VMDef, incoming string) (ran bool, _ error) {
+	const op = "Power"
 	var taps []string
 	fail := func(err error) error {
 		for _, t := range taps {
@@ -211,23 +250,23 @@ func (p *Platform) start(ctx context.Context, name string) error {
 	for _, n := range d.NICs {
 		t, err := p.allocTap()
 		if err != nil {
-			return fail(err)
+			return false, fail(err)
 		}
 		if err := addTap(p.o.Bridge, t, n.Segment); err != nil {
-			return fail(err)
+			return false, fail(err)
 		}
 		taps = append(taps, t)
 	}
-	args, err := p.cmdline(d, taps, "")
+	args, err := p.cmdline(d, taps, incoming)
 	if err != nil {
-		return fail(err)
+		return false, fail(err)
 	}
 	sock := p.sockPath(name, "sock")
 	_ = os.Remove(sock)
 	logPath := filepath.Join(p.vmDir(name), "qemu.log")
 	lf, err := os.Create(logPath)
 	if err != nil {
-		return fail(err)
+		return false, fail(err)
 	}
 	defer func() { _ = lf.Close() }()
 	cmd := exec.Command("qemu-system-x86_64", args...)
@@ -238,7 +277,7 @@ func (p *Platform) start(ctx context.Context, name string) error {
 		}
 	}
 	if err := cmd.Start(); err != nil {
-		return fail(err)
+		return false, fail(err)
 	}
 	pr := &proc{cmd: cmd, done: make(chan struct{}), taps: map[string]string{}}
 	for i, n := range d.NICs {
@@ -261,18 +300,119 @@ func (p *Platform) start(ctx context.Context, name string) error {
 				_ = q.Close()
 			default:
 			}
-			return nil
+			break
 		}
 		select {
 		case <-pr.done:
-			return vmErr(op, platform.Failed, fmt.Errorf("qemu of %s ended at start: %s", name, logTail(logPath)))
+			return true, vmErr(op, platform.Failed, fmt.Errorf("qemu of %s ended at start: %s", name, logTail(logPath)))
 		case <-dctx.Done():
 			_ = cmd.Process.Kill()
 			<-pr.done
-			return vmErr(op, platform.Failed, fmt.Errorf("qemu of %s gave no QMP socket: %s", name, logTail(logPath)))
+			return true, vmErr(op, platform.Failed, fmt.Errorf("qemu of %s gave no QMP socket: %s", name, logTail(logPath)))
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+	p.afterConnect(ctx, name, pr, d)
+	if incoming != "" {
+		if err := p.resume(ctx, pr); err != nil {
+			p.stop(context.Background(), pr)
+			return true, vmErr(op, platform.Failed, fmt.Errorf("resume of %s: %w", name, err))
+		}
+	}
+	return true, nil
+}
+
+// afterConnect records the machine type of the first start in vm.json and
+// applies the I/O limits.
+func (p *Platform) afterConnect(ctx context.Context, name string, pr *proc, d *VMDef) {
+	if d.Machine == "" {
+		var mt string
+		qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := p.qmpExecArgs(qctx, pr, "qom-get", map[string]any{"path": "/machine", "property": "type"}, &mt)
+		cancel()
+		mt = strings.TrimSuffix(mt, "-machine")
+		if err == nil && mt != "" {
+			p.mu.Lock()
+			if cur, err := p.load("Power", name); err == nil && cur.Machine == "" {
+				cur.Machine = mt
+				err = p.save("Power", cur)
+				if err != nil {
+					slog.Warn("machine type not recorded", "vm", name, "error", err)
+				}
+			}
+			p.mu.Unlock()
+		} else {
+			slog.Warn("machine type not read", "vm", name, "error", err)
+		}
+	}
+	if err := p.applyIOPS(ctx, pr, d); err != nil {
+		slog.Warn("I/O limits not applied", "vm", name, "error", err)
+	}
+}
+
+// resume waits until QEMU has loaded the incoming state, then continues the guest.
+func (p *Platform) resume(ctx context.Context, pr *proc) error {
+	dctx, cancel := context.WithTimeout(ctx, resumeWait)
+	defer cancel()
+	for {
+		st, err := p.status(dctx, pr)
+		if err != nil {
+			return err
+		}
+		if st != "inmigrate" {
+			break
+		}
+		select {
+		case <-pr.done:
+			return errors.New("qemu ended while loading the state")
+		case <-dctx.Done():
+			return dctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return p.qmpExec(dctx, pr, "cont", nil)
+}
+
+// saveState stops the guest, writes its state to the state file and ends QEMU.
+func (p *Platform) saveState(ctx context.Context, name string, pr *proc) error {
+	const o = "Power"
+	state := p.statePath(name)
+	fail := func(err error) error {
+		_ = os.Remove(state)
+		_ = p.qmpExec(context.Background(), pr, "cont", nil)
+		return vmErr(o, platform.Failed, err)
+	}
+	if err := p.qmpExec(ctx, pr, "stop", nil); err != nil {
+		return vmErr(o, platform.Failed, err)
+	}
+	err := p.qmpExecArgs(ctx, pr, "migrate", map[string]any{"uri": "exec:cat > " + shellQuote(state)}, nil)
+	if err != nil {
+		return fail(err)
+	}
+	dctx, cancel := context.WithTimeout(ctx, saveWait)
+	defer cancel()
+	for {
+		var mi struct {
+			Status string `json:"status"`
+			Error  string `json:"error-desc"`
+		}
+		if err := p.qmpExec(dctx, pr, "query-migrate", &mi); err != nil {
+			return fail(err)
+		}
+		if mi.Status == "completed" {
+			break
+		}
+		if mi.Status == "failed" || mi.Status == "cancelled" {
+			return fail(fmt.Errorf("migration %s: %s", mi.Status, mi.Error))
+		}
+		select {
+		case <-dctx.Done():
+			return fail(dctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	p.stop(ctx, pr)
+	return nil
 }
 
 // reap waits for the process and removes what it left.
@@ -301,6 +441,14 @@ func (p *Platform) qmpExec(ctx context.Context, pr *proc, command string, reply 
 		return errors.New("QMP is not connected")
 	}
 	return q.Execute(ctx, command, nil, reply)
+}
+
+func (p *Platform) qmpExecArgs(ctx context.Context, pr *proc, command string, args, reply any) error {
+	q := pr.qmp.Load()
+	if q == nil {
+		return errors.New("QMP is not connected")
+	}
+	return q.Execute(ctx, command, args, reply)
 }
 
 func (p *Platform) stop(ctx context.Context, pr *proc) {
@@ -333,7 +481,7 @@ func (p *Platform) status(ctx context.Context, pr *proc) (string, error) {
 	return st.Status, nil
 }
 
-// Power runs a power operation. Save is not available yet.
+// Power runs a power operation.
 func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) error {
 	const o = "Power"
 	if op == platform.PowerStart {
@@ -348,10 +496,11 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 	pr := p.proc(name)
 	if pr == nil {
 		switch op {
-		case platform.PowerStop, platform.PowerResume:
+		case platform.PowerStop:
+			_ = os.Remove(p.statePath(name)) // a saved VM is turned off
 			return nil
-		case platform.PowerSave:
-			return unavailable(o)
+		case platform.PowerResume:
+			return nil
 		}
 		return vmErr(o, platform.InvalidState, fmt.Errorf("vm %s is not running", name))
 	}
@@ -404,7 +553,7 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 		}
 		return nil
 	case platform.PowerSave:
-		return unavailable(o)
+		return p.saveState(ctx, name, pr)
 	}
 	return vmErr(o, platform.Failed, fmt.Errorf("unknown power operation %v", op))
 }
@@ -421,6 +570,9 @@ func (p *Platform) State(ctx context.Context, name string) (platform.VMState, er
 	if pr == nil {
 		if p.running(name) {
 			return platform.StateOther, nil
+		}
+		if p.saved(name) {
+			return platform.StateSaved, nil
 		}
 		return platform.StateOff, nil
 	}
