@@ -1,11 +1,11 @@
 # Linux host: how Tailscale handles DNS, firewall, tray and packaging
 
-Read on 2026-12-11 from the copy of Tailscale's `main` branch the user
-provided (paths are relative to the Tailscale repository). The second
-archive the user provided, `wireguard-linux-stable`, is the Linux kernel
-tree with the WireGuard module (`drivers/net/wireguard`); it holds no DNS
-or host configuration code (that is `wg-quick` in wireguard-tools, which
-was not provided), so nothing was taken from it.
+Read on 2026-12-11 from the copies the user provided: Tailscale's `main`
+branch (paths below are relative to its repository), wireguard-tools
+(`wg-quick`) and wireguard-go. The archive `wireguard-linux-stable` is the
+Linux kernel tree with the WireGuard module and holds no DNS or host
+configuration code; wireguard-go only creates the tunnel device and has
+none either.
 
 ## DNS (`net/dns`)
 
@@ -76,6 +76,23 @@ was not provided), so nothing was taken from it.
   `RuntimeDirectory`. deb: postinst enables and restarts, prerm stops,
   purge removes the state folder. rpm: `systemctl preset`, stop and
   disable on uninstall.
+
+## wg-quick (wireguard-tools, `src/wg-quick/linux.bash`)
+
+- DNS only through the command `resolvconf` (`resolvconf -a <if> -m 0 -x`,
+  `-d <if> -f`): openresolv, Debian resolvconf, or the `resolvconf` name
+  systemd-resolved provides. Without that command it fails; the optional
+  "DNS hatchet" in `contrib/` then bind-mounts a read-only file over
+  `/etc/resolv.conf`. It always replaces the host's DNS as a whole; split
+  DNS does not exist there. This is the simple way, and the one known to
+  break on machines without `resolvconf`; Tailscale's detection is the
+  model for hlab.
+- Firewall: one own nftables table per interface (`wg-quick-<if>`),
+  deleted as a whole on the way down; iptables rules are found again by a
+  comment marker. An own table works there because its rules only mark
+  and drop; rules that must accept forwarded traffic need Tailscale's way.
+- Every step sets a flag (`HAVE_SET_DNS`, `HAVE_SET_FIREWALL`) and a trap
+  undoes exactly what was done when a later step fails.
 
 ## This development machine (CachyOS, KDE Plasma on Wayland)
 
