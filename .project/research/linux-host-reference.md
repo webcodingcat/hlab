@@ -101,3 +101,38 @@ none either.
   no libvirt. systemd-resolved runs, but `/etc/resolv.conf` is a regular
   file and not the stub link: the case Tailscale's detection is careful
   about.
+
+## Stack research for the Linux host (2026-12-11)
+
+From the `researcher` agent; registries and package indexes read that day.
+Items marked "unverified" go to the feasibility check.
+
+- QEMU per maintained release: Debian 13 10.0, Debian 12 7.2, Ubuntu 22.04
+  6.2, 24.04 8.2, 26.04 10.2, Fedora 44 10.2, Arch 11.1, Rocky/Alma 9 and
+  10 10.1 (`qemu-kvm`, binary `/usr/libexec/qemu-kvm`, reduced machine
+  types and devices; unverified in detail), Leap 16.0 10.0 (`qemu-x86`).
+  Firmware is found through the descriptors in
+  `/usr/share/qemu/firmware/*.json`, since the OVMF paths differ.
+- Ubuntu 22.04 (and Mint 21) has polkit 0.105 without JavaScript rules.
+- WebKitGTK 6.0 (GTK4), which Wails v3.1.0 uses by default, is packaged on
+  Debian 12 and 13, Ubuntu 22.04 to 26.04, Fedora and Arch. RHEL 8 and 9
+  ship only `webkit2gtk3`; RHEL 10 and openSUSE: unverified.
+- Wails v3.1.0 is the newest stable; Linux needs CGO and a Linux runner.
+  Its tray is StatusNotifierItem over D-Bus; without a watcher it only
+  logs, so the program asks the session bus itself whether
+  `org.kde.StatusNotifierWatcher` has an owner.
+- Go modules: `github.com/godbus/dbus/v5` v5.2.4,
+  `github.com/coreos/go-systemd/v22` v22.8.0, `github.com/fsnotify/fsnotify`
+  v1.10.1; `google/nftables` v0.3.0 and `vishvananda/netlink` v1.3.1 stay.
+  `digitalocean/go-qemu` has no release and is dormant: QMP (JSON lines,
+  greeting, `qmp_capabilities`, replies matched by `id`, events in
+  between) is written in the project.
+- Packages: nfpm v2.49.1 builds deb, rpm and Arch packages from one
+  configuration with per-format dependencies. Whether one rpm serves
+  Fedora/RHEL and openSUSE (boolean dependencies) is unverified; otherwise
+  two rpm files.
+- Playwright (1.66.0) cannot attach to a WebKitGTK window (no CDP). No
+  confirmed way to drive a Wails GTK4 window through WebKitWebDriver.
+- Cloud images with cloud-init exist for every distribution except Linux
+  Mint and LMDE (Ubuntu and Debian stand in for the service; Mint itself
+  is a desktop check).

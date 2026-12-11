@@ -313,11 +313,79 @@ of IDEA.md rather than a numbered goal.
 - DOC-07 README and guides are understandable for their audience, and the help texts name only views and buttons that exist [manual]
 - DOC-08 `docs/development/release-checks.md` describes how to set up the two test VMs of the release checks with the repository's scripts, which the developer runs (Hyper-V, fresh Windows, nested virtualization; one with the development tools for the elevated installer suite, one without them for the user's flow), and what runs in which [manual]
 
+## Milestone 2
+
+Draft of 2026-12-11, not approved yet. "The Linux host" is hlab on Linux
+with QEMU/KVM as IDEA.md "Scope of the second version" describes it. "The
+suite" is the end-to-end suite of milestone 1 without its Windows-only rows
+(HOST-03, HOST-04, LIFE-05, INST); the requirements of milestone 1 keep
+their IDs and hold on both hosts. "Distribution run" is the short run in a
+virtual machine of each supported distribution: install the package, start
+the cloud, create one server, resolve and reach it by name, remove the
+package.
+
+### Linux host (`LNX`)
+
+- LNX-01 on the Linux host the cloud starts and stops, the appliance runs on QEMU/KVM and a client lists the catalog through `api.hetzner.internal` (goal 2) [e2e]
+- LNX-02 the server, image, ISO, rescue, snapshot, backup and volume rows of the suite pass on the Linux host (goal 2) [e2e]
+- LNX-03 the network, primary IP, floating IP, firewall, load balancer, certificate and metadata rows of the suite pass on the Linux host, and guests cannot reach each other directly (goal 2) [e2e]
+- LNX-04 the DNS zone and reverse DNS rows of the suite pass on the Linux host (goal 2) [e2e]
+- LNX-05 the console, storage box, fault injection and MCP rows of the suite pass on the Linux host (goals 2, 5, 6) [e2e]
+- LNX-06 the client rows of the suite pass on the Linux host with hcloud, OpenTofu and Ansible running on the host itself (goal 1) [e2e]
+- LNX-07 the cloud refuses to start and names what is missing when KVM is not usable, QEMU or the UEFI firmware is not installed or too old (goal 3) [unit]
+- LNX-08 a cloud state written on one host system is not opened on the other; the service says so instead of starting with it (goal 3) [unit]
+
+### Name resolution on Linux (`LDNS`)
+
+- LDNS-01 hlab recognises how the host resolves names (systemd-resolved, NetworkManager, resolvconf of either kind, a plain `resolv.conf`) and whether single domains can be routed, including a `resolv.conf` that names a manager it does not point to (goal 2) [unit]
+- LDNS-02 where single domains can be routed, only the hlab zones go to hlab while the cloud runs, and other names resolve as before through the host's own servers (goal 2) [e2e]
+- LDNS-03 where they cannot, hlab answers all names of the host while the cloud runs, passing foreign names to the previous servers, and stop restores the previous setup exactly (goals 2, 4) [e2e]
+- LDNS-04 after the service was killed while the cloud ran, the previous name resolution is back as soon as the service's unit has stopped (goal 4) [e2e]
+- LDNS-05 when another program overwrites the name resolution while the cloud runs, hlab applies its setup again and gives up with a status message after repeated overwrites (goal 2) [unit]
+- LDNS-06 adding and deleting a DNS zone changes what the host resolves without a cloud restart (goal 2) [e2e]
+
+### Firewall and routes on Linux (`LFW`)
+
+- LFW-01 with ufw active and with firewalld active, servers are reachable from the host and reach the internet (goal 2) [e2e]
+- LFW-02 stopping the cloud removes the rules, routes and firewalld settings hlab added and leaves every foreign rule as it was (goal 4) [e2e]
+- LFW-03 servers are not reachable from the LAN (goal 2) [e2e]
+
+### Lifecycle on Linux (`LLIFE`)
+
+- LLIFE-01 a logged-in desktop user without root rights starts and stops the cloud without a password prompt (goal 3) [e2e]
+- LLIFE-02 a shutdown or reboot of the host with a running cloud follows the stop behaviour; afterwards the cloud is stopped (goal 3) [manual]
+- LLIFE-03 the cloud never starts with the system (goal 3) [none]
+- LLIFE-04 stop behaviour "save" keeps running servers across stop and start on QEMU (goal 3) [e2e]
+
+### Packages (`PKG`)
+
+- PKG-01 the build produces a deb, an rpm and an Arch package that install hlab with its service, its command, the tray program and its menu entry, and pull in what hlab needs from the distribution (goal 3) [e2e]
+- PKG-02 the distribution run passes on every supported distribution (goals 2, 3) [e2e]
+- PKG-03 removing the package removes all VMs, networks, routes, firewall rules, name resolution settings, the service, the CA and its trust entries, and no file of hlab remains (goal 4) [e2e]
+- PKG-04 `hlab uninstall --keep-data` before the removal keeps the user data, and a later installation finds it (goal 4) [e2e]
+- PKG-05 installing a newer package over an older one keeps settings and state (goal 3) [e2e]
+
+### Tray program on Linux (`LUI`)
+
+- LUI-01 the program decides from the desktop whether it runs as a tray icon or, without a tray area, as a window from the application menu whose closing leaves the cloud running (goal 3) [unit]
+- LUI-04 on KDE Plasma, GNOME and Xfce the tray icon or the window shows the cloud status and starts and stops the cloud (goal 3) [manual]
+- LUI-02 the console window works on KDE Plasma, GNOME and Xfce as on Windows: every view, the server console and the help (goal 3) [manual]
+- LUI-03 the "Trust CA" switch adds and removes the hlab CA in the host's trust store on every supported distribution (goal 2) [e2e]
+
+### Repository, CI and releases (`REL`)
+
+- REL-04 every push to a milestone branch or `main` and every pull request also runs build, linter, fast tests and the package build on Linux (goal 3) [none]
+- REL-05 a pushed tag `vX.Y.Z` also builds the deb, rpm and Arch packages with version X.Y.Z and adds them to the release and its checksum file (goal 3) [none]
+
+### Documentation (`DOC`)
+
+- DOC-09 the README describes the installation and removal on every supported distribution, and the developer guide the setup, build and tests on Linux (goal 3) [manual]
+
 ## Later
 
 What the target vision in IDEA.md will need, not built yet.
 
-- LINUX-01 run hlab with the tray on Linux with KVM/libvirt
+- none
 
 ## Out of scope
 
@@ -531,3 +599,36 @@ What the target vision in IDEA.md will need, not built yet.
 | DOC-06 | all | x |
 | DOC-07 | all | x |
 | DOC-08 | 16 | x |
+| LNX-01 | 31 | |
+| LNX-07 | 31 | |
+| LNX-08 | 31 | |
+| LLIFE-01 | 31 | |
+| LLIFE-03 | 31 | |
+| REL-04 | 31 | |
+| LNX-02 | 32 | |
+| LLIFE-04 | 32 | |
+| LNX-03 | 33 | |
+| LFW-01 | 33 | |
+| LFW-02 | 33 | |
+| LFW-03 | 33 | |
+| LNX-04 | 34 | |
+| LDNS-01 | 34 | |
+| LDNS-02 | 34 | |
+| LDNS-03 | 34 | |
+| LDNS-04 | 34 | |
+| LDNS-05 | 34 | |
+| LDNS-06 | 34 | |
+| LNX-05 | 35 | |
+| LNX-06 | 35 | |
+| LUI-01 | 36 | |
+| LUI-04 | 36 | |
+| LUI-02 | 36 | |
+| LUI-03 | 36 | |
+| LLIFE-02 | 36 | |
+| PKG-01 | 37 | |
+| PKG-03 | 37 | |
+| PKG-04 | 37 | |
+| PKG-05 | 37 | |
+| REL-05 | 37 | |
+| PKG-02 | 38 | |
+| DOC-09 | 38 | |
