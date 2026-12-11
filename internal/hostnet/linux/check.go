@@ -53,12 +53,14 @@ func (h *HostNet) Check(ctx context.Context, cfg hostnet.Config) []hostnet.Probl
 
 	servers, err := h.o.ResolvedDNS(ctx)
 	if err != nil {
-		add(hostnet.ProblemDNSNoUpstream, "systemd-resolved does not answer: %v", err)
+		add(hostnet.ProblemDNSNoUpstream, "%v", errNoResolved)
 	} else if len(upstreams(servers, h.linkIndex(), false)) == 0 {
 		add(hostnet.ProblemDNSNoUpstream, "systemd-resolved lists no name server other than loopback and link-local; configure one on a network interface")
 	}
 
-	if prefixes, err := h.o.HostPrefixes(ctx); err == nil {
+	if prefixes, err := h.o.HostPrefixes(ctx); err != nil {
+		add(hostnet.ProblemRangeCollision, "cannot read the host's addresses and routes: %v", err)
+	} else {
 		tag := cfg.SwitchName
 		for _, p := range prefixes {
 			if p.Prefix.Bits() == 0 || !p.Prefix.Overlaps(cfg.PublicRange) || ownInterface(p.Interface, tag) {
@@ -72,7 +74,9 @@ func (h *HostNet) Check(ctx context.Context, cfg hostnet.Config) []hostnet.Probl
 		}
 	}
 
-	if running, err := h.o.OtherProfileRunning(ctx); err == nil && running {
+	if running, err := h.o.OtherProfileRunning(ctx); err != nil {
+		add(hostnet.ProblemOtherInstanceRunning, "cannot tell whether the other instance %s.service runs: %v", profile.Other().ServiceName, err)
+	} else if running {
 		add(hostnet.ProblemOtherInstanceRunning, "the other instance %s.service is running; stop it first", profile.Other().ServiceName)
 	}
 	return out

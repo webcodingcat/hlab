@@ -192,8 +192,11 @@ func (h *HostNet) SetZones(_ context.Context, zones []string) error {
 // that is not installed is not running.
 func otherProfileRunning(ctx context.Context) (bool, error) {
 	st, err := syslinux.NewServiceControl(profile.Other().ServiceName+".service", "").State(ctx)
-	if err != nil {
+	if errors.Is(err, syslinux.ErrNotInstalled) {
 		return false, nil
+	}
+	if err != nil {
+		return false, err
 	}
 	return st != sysint.StateStopped, nil
 }
