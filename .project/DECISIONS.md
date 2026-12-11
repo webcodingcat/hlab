@@ -64,12 +64,12 @@ in ARCHITECTURE.md or the plan.
 - Why: The roadmap gives the detection of the resolver to phase 34.
 - Cost of change: low
 
-## 2026-12-11 Firewall chains hlab-input and hlab-forward from phase 31
+## 2026-12-11 Firewall input and forward chains per profile from phase 31
 
 - Type: decision
 - Phase: phase 31
-- What: Up adds the iptables chains `hlab-input` (accept from the dev/host link to the host address) and `hlab-forward` (accept between bridge ports), each with a jump at position 1, when the iptables program exists; forwarding, masquerade, LAN drop and nftables stay in phase 33.
-- Why: An active ufw blocks the appliance's proxy from reaching hlabd (E54), so the appliance could not start without them.
+- What: Up adds the iptables chains `<tag>-input` (accept from the host link to the host address) and `<tag>-forward` (accept between bridge ports), `hlab-…` in release and `hlab-dev-…` in dev, each with a jump at position 1, when the iptables program exists; forwarding, masquerade, LAN drop and nftables stay in phase 33.
+- Why: An active ufw blocks the appliance's proxy from reaching hlabd (E54), so the appliance could not start without them; per-profile names keep the dev cleanup off a running release cloud.
 - Cost of change: low
 
 ## 2026-12-11 No IPv4 forwarding and no hostnet-restore.json before phase 33
