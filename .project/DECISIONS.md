@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Linux host: assumptions confirmed by the user
+
+- Type: assumption
+- Phase: idea
+- What: The user confirmed the thirteen assumptions now written under "Scope of the second version" in IDEA.md: QEMU without libvirt, the same scope as on Windows without the WSL2 part, one release for both hosts, split DNS where the system can and a take-over of the host's name resolution with restore where it cannot, own firewall rules next to foreign ones, root once at installation and start/stop without a password, package removal deletes everything unless a command kept the data, the currently maintained versions of the distributions with Rocky or AlmaLinux standing in for RHEL, x64 with Wayland and X11, full end-to-end tests on CachyOS and a short run per other distribution in a VM, containers on the host not promised, documentation extended for Linux.
+- Why: The user answered "fits" to the list on 2026-12-11.
+- Cost of change: medium
+
 ## 2026-12-11 Windows end-to-end tests once before the release of milestone 2
 
 - Type: decision

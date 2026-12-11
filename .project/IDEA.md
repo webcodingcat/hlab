@@ -2,7 +2,8 @@
 
 ## Idea
 
-hlab is a local fake Hetzner Cloud on Hyper-V under Windows. Unmodified
+hlab is a local fake Hetzner Cloud on Hyper-V under Windows and, from the
+second version, on QEMU/KVM under Linux. Unmodified
 Hetzner clients (hcloud CLI, OpenTofu provider hetznercloud/hcloud, Ansible
 collection hetzner.hcloud) work against it, so cluster setups, OpenTofu and
 Ansible scripts can be tested realistically: no costs, no Hetzner account, no
@@ -137,31 +138,57 @@ is built for now.
 
 - (none left; the Linux host is the second version)
 
-## Scope of the second version (Linux host, draft)
-
-Being worked out with the user (2026-12-11); open points are under "In
-clarification".
+## Scope of the second version (Linux host)
 
 - hlab runs on Linux as a full host with QEMU/KVM, including the tray
-  program, next to the Windows host, which stays supported.
-- Distributions: Debian and Ubuntu, Linux Mint, Arch and CachyOS, openSUSE,
-  Fedora, Red Hat Enterprise Linux.
-- Desktops: KDE Plasma, GNOME, Xfce.
+  program, next to the Windows host, which stays supported; a version is
+  released for both together. hlab starts the virtual machines itself;
+  QEMU and KVM are the only prerequisites, libvirt is not used.
+- Same scope as on Windows: every resource, the console, Storage Boxes,
+  fault injection, the MCP server and the same addresses
+  (`api.hetzner.internal`). The WSL2 part does not apply; the clients run
+  on the host itself.
+- Distributions, x64 only: Debian and Ubuntu, Linux Mint, Arch and CachyOS,
+  openSUSE (Leap and Tumbleweed), Fedora, Red Hat Enterprise Linux, each in
+  the versions its maker currently maintains. RHEL is tested with Rocky
+  Linux or AlmaLinux, because RHEL needs a subscription.
+- Desktops: KDE Plasma, GNOME, Xfce, on Wayland and X11. Where the desktop
+  has no tray area (GNOME without the AppIndicator extension) hlab starts
+  as a normal window from the application menu; closing it leaves the cloud
+  running. With a tray area it behaves as on Windows.
+- Name resolution: where the system can route single domains, only the
+  hlab zones go to hlab and everything else stays untouched. Where it
+  cannot, hlab takes over the host's name resolution while the cloud runs
+  and passes everything that is not its own on to the previous servers;
+  stopping, and the next start after a crash, restore the previous state.
+  Tailscale's source (the copy the user provided) is the reference for the
+  differences between the distributions (`research/linux-host-reference.md`).
+- Firewall: hlab adds its own rules next to ufw, firewalld or Docker and
+  removes only those when the cloud stops; it never touches foreign rules.
 - Installation: every release carries a deb package (Debian, Ubuntu,
   Mint), an rpm package (Fedora, RHEL, openSUSE) and an Arch package (Arch,
   CachyOS) as downloads of the GitHub release; no package repositories.
-- Where the desktop has no tray area (GNOME without the AppIndicator
-  extension) hlab starts as a normal window from the application menu;
-  closing it leaves the cloud running. With a tray area it behaves as on
-  Windows.
+  Installing needs root once; afterwards logged-in users start and stop the
+  cloud without a password, and it never starts with the system.
+- Removing the package removes VMs, networks, name resolution and firewall
+  rules and deletes the user data, like the default on Windows; a package
+  cannot ask, so a command run before the removal keeps the data.
+- Tests: the full end-to-end tests run on the development machine
+  (CachyOS, KDE Plasma). Every other distribution is checked in a virtual
+  machine on that machine with a shorter run: install, start, one server,
+  name resolution, remove. The look on GNOME and Xfce is checked by the
+  user at the end.
 - Development moves to Linux. During the milestone the CI checks Windows
   with build, linter and fast tests; before the release the user runs the
   full Windows end-to-end tests once on a Windows machine, and failures are
   fixed before the release.
-- Name resolution and networking on the host must work on all of these
-  without breaking the host's own setup; Tailscale's source (the copy the
-  user provided) is the reference for how a large program handles the
-  differences between the distributions.
+- Documentation: README and guides gain the Linux installation per
+  distribution, the developer guide the Linux setup.
+- Success criterion: on a fresh installation of each named distribution,
+  the package installs, the cloud starts from the tray or window, a server
+  is created with hcloud and reached by name over SSH from the host, and
+  after removing the package nothing of hlab remains; on the development
+  machine the whole end-to-end suite passes as it does on Windows.
 
 ## Non-goals
 
@@ -175,6 +202,8 @@ clarification".
 ## Possible later (neither goal nor ruled out)
 
 - Real IPv6 connectivity
+- Containers on a Linux host (Docker, Podman) reaching the hlab servers
+- Package repositories for Linux (apt, dnf, zypper, AUR)
 - HTTPS for the API (opt-in, with a local CA)
 - Separate network segments per location or network zone
 - German UI (translation)
@@ -225,8 +254,7 @@ the per-resource client tests.
 
 ## In clarification
 
-- Linux host: the list of assumptions shown to the user on 2026-12-11
-  waits for the answer that it fits
+(none)
 
 ## Open for the SPEC
 
