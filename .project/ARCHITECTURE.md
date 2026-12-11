@@ -1359,7 +1359,7 @@ CREATE INDEX resources_project ON resources(project_id, kind);
 CREATE TABLE actions  (id INTEGER PRIMARY KEY, project_id INTEGER, command TEXT NOT NULL, status TEXT NOT NULL,
                        progress INTEGER NOT NULL, started TEXT NOT NULL, finished TEXT, error TEXT, resources TEXT NOT NULL);
 CREATE TABLE ids      (kind TEXT PRIMARY KEY, next INTEGER NOT NULL);
-CREATE TABLE kv       (key TEXT PRIMARY KEY, value TEXT NOT NULL);   -- allocations: IPs, VLANs, appliance secret, storage.tls_cert and storage.tls_key (wildcard certificate of the storage VM)
+CREATE TABLE kv       (key TEXT PRIMARY KEY, value TEXT NOT NULL);   -- allocations: IPs, VLANs, appliance secret, storage.tls_cert and storage.tls_key (wildcard certificate of the storage VM), host_system (`windows` or `linux`; missing means a milestone-1 state from Windows)
 ```
 
 - `doc` holds the resource in Hetzner's API shape plus an `_hlab` object for
@@ -1390,6 +1390,11 @@ CREATE TABLE kv       (key TEXT PRIMARY KEY, value TEXT NOT NULL);   -- allocati
 | `%ProgramData%\hlab\ca\` | `ca.pem`, `ca.key` (SYSTEM only), `ca.crl` | hlabd |
 | `%ProgramData%\hlab\uninstall-stop` | one word, `off` or `shutdown`; read and deleted at the next service stop | `hlabd uninstall-cleanup` |
 | `<data folder>\{disks,volumes,images,isos,cache,appliance,storage,vms}\` | VHDX, server seed ISOs (in `disks`), VM configuration folders (in `vms`) | hlabd |
+| Linux: `/var/lib/<p>/start-params` | start parameters of the next start, one per line (only `--discard`); read and deleted by the service at its start | `hlabd service start --discard` |
+| Linux: `/var/lib/<p>/vms/<name>/` | `vm.json` (the VM definition) and `vars.fd` (copy of the firmware variable store) | hlabd (platform/qemu) |
+| Linux: `<disk>.page83` next to a qcow2 disk | the disk's page83 identity in hex, copied into `vm.json` when attached | hlabd (platform/qemu) |
+| Linux: `/run/<p>/qmp/<vm>.pid`, `<vm>.sock` | pid file and QMP socket of a running QEMU | hlabd (platform/qemu) |
+| Linux: `<data folder>` default `/var/lib/<p>/data` | same subfolders as on Windows; base images and the rescue base are `.qcow2`, other disks keep their `.vhdx` names and hold qcow2 | hlabd |
 
 Settings (`settings.toml`), all optional with defaults:
 
@@ -1510,8 +1515,8 @@ counterpart named here.
   range through the appliance; IPv4 forwarding (previous value in
   `hostnet-restore.json`, as on Windows); firewall; name resolution.
   hlabd listens on `Addrs.Host` as on Windows.
-- Firewall: own chains `hlab-input`, `hlab-forward` and
-  `hlab-postrouting` (masquerade for the public range on the way out),
+- Firewall: own chains `<tag>-input`, `<tag>-forward` and
+  `<tag>-postrouting` (`hlab-…` in release, `hlab-dev-…` in dev) (masquerade for the public range on the way out),
   each entered by one jump rule at the top of the chain the host's other
   firewalls use (the `filter` and `nat` tables of iptables or their
   nftables form: when iptables holds rules, as with ufw, the chains are
@@ -1521,7 +1526,8 @@ counterpart named here.
   dropping the packet. `hlab-forward` also accepts traffic between ports
   of hlab's bridge, which the host's firewall sees once `br_netfilter` is
   loaded (Docker loads it). `Down` and `hlabd cleanup` delete the jump rules
-  and every chain with the prefix `hlab-`, nothing else. Servers are
+  and the profile's own chains, nothing else, so the cleanup of one
+  profile never touches the other's. Servers are
   reachable from the host only: `hlab-forward` drops what enters from
   another interface towards the public range (LFW-03).
 - Name resolution, chosen at every `Up` by detection after Tailscale's
@@ -1569,7 +1575,10 @@ counterpart named here.
 - `ServiceControl`: Start and Stop run
   `pkexec /usr/lib/hlab/hlabd service start|stop`, allowed without a
   password for an active local session by the polkit action
-  `io.github.webcodingcat.hlab.service` in a `.policy` file, which every
+  `io.github.webcodingcat.hlab.service` (dev profile:
+  `io.github.webcodingcat.hlab-dev.service`, whose `exec.path` is the
+  working copy's `bin/hlabd`, written by `hlabd install --dev`) in a
+  `.policy` file, which every
   polkit version reads; other sessions (SSH) are asked for an
   administrator password. State is read from systemd without rights.
 - Management API: the Unix socket `/run/hlab/mgmt.sock`, open to every

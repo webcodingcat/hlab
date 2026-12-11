@@ -124,7 +124,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 31
-- What: platform/qemu implements what the appliance needs (vm.json under `<data folder>/vms/<name>/`, taps `<tag>-t<N>` from an in-memory counter, QEMU as a child with pid files in `/run/<p>/qmp`, leftovers removed by New and `hlabd cleanup`); other operations return "not available on QEMU yet" until phase 32.
+- What: platform/qemu implements what the appliance needs (vm.json and the firmware variable store under `<state>/vms/<name>/` as approved in "Linux host: state and restore files", taps `<tag>-t<N>` from an in-memory counter, QEMU as a child with pid files in `/run/<p>/qmp`, leftovers removed by New and `hlabd cleanup`); other operations return "not available on QEMU yet" until phase 32.
 - Why: Phase 32 brings the servers on QEMU.
 - Cost of change: low
 
