@@ -161,7 +161,7 @@ func service() int {
 			return hnlinux.New(hnlinux.Options{StateDir: stateDir})
 		},
 		NewPlatform: func(dataDir, switchName string) (platform.Platform, error) {
-			return qemu.New(qemu.Options{DataDir: dataDir, RuntimeDir: paths.Runtime, Bridge: switchName})
+			return qemu.New(qemu.Options{DataDir: dataDir, StateDir: paths.State, RuntimeDir: paths.Runtime, Bridge: switchName})
 		},
 		ListenManagement: func() (net.Listener, error) {
 			return linux.ListenManagement(filepath.Join(paths.Runtime, "mgmt.sock"), linux.SystemSessions)

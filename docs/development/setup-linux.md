@@ -52,7 +52,7 @@ polkit and need no root. After that you build, start, stop and test without
 elevated rights; run Claude Code and the tests as your user.
 
 hlabd needs root because it creates a bridge, tap devices, routes and
-firewall chains and changes the name resolution of the `hlab-dev` link in
+firewall chains and changes the name resolution of the `hlab-dev0` link in
 systemd-resolved. Linux allows that only to root.
 
 **Security:** the unit runs a program from a folder your account can write

@@ -499,7 +499,7 @@ func (c *Cloud) modules() []resource.Module {
 	srv.OnDelete(lb.ServerDeleted)
 	srv.SetLoadBalancers(lb.ForServer)
 	certs := certificates.New(certificates.Deps{Store: c.st, CA: c.ca, PushAgent: c.PushAgent, UsedBy: lb.UsedBy})
-	zns := zones.New(zones.Deps{Store: c.st, PushAgent: c.PushAgent, SetZones: c.net.SetZones, Shadow: c.shadow})
+	zns := zones.New(zones.Deps{Store: c.st, PushAgent: c.PushAgent, SetZones: func(ctx context.Context, z []string) error { return c.net.SetZones(ctx, z) }, Shadow: c.shadow})
 	// Order of the agent document: servers writes the public metadata
 	// entries, networks adds the members' private entries, and volumes then
 	// sets the volumes of every entry, public and private. Firewalls sets

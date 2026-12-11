@@ -47,7 +47,7 @@ type NICDef struct {
 	Segment platform.Segment
 }
 
-func (p *Platform) vmDir(name string) string { return filepath.Join(p.o.DataDir, "vms", name) }
+func (p *Platform) vmDir(name string) string { return filepath.Join(p.o.StateDir, "vms", name) }
 
 func validName(name string) bool {
 	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`+"\x00")
@@ -213,7 +213,7 @@ func (p *Platform) DeleteVM(ctx context.Context, name string) error {
 
 // VMs returns the sorted names of the VMs starting with prefix.
 func (p *Platform) VMs(ctx context.Context, prefix string) ([]string, error) {
-	ents, err := os.ReadDir(filepath.Join(p.o.DataDir, "vms"))
+	ents, err := os.ReadDir(filepath.Join(p.o.StateDir, "vms"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
