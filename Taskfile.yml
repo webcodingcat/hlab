@@ -30,12 +30,11 @@ tasks:
     deps: [frontend:build]
     cmds:
       - task: build:windows
-        platforms: [windows]
       - task: build:linux
-        platforms: [linux]
 
   build:windows:
     internal: true
+    platforms: [windows]
     cmds:
       - go build -ldflags "{{.LDFLAGS}}" -o bin/hlabd.exe ./cmd/hlabd
       - go build -ldflags "{{.LDFLAGS}}" -o bin/hlab.exe ./cmd/hlab
@@ -44,6 +43,7 @@ tasks:
 
   build:linux:
     internal: true
+    platforms: [linux]
     cmds:
       - go build -ldflags "{{.LDFLAGS}}" -o bin/hlabd ./cmd/hlabd
       - go build -ldflags "{{.LDFLAGS}}" -o bin/hlab ./cmd/hlab
