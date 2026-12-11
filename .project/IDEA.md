@@ -212,7 +212,8 @@ is built for now.
 ## Constraints
 
 - Go; the API service runs as a Windows service with admin rights on the
-  host, only while the cloud runs; the tray window uses Wails v3. No further
+  host (on Linux as a system service with root rights), only while the
+  cloud runs; the tray window uses Wails v3. No further
   stack requirements; the rest is chosen in the spec.
 - Everything platform-specific behind interfaces (Hyper-V on Windows, QEMU/KVM on Linux).
 - Any Windows edition with Hyper-V and desktop, x64: Windows 10/11
@@ -227,7 +228,8 @@ is built for now.
 
 - Repository: public on GitHub (`webcodingcat/hlab`) under Apache-2.0
 - Publication: release artifacts: a GitHub release per version with the
-  MSI, the setup EXE and `SHA256SUMS.txt`
+  MSI, the setup EXE and `SHA256SUMS.txt`; from the second version also
+  the deb, rpm and Arch packages
 
 ## Documentation
 
