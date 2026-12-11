@@ -170,17 +170,25 @@ func (p *Platform) stopped(op, name string) (*VMDef, error) {
 	return d, nil
 }
 
-// editable loads the VM for a change of its devices; a running VM needs
-// hot-plug, which is not available yet.
-func (p *Platform) editable(op, name string) (*VMDef, error) {
+// editable loads the VM for a change of its devices. For a running VM it
+// also returns its process, whose QMP the change goes through; nil when the
+// VM is stopped.
+func (p *Platform) editable(op, name string) (*VMDef, *proc, error) {
 	d, err := p.load(op, name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if p.running(name) {
-		return nil, unavailable(op)
+	pr := p.proc(name)
+	if pr == nil {
+		if p.running(name) {
+			return nil, nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s runs outside this process", name))
+		}
+		return d, nil, nil
 	}
-	return d, nil
+	if pr.qmp.Load() == nil {
+		return nil, nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s is starting", name))
+	}
+	return d, pr, nil
 }
 
 func copyFile(src, dst string) error {
@@ -306,12 +314,12 @@ func (p *Platform) SetStopAction(ctx context.Context, name string, a platform.St
 	return p.save(op, d)
 }
 
-// AttachNIC records the adapter.
+// AttachNIC records the adapter; on a running VM it is hot-added first.
 func (p *Platform) AttachNIC(ctx context.Context, vm string, nic platform.NICSpec) error {
 	const op = "AttachNIC"
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	d, err := p.editable(op, vm)
+	d, pr, err := p.editable(op, vm)
 	if err != nil {
 		return err
 	}
@@ -325,6 +333,11 @@ func (p *Platform) AttachNIC(ctx context.Context, vm string, nic platform.NICSpe
 	if err != nil {
 		return vmErr(op, platform.Failed, err)
 	}
+	if pr != nil {
+		if err := p.hotAttachNIC(ctx, pr, mac, nic.Segment, port); err != nil {
+			return vmErr(op, platform.Failed, err)
+		}
+	}
 	d.NICs = append(d.NICs, NICDef{MAC: mac, Segment: nic.Segment, Port: port})
 	return p.save(op, d)
 }
@@ -332,15 +345,37 @@ func (p *Platform) AttachNIC(ctx context.Context, vm string, nic platform.NICSpe
 // DetachNIC removes the adapter with MAC mac.
 func (p *Platform) DetachNIC(ctx context.Context, vm, mac string) error {
 	const op = "DetachNIC"
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	d, err := p.editable(op, vm)
-	if err != nil {
-		return err
-	}
 	hw, err := net.ParseMAC(mac)
 	if err != nil {
 		return vmErr(op, platform.Failed, err)
+	}
+	p.mu.Lock()
+	d, pr, err := p.editable(op, vm)
+	p.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	var port int
+	for _, n := range d.NICs {
+		if n.MAC == hw.String() {
+			port = n.Port
+		}
+	}
+	if port == 0 {
+		return vmErr(op, platform.NotFound, fmt.Errorf("vm %s has no adapter with MAC %s", vm, mac))
+	}
+	// The removal of a running VM's adapter can take two minutes: p.mu is
+	// not held, vm.json is read again afterwards.
+	if pr != nil {
+		if err := p.hotDetachNIC(ctx, pr, hw.String(), port); err != nil {
+			return vmErr(op, platform.Failed, err)
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err = p.load(op, vm)
+	if err != nil {
+		return err
 	}
 	for i, n := range d.NICs {
 		if n.MAC == hw.String() {
@@ -348,7 +383,7 @@ func (p *Platform) DetachNIC(ctx context.Context, vm, mac string) error {
 			return p.save(op, d)
 		}
 	}
-	return vmErr(op, platform.NotFound, fmt.Errorf("vm %s has no adapter with MAC %s", vm, mac))
+	return nil
 }
 
 // SetNICDeny does nothing: the isolation of the bridge ports replaces the
@@ -373,12 +408,13 @@ func (p *Platform) SetNICDeny(ctx context.Context, vm, mac string, deny []net.Ha
 	return vmErr(op, platform.NotFound, fmt.Errorf("vm %s has no adapter with MAC %s", vm, mac))
 }
 
-// AttachDisk records the disk with its identifier.
+// AttachDisk records the disk with its identifier; on a running VM it is
+// hot-added first.
 func (p *Platform) AttachDisk(ctx context.Context, vm, path string, lun int) error {
 	const op = "AttachDisk"
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	d, err := p.editable(op, vm)
+	d, pr, err := p.editable(op, vm)
 	if err != nil {
 		return err
 	}
@@ -391,7 +427,13 @@ func (p *Platform) AttachDisk(ctx context.Context, vm, path string, lun int) err
 	if err != nil {
 		return vmErr(op, platform.Failed, err)
 	}
-	d.Disks = append(d.Disks, DiskDef{LUN: lun, Path: path, Page83: id})
+	def := DiskDef{LUN: lun, Path: path, Page83: id}
+	if pr != nil {
+		if err := p.hotAttachDisk(ctx, pr, d, def); err != nil {
+			return vmErr(op, platform.Failed, err)
+		}
+	}
+	d.Disks = append(d.Disks, def)
 	return p.save(op, d)
 }
 
@@ -399,8 +441,29 @@ func (p *Platform) AttachDisk(ctx context.Context, vm, path string, lun int) err
 func (p *Platform) DetachDisk(ctx context.Context, vm, path string) error {
 	const op = "DetachDisk"
 	p.mu.Lock()
+	d, pr, err := p.editable(op, vm)
+	p.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	lun := -1
+	for _, x := range d.Disks {
+		if x.Path == path {
+			lun = x.LUN
+		}
+	}
+	if lun < 0 {
+		return vmErr(op, platform.NotFound, fmt.Errorf("disk %s is not attached to vm %s", path, vm))
+	}
+	// Up to 30 s for the guest: p.mu is not held, vm.json is read again.
+	if pr != nil {
+		if err := p.hotDetachDisk(ctx, pr, lun); err != nil {
+			return vmErr(op, platform.Failed, err)
+		}
+	}
+	p.mu.Lock()
 	defer p.mu.Unlock()
-	d, err := p.editable(op, vm)
+	d, err = p.load(op, vm)
 	if err != nil {
 		return err
 	}
@@ -410,10 +473,11 @@ func (p *Platform) DetachDisk(ctx context.Context, vm, path string) error {
 			return p.save(op, d)
 		}
 	}
-	return vmErr(op, platform.NotFound, fmt.Errorf("disk %s is not attached to vm %s", path, vm))
+	return nil
 }
 
-// SetDVD records the ISO of slot 0 or 1 of a stopped VM; "" ejects.
+// SetDVD records the ISO of slot 0 or 1; "" ejects. A running VM changes
+// the medium first.
 func (p *Platform) SetDVD(ctx context.Context, vm string, slot int, iso string) error {
 	const op = "SetDVD"
 	if slot != 0 && slot != 1 {
@@ -421,9 +485,14 @@ func (p *Platform) SetDVD(ctx context.Context, vm string, slot int, iso string) 
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	d, err := p.editable(op, vm)
+	d, pr, err := p.editable(op, vm)
 	if err != nil {
 		return err
+	}
+	if pr != nil {
+		if err := p.hotSetDVD(ctx, pr, slot, iso); err != nil {
+			return vmErr(op, platform.Failed, err)
+		}
 	}
 	if iso == "" {
 		delete(d.DVDs, slot)
@@ -436,14 +505,19 @@ func (p *Platform) SetDVD(ctx context.Context, vm string, slot int, iso string) 
 	return p.save(op, d)
 }
 
-// SetBootOrder records the boot order of a stopped VM.
+// SetBootOrder records the boot order; a running VM takes it at once.
 func (p *Platform) SetBootOrder(ctx context.Context, vm string, order []platform.BootDevice) error {
 	const op = "SetBootOrder"
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	d, err := p.stopped(op, vm)
+	d, pr, err := p.editable(op, vm)
 	if err != nil {
 		return err
+	}
+	if pr != nil {
+		if err := p.hotSetBootOrder(ctx, pr, d, order); err != nil {
+			return vmErr(op, platform.Failed, err)
+		}
 	}
 	d.BootOrder = append([]platform.BootDevice(nil), order...)
 	return p.save(op, d)

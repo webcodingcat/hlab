@@ -4,6 +4,7 @@ package qemu
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -33,9 +35,85 @@ var _ platform.Platform = (*Platform)(nil)
 type proc struct {
 	cmd      *exec.Cmd
 	done     chan struct{} // closed when the process has ended and been cleaned up
-	taps     []string
 	qmp      atomic.Pointer[QMP] // nil until connected
 	stopping atomic.Bool
+
+	mu    sync.Mutex
+	taps  map[string]string // MAC -> tap device
+	subs  []*sub
+	evEnd bool // the event goroutine has ended
+}
+
+type sub struct {
+	name, device string
+	ch           chan struct{}
+}
+
+// subscribe registers before a command is sent: ch is closed when event
+// name arrives with data.device == device (or the process ends); cancel
+// drops the registration.
+func (pr *proc) subscribe(name, device string) (ch <-chan struct{}, cancel func()) {
+	s := &sub{name: name, device: device, ch: make(chan struct{})}
+	pr.mu.Lock()
+	if pr.evEnd {
+		close(s.ch)
+	} else {
+		pr.subs = append(pr.subs, s)
+	}
+	pr.mu.Unlock()
+	return s.ch, func() {
+		pr.mu.Lock()
+		defer pr.mu.Unlock()
+		for i, x := range pr.subs {
+			if x == s {
+				pr.subs = append(pr.subs[:i], pr.subs[i+1:]...)
+				return
+			}
+		}
+	}
+}
+
+// readEvents hands the events of q to the subscriptions until q ends.
+func (pr *proc) readEvents(q *QMP) {
+	for ev := range q.Events() {
+		var data struct {
+			Device string `json:"device"`
+		}
+		_ = json.Unmarshal(ev.Data, &data)
+		pr.mu.Lock()
+		keep := pr.subs[:0]
+		for _, s := range pr.subs {
+			if s.name == ev.Name && s.device == data.Device {
+				close(s.ch)
+			} else {
+				keep = append(keep, s)
+			}
+		}
+		pr.subs = keep
+		pr.mu.Unlock()
+	}
+	pr.mu.Lock()
+	pr.evEnd = true
+	for _, s := range pr.subs {
+		close(s.ch)
+	}
+	pr.subs = nil
+	pr.mu.Unlock()
+}
+
+func (pr *proc) setTap(mac, tap string) {
+	pr.mu.Lock()
+	pr.taps[mac] = tap
+	pr.mu.Unlock()
+}
+
+// takeTap removes and returns the tap of mac ("" when none).
+func (pr *proc) takeTap(mac string) string {
+	pr.mu.Lock()
+	defer pr.mu.Unlock()
+	t := pr.taps[mac]
+	delete(pr.taps, mac)
+	return t
 }
 
 // EnsureSwitch creates the bridge spec.Name; the PVLAN numbers are not used.
@@ -149,7 +227,10 @@ func (p *Platform) start(ctx context.Context, name string) error {
 	if err := cmd.Start(); err != nil {
 		return fail(err)
 	}
-	pr := &proc{cmd: cmd, done: make(chan struct{}), taps: taps}
+	pr := &proc{cmd: cmd, done: make(chan struct{}), taps: map[string]string{}}
+	for i, n := range d.NICs {
+		pr.taps[n.MAC] = taps[i]
+	}
 	p.pm.Lock()
 	p.procs[name] = pr
 	p.pm.Unlock()
@@ -161,6 +242,7 @@ func (p *Platform) start(ctx context.Context, name string) error {
 		q, err := DialQMP(dctx, sock)
 		if err == nil {
 			pr.qmp.Store(q)
+			go pr.readEvents(q)
 			select {
 			case <-pr.done: // ended while connecting; reap closed nothing
 				_ = q.Close()
@@ -186,9 +268,12 @@ func (p *Platform) reap(name string, pr *proc) {
 	if q := pr.qmp.Load(); q != nil {
 		_ = q.Close()
 	}
+	pr.mu.Lock()
 	for _, t := range pr.taps {
 		_ = deleteTap(t)
 	}
+	pr.taps = map[string]string{}
+	pr.mu.Unlock()
 	for _, e := range []string{"sock", "vnc", "pid"} {
 		_ = os.Remove(p.sockPath(name, e))
 	}
