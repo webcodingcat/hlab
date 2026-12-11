@@ -77,7 +77,7 @@ func freePort(d *VMDef) (int, error) {
 }
 
 // statePath is the saved state file of the VM.
-func (p *Platform) statePath(name string) string {
+func (p *Platform) statePath(name string) string { //nolint:unused // used by save and resume (32-05)
 	return filepath.Join(p.vmDir(name), "saved.state")
 }
 
