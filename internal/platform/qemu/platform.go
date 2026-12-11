@@ -30,6 +30,8 @@ type Platform struct {
 	pm     sync.Mutex // guards procs and tapSeq
 	procs  map[string]*proc
 	tapSeq int
+
+	cpuLast sync.Map // VM name -> cpuReading of the last MetricsAll
 }
 
 // New creates <RuntimeDir>/qmp and removes the taps of the bridge a crash
@@ -57,11 +59,6 @@ func unavailable(op string) error {
 // CompactDisk is not available on QEMU yet.
 func (p *Platform) CompactDisk(ctx context.Context, path string) error {
 	return unavailable("CompactDisk")
-}
-
-// MetricsAll is not available on QEMU yet.
-func (p *Platform) MetricsAll(ctx context.Context, vms []string) (map[string]platform.Sample, error) {
-	return nil, unavailable("MetricsAll")
 }
 
 var _ platform.Console = (*Platform)(nil)
