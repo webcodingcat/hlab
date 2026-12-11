@@ -147,6 +147,17 @@ clarification".
 - Distributions: Debian and Ubuntu, Linux Mint, Arch and CachyOS, openSUSE,
   Fedora, Red Hat Enterprise Linux.
 - Desktops: KDE Plasma, GNOME, Xfce.
+- Installation: every release carries a deb package (Debian, Ubuntu,
+  Mint), an rpm package (Fedora, RHEL, openSUSE) and an Arch package (Arch,
+  CachyOS) as downloads of the GitHub release; no package repositories.
+- Where the desktop has no tray area (GNOME without the AppIndicator
+  extension) hlab starts as a normal window from the application menu;
+  closing it leaves the cloud running. With a tray area it behaves as on
+  Windows.
+- Development moves to Linux. During the milestone the CI checks Windows
+  with build, linter and fast tests; before the release the user runs the
+  full Windows end-to-end tests once on a Windows machine, and failures are
+  fixed before the release.
 - Name resolution and networking on the host must work on all of these
   without breaking the host's own setup; Tailscale's source (the copy the
   user provided) is the reference for how a large program handles the
@@ -214,9 +225,8 @@ the per-resource client tests.
 
 ## In clarification
 
-- Linux host: packaging, behaviour without a tray area (GNOME), which
-  versions of the distributions, who runs the Windows end-to-end tests
-  while development happens on Linux (asked 2026-12-11)
+- Linux host: the list of assumptions shown to the user on 2026-12-11
+  waits for the answer that it fits
 
 ## Open for the SPEC
 

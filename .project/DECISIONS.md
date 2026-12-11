@@ -31,6 +31,38 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Windows end-to-end tests once before the release of milestone 2
+
+- Type: decision
+- Phase: idea
+- What: While milestone 2 is developed on Linux, Windows is checked by the CI only (build, linter, fast tests); before the release the user runs the full Windows end-to-end tests once on a Windows machine and failures are fixed first.
+- Why: The user's answer; the development machine is Linux now and cannot run Hyper-V, and a run after every phase would cost the user about an hour each.
+- Cost of change: low
+
+## 2026-12-11 Linux without a tray area: a normal window
+
+- Type: decision
+- Phase: idea
+- What: On a desktop without a tray area (GNOME without the AppIndicator extension) hlab starts as a normal window from the application menu and closing it leaves the cloud running; with a tray area it behaves as on Windows.
+- Why: The user's answer; GNOME users need no extra step.
+- Cost of change: low
+
+## 2026-12-11 Linux packages as downloads of the release
+
+- Type: decision
+- Phase: idea
+- What: Every release carries a deb, an rpm and an Arch package as downloads of the GitHub release; no package repositories, no install script, no Flatpak or AppImage.
+- Why: The user's answer; the package manager installs and removes hlab, and repositories would need hosting, signing keys and upkeep.
+- Cost of change: medium
+
+## 2026-12-11 Milestone 2 is the Linux host with QEMU
+
+- Type: change
+- Phase: change
+- What: The target vision item "Linux host" becomes milestone 2, with QEMU/KVM instead of KVM/libvirt, for Debian, Ubuntu, Linux Mint, Arch, CachyOS, openSUSE, Fedora and RHEL and the desktops KDE Plasma, GNOME and Xfce; Tailscale's source is the reference for DNS and host networking across distributions (`research/linux-host-reference.md`).
+- Why: The user wants the Linux host next and named QEMU, the distributions and the desktops.
+- Cost of change: high
+
 ## 2026-12-10 Phases push the milestone branch, releases through /wcc:project
 
 - Type: change
