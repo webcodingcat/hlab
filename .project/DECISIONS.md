@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Milestone 2 approved
+
+- Type: approval
+- Phase: spec
+- What: The user approved milestone 2 (Linux host with QEMU, phases 31 to 38) as written in REQUIREMENTS.md, SPEC.md, ARCHITECTURE.md and ROADMAP.md, including the entries "Linux host: names and formats others build on", "Linux host: state and restore files" and "Stack of the Linux host" and the take-over of `/etc/resolv.conf` where single domains cannot be routed.
+- Why: "Plan ist freigegeben" on 2026-12-11, after the summary with the decisions of high consequence.
+- Cost of change: high
+
 ## 2026-12-11 Linux host: names and formats others build on
 
 - Type: decision
