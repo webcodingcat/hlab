@@ -2,8 +2,9 @@
 // in api/openapi.lock (Cloud API) and api/hetzner-openapi.lock (Hetzner API,
 // Storage Boxes), checks each SHA-256 against its pin and caches them at
 // <user cache dir>/hlab/openapi/cloud.spec.json and hetzner.spec.json,
-// where the API tests read them. Run it from the repository root
-// (`task openapi`).
+// where the API tests read them. The lock's url is the project's own copy
+// (an asset of the GitHub release openapi-pins). Run it from the repository
+// root (`task openapi`); `task openapi:repin` renews the pins (repin.go).
 package main
 
 import (
@@ -11,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,10 +30,20 @@ var pins = []struct{ lock, cache string }{
 
 type lock struct {
 	URL    string `json:"url"`
+	Source string `json:"source"`
 	SHA256 string `json:"sha256"`
 }
 
 func main() {
+	repinFlag := flag.Bool("repin", false, "download Hetzner's current descriptions, upload them to the release openapi-pins and rewrite the lock files")
+	flag.Parse()
+	if *repinFlag {
+		if err := repin(); err != nil {
+			fmt.Fprintln(os.Stderr, "openapi:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	for _, p := range pins {
 		path, err := run(p.lock, p.cache)
 		if err != nil {
@@ -70,10 +82,10 @@ func run(lockPath, name string) (string, error) {
 		return "", err
 	}
 	if got := sum(data); got != strings.ToLower(l.SHA256) {
-		return "", fmt.Errorf("%s: Hetzner has changed the published description at %s; "+
-			"the pin in %s no longer matches (published SHA-256 %s, pinned SHA-256 %s); "+
-			"a deliberate re-pin is needed: update the lock file and run task openapi "+
-			"(see docs/development/releasing.md)", name, l.URL, lockPath, got, l.SHA256)
+		return "", fmt.Errorf("%s: the copy at %s does not match the pin in %s "+
+			"(downloaded SHA-256 %s, pinned SHA-256 %s); "+
+			"to renew the pin run task openapi:repin (see docs/development/releasing.md)",
+			name, l.URL, lockPath, got, l.SHA256)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
@@ -90,26 +102,48 @@ func run(lockPath, name string) (string, error) {
 	return dest, nil
 }
 
+// download fetches url with up to three attempts and a growing pause on a
+// network error, HTTP 429 or 5xx; every attempt has its own deadline.
 func download(url string) ([]byte, error) {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 2 * time.Second)
+		}
+		var data []byte
+		var retry bool
+		data, retry, err = downloadOnce(url)
+		if err == nil {
+			return data, nil
+		}
+		if !retry {
+			break
+		}
+	}
+	return nil, err
+}
+
+func downloadOnce(url string) (data []byte, retry bool, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", url, err)
+		return nil, true, fmt.Errorf("download %s: %w", url, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download %s: %s", url, resp.Status)
+		retry = resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+		return nil, retry, fmt.Errorf("download %s: %s", url, resp.Status)
 	}
-	data, err := io.ReadAll(resp.Body)
+	data, err = io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", url, err)
+		return nil, true, fmt.Errorf("download %s: %w", url, err)
 	}
-	return data, nil
+	return data, false, nil
 }
 
 func sum(data []byte) string {

@@ -94,6 +94,11 @@ tasks:
     cmds:
       - go run ./tools/openapi
 
+  openapi:repin:
+    desc: Renew the OpenAPI pins - download Hetzner's current descriptions, upload them to the release openapi-pins (needs a gh login with rights on the repository) and rewrite the lock files; commit the lock files afterwards
+    cmds:
+      - go run ./tools/openapi -repin
+
   catalog:
     desc: Generate the shipped location, server type, load balancer type, pricing and storage box type (storage-box-types.json) catalogs from the real Hetzner API
     cmds:
