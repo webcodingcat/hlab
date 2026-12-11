@@ -31,12 +31,28 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
-## 2026-12-11 No RHEL and no openSUSE for now
+## 2026-12-11 Window tests on Linux are automated
+
+- Type: decision
+- Phase: spec
+- What: On Linux the Playwright tests of the window run in a browser against the tray program in Wails' server mode connected to the real service, and the tray icon and menu are tested over D-Bus; the user only checks the look of the real window and tray icon on KDE Plasma, GNOME and Xfce.
+- Why: The user refused a manual check of every view ("it costs ME time"); Playwright cannot attach to a WebKitGTK window (`research/linux-host-reference.md`).
+- Cost of change: medium
+
+## 2026-12-11 Older distribution releases if the feasibility check passes
+
+- Type: decision
+- Phase: idea
+- What: Debian 12, Ubuntu 22.04 and Mint 21 are supported if the feasibility check shows hlab works with their QEMU (6.2, 7.2); start and stop without a password use a way that works with old and new polkit alike; if the check fails the user decides again.
+- Why: The user's answer; the old polkit is no real obstacle, the old QEMU is the open risk.
+- Cost of change: low
+
+## 2026-12-11 No Fedora, RHEL or openSUSE for now
 
 - Type: change
 - Phase: change
-- What: Milestone 2 supports Debian, Ubuntu, Linux Mint, Arch and CachyOS; Red Hat Enterprise Linux and openSUSE are left out for now and listed under "Possible later".
-- Why: The user's answer to the finding that RHEL 9 lacks WebKitGTK for the window and RHEL 10 and openSUSE were unverified.
+- What: Milestone 2 supports Debian, Ubuntu, Linux Mint, Arch and CachyOS with a deb and an Arch package; Fedora, Red Hat Enterprise Linux and openSUSE (rpm, firewalld, SELinux) are left out for now and listed under "Possible later".
+- Why: The user's answers of 2026-12-11, after the finding that RHEL 9 lacks WebKitGTK for the window and RHEL 10 and openSUSE were unverified.
 - Cost of change: low
 
 ## 2026-12-11 Linux host: assumptions confirmed by the user
@@ -67,7 +83,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: idea
-- What: Every release carries a deb, an rpm and an Arch package as downloads of the GitHub release; no package repositories, no install script, no Flatpak or AppImage.
+- What: Every release carries a deb and an Arch package as downloads of the GitHub release; no package repositories, no install script, no Flatpak or AppImage.
 - Why: The user's answer; the package manager installs and removes hlab, and repositories would need hosting, signing keys and upkeep.
 - Cost of change: medium
 

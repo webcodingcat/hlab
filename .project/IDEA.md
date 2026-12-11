@@ -148,11 +148,12 @@ is built for now.
   fault injection, the MCP server and the same addresses
   (`api.hetzner.internal`). The WSL2 part does not apply; the clients run
   on the host itself.
-- Distributions, x64 only: Debian and Ubuntu, Linux Mint (the main
-  edition, built on Ubuntu LTS, and LMDE, built on Debian), Arch and
-  CachyOS. Red Hat Enterprise Linux and openSUSE are left out for now
-  (user, 2026-12-11; RHEL lacks the browser component the window needs).
-  Whether Fedora stays is in clarification.
+- Distributions, x64 only: Debian 13, Ubuntu 24.04 and 26.04, Linux Mint
+  22 (built on Ubuntu LTS) and LMDE 7 (built on Debian), Arch and CachyOS.
+  Debian 12, Ubuntu 22.04 and Mint 21 are supported too if the feasibility
+  check shows that hlab works with their older QEMU; if not, the user
+  decides again. Fedora, Red Hat Enterprise Linux and openSUSE are left
+  out for now (user, 2026-12-11).
 - Desktops: KDE Plasma, GNOME, Xfce, on Wayland and X11. Where the desktop
   has no tray area (GNOME without the AppIndicator extension) hlab starts
   as a normal window from the application menu; closing it leaves the cloud
@@ -164,11 +165,10 @@ is built for now.
   stopping, and the next start after a crash, restore the previous state.
   Tailscale's source (the copy the user provided) is the reference for the
   differences between the distributions (`research/linux-host-reference.md`).
-- Firewall: hlab adds its own rules next to ufw, firewalld or Docker and
+- Firewall: hlab adds its own rules next to ufw or Docker and
   removes only those when the cloud stops; it never touches foreign rules.
 - Installation: every release carries a deb package (Debian, Ubuntu,
-  Mint), an Arch package (Arch, CachyOS) and, if Fedora stays, an rpm
-  package as downloads of the GitHub release; no package repositories.
+  Mint) and an Arch package (Arch, CachyOS) as downloads of the GitHub release; no package repositories.
   Installing needs root once; afterwards logged-in users start and stop the
   cloud without a password, and it never starts with the system.
 - Removing the package removes VMs, networks, name resolution and firewall
@@ -177,8 +177,10 @@ is built for now.
 - Tests: the full end-to-end tests run on the development machine
   (CachyOS, KDE Plasma). Every other distribution is checked in a virtual
   machine on that machine with a shorter run: install, start, one server,
-  name resolution, remove. The look on GNOME and Xfce is checked by the
-  user at the end.
+  name resolution, remove. The window is tested automatically on Linux
+  too (the Playwright tests of Windows, and the tray menu without a person
+  clicking); the user only looks once at the real window and tray icon on
+  KDE Plasma, GNOME and Xfce.
 - Development moves to Linux. During the milestone the CI checks Windows
   with build, linter and fast tests; before the release the user runs the
   full Windows end-to-end tests once on a Windows machine, and failures are
@@ -205,7 +207,8 @@ is built for now.
 - Real IPv6 connectivity
 - Containers on a Linux host (Docker, Podman) reaching the hlab servers
 - Package repositories for Linux (apt, dnf, zypper, AUR)
-- Red Hat Enterprise Linux and openSUSE as Linux hosts
+- Fedora, Red Hat Enterprise Linux and openSUSE as Linux hosts (with rpm
+  packages, firewalld and SELinux)
 - HTTPS for the API (opt-in, with a local CA)
 - Separate network segments per location or network zone
 - German UI (translation)
@@ -231,7 +234,7 @@ is built for now.
 - Repository: public on GitHub (`webcodingcat/hlab`) under Apache-2.0
 - Publication: release artifacts: a GitHub release per version with the
   MSI, the setup EXE and `SHA256SUMS.txt`; from the second version also
-  the deb, rpm and Arch packages
+  the deb and Arch packages
 
 ## Documentation
 
@@ -258,10 +261,7 @@ the per-resource client tests.
 
 ## In clarification
 
-- Linux host: whether Fedora stays supported (the user's list of
-  2026-12-11 did not name it); which older releases (Debian 12, Ubuntu
-  22.04, Mint 21) are supported; how the window is tested automatically
-  on Linux (research running)
+(none)
 
 ## Open for the SPEC
 

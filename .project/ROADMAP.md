@@ -30,7 +30,7 @@ Draft of 2026-12-11, not approved yet.
 - [ ] 33 Networks and the host firewall. Requirements: LNX-03, LFW-01, LFW-02, LFW-03. Depends on: 32.
       Success criteria:
       1. Private networks, firewalls, load balancers and floating IPs work as on Windows.
-      2. Servers have internet and are reachable from the host with ufw active and with firewalld active.
+      2. Servers have internet and are reachable from the host with ufw active.
       3. After stop, the host's firewall rules and routes are exactly as before the start.
 - [ ] 34 Name resolution on every kind of host. Requirements: LNX-04, LDNS-01, LDNS-02, LDNS-03, LDNS-04, LDNS-05, LDNS-06. Depends on: 31.
       Success criteria:

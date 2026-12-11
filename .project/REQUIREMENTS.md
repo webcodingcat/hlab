@@ -346,8 +346,8 @@ package.
 
 ### Firewall and routes on Linux (`LFW`)
 
-- LFW-01 with ufw active and with firewalld active, servers are reachable from the host and reach the internet (goal 2) [e2e]
-- LFW-02 stopping the cloud removes the rules, routes and firewalld settings hlab added and leaves every foreign rule as it was (goal 4) [e2e]
+- LFW-01 with ufw active, servers are reachable from the host and reach the internet (goal 2) [e2e]
+- LFW-02 stopping the cloud removes the rules and routes hlab added and leaves every foreign rule as it was (goal 4) [e2e]
 - LFW-03 servers are not reachable from the LAN (goal 2) [e2e]
 
 ### Lifecycle on Linux (`LLIFE`)
