@@ -62,6 +62,8 @@ type Platform interface {
 	// that does not exist is left out of the map.
 	MetricsAll(ctx context.Context, vms []string) (map[string]Sample, error)
 	HostResources(ctx context.Context) (Resources, error)
+	// DiskFormat is the format of every disk file: "vhdx" or "qcow2".
+	DiskFormat() string
 }
 
 // Console is an optional extension of Platform: hlabd type-asserts it.

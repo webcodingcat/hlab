@@ -563,6 +563,9 @@ func (f *Fake) MetricsAll(ctx context.Context, vms []string) (map[string]platfor
 	return out, nil
 }
 
+// DiskFormat is "vhdx".
+func (f *Fake) DiskFormat() string { return "vhdx" }
+
 // HostResources returns the resources set with SetResources.
 func (f *Fake) HostResources(ctx context.Context) (platform.Resources, error) {
 	if err := f.begin(ctx, "HostResources", "", nil); err != nil {

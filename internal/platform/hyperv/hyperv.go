@@ -397,6 +397,9 @@ func mapState(n int) platform.VMState {
 	return platform.StateOther
 }
 
+// DiskFormat is "vhdx".
+func (p *Platform) DiskFormat() string { return "vhdx" }
+
 // HostResources returns the host's memory, logical CPUs and the free disk
 // space of Options.DataDir.
 func (p *Platform) HostResources(ctx context.Context) (platform.Resources, error) {
