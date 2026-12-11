@@ -84,6 +84,162 @@ func (p *Platform) CreateDisk(ctx context.Context, path string, sizeBytes int64,
 	return err
 }
 
+// CreateChildDisk creates the qcow2 file path on the backing file parent. The
+// child has no identifier file: it gets a new one when attached.
+func (p *Platform) CreateChildDisk(ctx context.Context, path, parent string) error {
+	const op = "CreateChildDisk"
+	if path == "" || parent == "" {
+		return vmErr(op, platform.Failed, errors.New("path and parent are required"))
+	}
+	if _, err := os.Stat(path); err == nil {
+		return vmErr(op, platform.Failed, fmt.Errorf("disk %s exists", path))
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	err := qemuImg(ctx, op, "create", "-f", "qcow2", "-b", parent, "-F", "qcow2", path)
+	if err != nil {
+		_ = os.Remove(path)
+	}
+	return err
+}
+
+// attachedTo returns the VM whose vm.json lists disk path, "" when none.
+// Callers hold p.mu.
+func (p *Platform) attachedTo(path string) (string, error) {
+	names, err := p.VMs(context.Background(), "")
+	if err != nil {
+		return "", err
+	}
+	for _, n := range names {
+		d, err := p.load("attachedTo", n)
+		if err != nil {
+			return "", err
+		}
+		for _, dk := range d.Disks {
+			if dk.Path == path {
+				return n, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+// liveQMP returns the QMP connection of the running VM name, nil when it is
+// not running, and an error when it runs without a connection.
+func (p *Platform) liveQMP(op, name string) (*QMP, error) {
+	if pr := p.proc(name); pr != nil {
+		if q := pr.qmp.Load(); q != nil {
+			return q, nil
+		}
+		return nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s is starting", name))
+	}
+	if p.running(name) {
+		return nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s runs outside this process", name))
+	}
+	return nil, nil
+}
+
+// ResizeDisk grows the disk: block_resize when it is attached to a running
+// VM, qemu-img resize otherwise.
+func (p *Platform) ResizeDisk(ctx context.Context, path string, sizeBytes int64) error {
+	const op = "ResizeDisk"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	vm, err := p.attachedTo(path)
+	if err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	if vm != "" {
+		q, err := p.liveQMP(op, vm)
+		if err != nil {
+			return err
+		}
+		if q != nil {
+			d, err := p.load(op, vm)
+			if err != nil {
+				return err
+			}
+			for _, dk := range d.Disks {
+				if dk.Path == path {
+					err := q.Execute(ctx, "block_resize", map[string]any{
+						"node-name": fmt.Sprintf("disk%d", dk.LUN), "size": sizeBytes}, nil)
+					if err != nil {
+						return vmErr(op, platform.Failed, err)
+					}
+					return nil
+				}
+			}
+		}
+	}
+	return qemuImg(ctx, op, "resize", path, strconv.FormatInt(sizeBytes, 10))
+}
+
+// throttle sets the limit of disk<lun> to iops I/Os of 8 KiB per second, as
+// Hyper-V counts them; 0 removes it (iops_size is refused without a limit).
+func throttle(ctx context.Context, q *QMP, lun, iops int) error {
+	args := map[string]any{
+		"id":  fmt.Sprintf("disk%d", lun),
+		"bps": 0, "bps_rd": 0, "bps_wr": 0,
+		"iops": iops, "iops_rd": 0, "iops_wr": 0,
+	}
+	if iops > 0 {
+		args["iops_size"] = 8192
+	}
+	return q.Execute(ctx, "block_set_io_throttle", args, nil)
+}
+
+// SetDiskIOPS limits the disk of vm to max I/Os per second (0 removes the
+// limit), live when the VM runs, and records it in vm.json. path "" means
+// every disk.
+func (p *Platform) SetDiskIOPS(ctx context.Context, vm, path string, max int) error {
+	const op = "SetDiskIOPS"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.load(op, vm)
+	if err != nil {
+		return err
+	}
+	q, err := p.liveQMP(op, vm)
+	if err != nil {
+		return err
+	}
+	found := false
+	for i := range d.Disks {
+		dk := &d.Disks[i]
+		if path != "" && dk.Path != path {
+			continue
+		}
+		found = true
+		if q != nil && dk.IOPS != max {
+			if err := throttle(ctx, q, dk.LUN, max); err != nil {
+				return vmErr(op, platform.Failed, err)
+			}
+		}
+		dk.IOPS = max
+	}
+	if !found && path != "" {
+		return vmErr(op, platform.NotFound, fmt.Errorf("vm %s has no disk %s", vm, path))
+	}
+	return p.save(op, d)
+}
+
+// applyIOPS sets the I/O limit of every disk of d that has one.
+func (p *Platform) applyIOPS(ctx context.Context, pr *proc, d *VMDef) error { //nolint:unused // called at start (32-05)
+	q := pr.qmp.Load()
+	if q == nil {
+		return errors.New("QMP is not connected")
+	}
+	for _, dk := range d.Disks {
+		if dk.IOPS > 0 {
+			if err := throttle(ctx, q, dk.LUN, dk.IOPS); err != nil {
+				return fmt.Errorf("I/O limit of %s: %w", dk.Path, err)
+			}
+		}
+	}
+	return nil
+}
+
 // ConvertToDynamic converts the raw image src to the qcow2 file dst.
 func (p *Platform) ConvertToDynamic(ctx context.Context, src, dst string) error {
 	return qemuImg(ctx, "ConvertToDynamic", "convert", "-f", "raw", "-O", "qcow2", src, dst)
