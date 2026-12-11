@@ -349,7 +349,7 @@ func (p *Platform) DetachDisk(ctx context.Context, vm, path string) error {
 	return vmErr(op, platform.NotFound, fmt.Errorf("disk %s is not attached to vm %s", path, vm))
 }
 
-// SetDVD records the ISO of slot 0 or 1; "" ejects.
+// SetDVD records the ISO of slot 0 or 1 of a stopped VM; "" ejects.
 func (p *Platform) SetDVD(ctx context.Context, vm string, slot int, iso string) error {
 	const op = "SetDVD"
 	if slot != 0 && slot != 1 {
@@ -357,7 +357,7 @@ func (p *Platform) SetDVD(ctx context.Context, vm string, slot int, iso string) 
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	d, err := p.load(op, vm)
+	d, err := p.editable(op, vm)
 	if err != nil {
 		return err
 	}
