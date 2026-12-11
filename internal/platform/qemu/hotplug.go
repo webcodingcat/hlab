@@ -4,6 +4,7 @@ package qemu
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -18,11 +19,7 @@ const (
 )
 
 func (pr *proc) exec(ctx context.Context, command string, args, reply any) error {
-	q := pr.qmp.Load()
-	if q == nil {
-		return fmt.Errorf("QMP is not connected")
-	}
-	return q.Execute(ctx, command, args, reply)
+	return pr.qmp.Load().Execute(ctx, command, args, reply)
 }
 
 type obj = map[string]any
@@ -89,7 +86,6 @@ func (p *Platform) hotAttachNIC(ctx context.Context, pr *proc, mac string, seg p
 		return err
 	}
 	if err := addTap(p.o.Bridge, tap, seg); err != nil {
-		_ = deleteTap(tap)
 		return err
 	}
 	id := strconv.Itoa(port)
@@ -118,22 +114,28 @@ func (p *Platform) hotDetachNIC(ctx context.Context, pr *proc, mac string, port 
 	ev, cancel := pr.subscribe("DEVICE_DELETED", id)
 	defer cancel()
 	deadline := time.After(nicDetachWait)
-	for first := true; ; first = false {
-		if err := pr.exec(ctx, "device_del", obj{"id": id}, nil); err != nil && first {
-			return err
+	released := func() error {
+		select {
+		case <-pr.done: // reap deletes the tap
+			return nil
+		default:
+		}
+		_ = pr.exec(ctx, "netdev_del", obj{"id": "n" + strconv.Itoa(port)}, nil)
+		if t := pr.takeTap(mac); t != "" {
+			_ = deleteTap(t)
+		}
+		return nil
+	}
+	for {
+		// An error reply is like a lost request: the next try follows, except
+		// DeviceNotFound, which means the adapter is already gone.
+		var qe *QMPError
+		if err := pr.exec(ctx, "device_del", obj{"id": id}, nil); errors.As(err, &qe) && qe.Class == "DeviceNotFound" {
+			return released()
 		}
 		select {
 		case <-ev:
-			select {
-			case <-pr.done: // reap deletes the tap
-				return nil
-			default:
-			}
-			_ = pr.exec(ctx, "netdev_del", obj{"id": "n" + strconv.Itoa(port)}, nil)
-			if t := pr.takeTap(mac); t != "" {
-				_ = deleteTap(t)
-			}
-			return nil
+			return released()
 		case <-time.After(nicDetachRetry):
 		case <-deadline:
 			return fmt.Errorf("the guest did not release %s in %s", id, nicDetachWait)
@@ -146,8 +148,9 @@ func (p *Platform) hotDetachNIC(ctx context.Context, pr *proc, mac string, port 
 // hotSetDVD changes the medium of the scsi-cd of slot.
 func (p *Platform) hotSetDVD(ctx context.Context, pr *proc, slot int, iso string) error {
 	id := fmt.Sprintf("cd%d", slot)
-	if iso == "" {
-		return pr.exec(ctx, "eject", obj{"id": id, "force": true}, nil)
+	// A guest may have locked the tray; eject force also when a medium is inserted.
+	if err := pr.exec(ctx, "eject", obj{"id": id, "force": true}, nil); err != nil || iso == "" {
+		return err
 	}
 	return pr.exec(ctx, "blockdev-change-medium",
 		obj{"id": id, "filename": iso, "format": "raw", "read-only-mode": "read-only"}, nil)
@@ -167,8 +170,6 @@ func (p *Platform) hotSetBootOrder(ctx context.Context, pr *proc, d *VMDef, orde
 			id := fmt.Sprintf("disk%d", b.Slot)
 			if b.Kind == "dvd" {
 				id = fmt.Sprintf("cd%d", b.Slot)
-			} else if b.Kind != "disk" {
-				continue
 			}
 			if present[id] {
 				m[id] = i

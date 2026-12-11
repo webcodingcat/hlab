@@ -34,12 +34,14 @@ var _ platform.Platform = (*Platform)(nil)
 // proc is one running QEMU process, a child of this process.
 type proc struct {
 	cmd      *exec.Cmd
-	done     chan struct{} // closed when the process has ended and been cleaned up
+	done     chan struct{}       // closed when the process has ended and been cleaned up
 	qmp      atomic.Pointer[QMP] // nil until connected
 	stopping atomic.Bool
 
-	mu    sync.Mutex
+	tapMu sync.Mutex
 	taps  map[string]string // MAC -> tap device
+
+	mu    sync.Mutex
 	subs  []*sub
 	evEnd bool // the event goroutine has ended
 }
@@ -102,18 +104,29 @@ func (pr *proc) readEvents(q *QMP) {
 }
 
 func (pr *proc) setTap(mac, tap string) {
-	pr.mu.Lock()
+	pr.tapMu.Lock()
 	pr.taps[mac] = tap
-	pr.mu.Unlock()
+	pr.tapMu.Unlock()
 }
 
 // takeTap removes and returns the tap of mac ("" when none).
 func (pr *proc) takeTap(mac string) string {
-	pr.mu.Lock()
-	defer pr.mu.Unlock()
+	pr.tapMu.Lock()
+	defer pr.tapMu.Unlock()
 	t := pr.taps[mac]
 	delete(pr.taps, mac)
 	return t
+}
+
+// tapNames returns a copy of the tap devices of the process.
+func (pr *proc) tapNames() []string {
+	pr.tapMu.Lock()
+	defer pr.tapMu.Unlock()
+	out := make([]string, 0, len(pr.taps))
+	for _, t := range pr.taps {
+		out = append(out, t)
+	}
+	return out
 }
 
 // EnsureSwitch creates the bridge spec.Name; the PVLAN numbers are not used.
@@ -268,12 +281,9 @@ func (p *Platform) reap(name string, pr *proc) {
 	if q := pr.qmp.Load(); q != nil {
 		_ = q.Close()
 	}
-	pr.mu.Lock()
-	for _, t := range pr.taps {
+	for _, t := range pr.tapNames() {
 		_ = deleteTap(t)
 	}
-	pr.taps = map[string]string{}
-	pr.mu.Unlock()
 	for _, e := range []string{"sock", "vnc", "pid"} {
 		_ = os.Remove(p.sockPath(name, e))
 	}
