@@ -270,3 +270,9 @@ func firstBootDevice(vm string) (bootDevice, error) {
 	}
 	return b, nil
 }
+
+// askpassScript is the name and content of the script that prints the
+// password from the environment of the one ssh process.
+func askpassScript() (string, string) {
+	return "askpass.sh", "#!/bin/sh\nprintf '%s\\n' \"$HLAB_E2E_PASSWORD\"\n"
+}
