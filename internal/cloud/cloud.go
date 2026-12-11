@@ -1,5 +1,3 @@
-//go:build windows
-
 // Package cloud starts and stops one hlab cloud inside hlabd: settings,
 // host checks, state, switch, appliance, host networking, agent document,
 // the Hetzner API on the transit address and the management pipe.
