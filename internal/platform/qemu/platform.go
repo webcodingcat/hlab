@@ -82,3 +82,10 @@ func (p *Platform) Snapshot(ctx context.Context, vm, diskPath, target string) er
 func (p *Platform) MetricsAll(ctx context.Context, vms []string) (map[string]platform.Sample, error) {
 	return nil, unavailable("MetricsAll")
 }
+
+var _ platform.Console = (*Platform)(nil)
+
+// OpenConsole is not available on QEMU yet.
+func (p *Platform) OpenConsole(ctx context.Context, vm string) (platform.ConsoleConn, error) {
+	return nil, unavailable("OpenConsole")
+}

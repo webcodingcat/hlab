@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/webcodingcat/hlab/internal/images"
 )
@@ -29,6 +30,7 @@ type source struct {
 	downloads   atomic.Int64
 	requireUA   atomic.Bool
 	unavailable atomic.Int64
+	cutOnce     atomic.Bool // the next full download ends after half the image
 	srv         *httptest.Server
 
 	mu       sync.Mutex
@@ -44,9 +46,14 @@ func newSource(t *testing.T) *source {
 	sum := sha256.Sum256(img)
 	s.setSum(hex.EncodeToString(sum[:]))
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /img/"+imageFile, func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /img/"+imageFile, func(w http.ResponseWriter, r *http.Request) {
 		s.downloads.Add(1)
-		_, _ = w.Write(s.image)
+		if s.cutOnce.CompareAndSwap(true, false) && r.Header.Get("Range") == "" {
+			w.Header().Set("Content-Length", fmt.Sprint(len(s.image)))
+			_, _ = w.Write(s.image[:len(s.image)/2])
+			panic(http.ErrAbortHandler)
+		}
+		http.ServeContent(w, r, imageFile, time.Time{}, bytes.NewReader(s.image))
 	})
 	mux.HandleFunc("GET /img/SHA256SUMS", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, s.sums.Load().(string))
@@ -553,6 +560,21 @@ func TestImages(t *testing.T) {
 					t.Errorf("downloads %d, conversions %d, want 1 and 1", d, n)
 				}
 			})
+		}
+	})
+
+	t.Run("CAT-09_resume", func(t *testing.T) {
+		// A body cut off midway is continued with a Range request; the
+		// digest still matches the whole image.
+		src := newSource(t)
+		src.cutOnce.Store(true)
+		conv := &converter{}
+		st := newStore(t, src, conv)
+		if _, err := st.Ensure(context.Background(), "debian-13"); err != nil {
+			t.Fatalf("Ensure after a cut-off body: %v", err)
+		}
+		if d := src.downloads.Load(); d != 2 {
+			t.Errorf("image requests = %d, want 2 (cut, resume)", d)
 		}
 	})
 }
