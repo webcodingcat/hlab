@@ -2141,3 +2141,21 @@ a save from 6.2 can never resume on 11.1 and needs a cold start.
 guest runs, `DEVICE_DELETED` follows within about 1 s. So: wait for the
 event matched on `data.device`, resend every few seconds up to a deadline
 that covers a boot, and call `netdev_del` only after the event.
+
+## E67 EL8 images do not boot under edk2-ovmf 202611
+
+- Result: refuted that rocky-8 and alma-8 boot on the development machine's firmware; no firmware switch or CPU flag fixes it
+- Checked on: 2026-12-11, CachyOS, QEMU 11.1.4, edk2-ovmf 202611 (`OVMF_CODE.secboot.4m.fd` and plain `OVMF_CODE.4m.fd`), Rocky 8.10 and Alma 8 GenericCloud images (shim 15.8, kernel 4.18), hlab's command line (q35, smm=on, virtio-scsi behind a root port), no root
+- By: experiment
+- Status: valid
+
+Serial output: `!!!! X64 Exception Type - 0E(#PF - Page-Fault)`, ExceptionData
+0x11 (instruction fetch), RIP at the loaded grubx64.efi base + 0x400: shim
+15.8 without NX_COMPAT jumps into GRUB, whose `.text` starts at 0x400, not on
+a page boundary, so the firmware keeps that page not executable.
+`-fw_cfg name=opt/org.tianocore/UninstallMemAttrProtocol,string=y` changes
+nothing: this x64 build has no such switch (its `opt/` switches are the
+EFIShell, legacy loader, setup, network, storage, CPU hotplug, NX-for-stack
+and PCI MMIO ones). With `-cpu host,-nx` shim starts GRUB, then the EL8
+kernel's EFI stub fails with a write fault (ExceptionData 0x3). The other
+fourteen system images boot.
