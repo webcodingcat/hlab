@@ -29,9 +29,24 @@ tasks:
     desc: Build all programs into bin/
     deps: [frontend:build]
     cmds:
+      - task: build:windows
+      - task: build:linux
+
+  build:windows:
+    internal: true
+    platforms: [windows]
+    cmds:
       - go build -ldflags "{{.LDFLAGS}}" -o bin/hlabd.exe ./cmd/hlabd
       - go build -ldflags "{{.LDFLAGS}}" -o bin/hlab.exe ./cmd/hlab
       - go build -ldflags "{{.LDFLAGS}} -H windowsgui" -o bin/hlab-tray.exe ./cmd/hlab-tray
+      - task: build:agent
+
+  build:linux:
+    internal: true
+    platforms: [linux]
+    cmds:
+      - go build -ldflags "{{.LDFLAGS}}" -o bin/hlabd ./cmd/hlabd
+      - go build -ldflags "{{.LDFLAGS}}" -o bin/hlab ./cmd/hlab
       - task: build:agent
 
   build:agent:
