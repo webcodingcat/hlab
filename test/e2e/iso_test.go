@@ -1,10 +1,9 @@
-//go:build e2e && windows
+//go:build e2e
 
 package e2e
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -37,8 +36,8 @@ func testSRV15(t *testing.T) {
 	e.hcloudAction(t, 5*time.Minute, "server", "reset", srv.Name)
 
 	// Proof by SSH into the live session; if the live session never
-	// answers, the installed system must stay silent and Hyper-V must show
-	// the ISO in slot 1 as the first boot device.
+	// answers, the installed system must stay silent and the VM's firmware
+	// must show the ISO in slot 1 as the first boot device.
 	var live, installed bool
 	var last result
 	_ = waitFor(15*time.Minute, 5*time.Second, func() (bool, error) {
@@ -61,16 +60,11 @@ func testSRV15(t *testing.T) {
 	case !live:
 		t.Logf("live session does not answer SSH; checking the indirect proof")
 		vm := vmName(srv.ID)
-		var fw struct {
-			Kind string
-			Slot int
-			Path string
+		fw, err := firstBootDevice(vm)
+		if err != nil {
+			t.Fatalf("first boot device of %s: %v", vm, err)
 		}
-		script := fmt.Sprintf(`$d = (Get-VMFirmware -VMName '%s').BootOrder[0].Device; ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Kind = [string]$d.GetType().Name; Slot = [int]$d.ControllerLocation; Path = [string]$d.Path })`, vm)
-		if err := powershellJSON(context.Background(), script, &fw); err != nil {
-			t.Fatalf("firmware of %s: %v", vm, err)
-		}
-		if !strings.Contains(fw.Kind, "DvdDrive") || fw.Slot != 1 || !strings.Contains(strings.ToLower(fw.Path), ".iso") {
+		if !fw.DVD || fw.Slot != 1 || !strings.Contains(strings.ToLower(fw.Path), ".iso") {
 			t.Errorf("first boot device of %s %+v, want DVD slot 1 holding the ISO", vm, fw)
 		}
 	}

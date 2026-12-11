@@ -179,6 +179,27 @@ func within(path, dir string) bool {
 	return strings.HasPrefix(p, d)
 }
 
+// bootDevice is the first boot device of a VM.
+type bootDevice struct {
+	DVD  bool
+	Slot int // LUN or DVD slot
+	Path string
+}
+
+// firstBootDevice reads the first entry of the VM's firmware boot order.
+func firstBootDevice(vm string) (bootDevice, error) {
+	var fw struct {
+		Kind string
+		Slot int
+		Path string
+	}
+	script := fmt.Sprintf(`$d = (Get-VMFirmware -VMName '%s').BootOrder[0].Device; ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Kind = [string]$d.GetType().Name; Slot = [int]$d.ControllerLocation; Path = [string]$d.Path })`, vm)
+	if err := powershellJSON(context.Background(), script, &fw); err != nil {
+		return bootDevice{}, err
+	}
+	return bootDevice{DVD: strings.Contains(fw.Kind, "DvdDrive"), Slot: fw.Slot, Path: fw.Path}, nil
+}
+
 // platformTeardown removes what the Windows tests left outside the run's
 // temporary folder.
 func platformTeardown() error { return removeWSLDir() }

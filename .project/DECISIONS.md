@@ -32,6 +32,46 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 LNX-02 checked by the existing suite rows on Linux
+
+- Type: decision
+- Phase: phase 32
+- What: LNX-02 is proven by the milestone 1 server, image, ISO, rescue, snapshot and volume rows registered on Linux under their own IDs, plus one unit row for LNX-02 itself.
+- Why: requirements keep their IDs on both hosts and the rows already state the behaviour.
+- Cost of change: low
+
+## 2026-12-11 LLIFE-04 shares the one Linux cloud restart
+
+- Type: decision
+- Phase: phase 32
+- What: LLIFE-04 builds its server and volume before the single Linux stop and start that LLIFE-01 and LNX-01/stop share, and runs first among the restart rows.
+- Why: the restart is the slowest step of the suite.
+- Cost of change: low
+
+## 2026-12-11 Data folder mode set at every start
+
+- Type: decision
+- Phase: phase 32
+- What: hlabd sets the data folder to 0755 at every start and creates disks, images and appliance subfolders 0755; the image cache and the storage folder keep their modes.
+- Why: an existing 0750 folder from phase 31 must change too.
+- Cost of change: low
+
+## 2026-12-11 One QMP event reader per QEMU process
+
+- Type: decision
+- Phase: phase 32
+- What: Each QEMU process has one QMP event reader that hands events such as DEVICE_DELETED to whoever waits for them.
+- Why: detaching a disk or adapter from a running VM waits for that event.
+- Cost of change: low
+
+## 2026-12-11 QEMU I/O limits applied after the start
+
+- Type: decision
+- Phase: phase 32
+- What: Disk I/O limits are applied with block_set_io_throttle after the VM starts, not on the command line.
+- Why: one code path for running and stopped VMs.
+- Cost of change: low
+
 ## 2026-12-11 Server internet rows on Linux in phase 33
 
 - Type: assumption

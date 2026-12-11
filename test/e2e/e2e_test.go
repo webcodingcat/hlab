@@ -165,12 +165,3 @@ func TestE2E(t *testing.T) {
 		})
 	}
 }
-
-// parallel runs a row in parallel with the others and logs its start, end
-// and elapsed time.
-func parallel(f func(t *testing.T)) func(t *testing.T) {
-	return func(t *testing.T) {
-		t.Parallel()
-		logged(f)(t)
-	}
-}

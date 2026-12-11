@@ -160,19 +160,6 @@ func (f *clientFixture) release(t *testing.T) {
 	f.slots = 0
 }
 
-// logged logs the start, the end and the elapsed time of a row.
-func logged(f func(t *testing.T)) func(t *testing.T) {
-	return func(t *testing.T) {
-		start := time.Now()
-		t.Logf("%s start %s", t.Name(), start.Format(time.RFC3339))
-		t.Cleanup(func() {
-			end := time.Now()
-			t.Logf("%s end %s after %s", t.Name(), end.Format(time.RFC3339), end.Sub(start).Round(time.Second))
-		})
-		f(t)
-	}
-}
-
 // newProjectEnv creates a project of its own (name <runID>-<suffix>) with a
 // read/write token, an hcloud environment (hlab's Cloud and Hetzner
 // endpoints) and the run's SSH key registered under the run's key name; the
