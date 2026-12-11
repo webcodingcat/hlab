@@ -148,10 +148,11 @@ is built for now.
   fault injection, the MCP server and the same addresses
   (`api.hetzner.internal`). The WSL2 part does not apply; the clients run
   on the host itself.
-- Distributions, x64 only: Debian and Ubuntu, Linux Mint, Arch and CachyOS,
-  openSUSE (Leap and Tumbleweed), Fedora, Red Hat Enterprise Linux, each in
-  the versions its maker currently maintains. RHEL is tested with Rocky
-  Linux or AlmaLinux, because RHEL needs a subscription.
+- Distributions, x64 only: Debian and Ubuntu, Linux Mint (the main
+  edition, built on Ubuntu LTS, and LMDE, built on Debian), Arch and
+  CachyOS. Red Hat Enterprise Linux and openSUSE are left out for now
+  (user, 2026-12-11; RHEL lacks the browser component the window needs).
+  Whether Fedora stays is in clarification.
 - Desktops: KDE Plasma, GNOME, Xfce, on Wayland and X11. Where the desktop
   has no tray area (GNOME without the AppIndicator extension) hlab starts
   as a normal window from the application menu; closing it leaves the cloud
@@ -166,8 +167,8 @@ is built for now.
 - Firewall: hlab adds its own rules next to ufw, firewalld or Docker and
   removes only those when the cloud stops; it never touches foreign rules.
 - Installation: every release carries a deb package (Debian, Ubuntu,
-  Mint), an rpm package (Fedora, RHEL, openSUSE) and an Arch package (Arch,
-  CachyOS) as downloads of the GitHub release; no package repositories.
+  Mint), an Arch package (Arch, CachyOS) and, if Fedora stays, an rpm
+  package as downloads of the GitHub release; no package repositories.
   Installing needs root once; afterwards logged-in users start and stop the
   cloud without a password, and it never starts with the system.
 - Removing the package removes VMs, networks, name resolution and firewall
@@ -204,6 +205,7 @@ is built for now.
 - Real IPv6 connectivity
 - Containers on a Linux host (Docker, Podman) reaching the hlab servers
 - Package repositories for Linux (apt, dnf, zypper, AUR)
+- Red Hat Enterprise Linux and openSUSE as Linux hosts
 - HTTPS for the API (opt-in, with a local CA)
 - Separate network segments per location or network zone
 - German UI (translation)
@@ -256,7 +258,10 @@ the per-resource client tests.
 
 ## In clarification
 
-(none)
+- Linux host: whether Fedora stays supported (the user's list of
+  2026-12-11 did not name it); which older releases (Debian 12, Ubuntu
+  22.04, Mint 21) are supported; how the window is tested automatically
+  on Linux (research running)
 
 ## Open for the SPEC
 

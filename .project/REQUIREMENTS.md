@@ -359,7 +359,7 @@ package.
 
 ### Packages (`PKG`)
 
-- PKG-01 the build produces a deb, an rpm and an Arch package that install hlab with its service, its command, the tray program and its menu entry, and pull in what hlab needs from the distribution (goal 3) [e2e]
+- PKG-01 the build produces a package for every supported distribution family (deb, Arch) that install hlab with its service, its command, the tray program and its menu entry, and pull in what hlab needs from the distribution (goal 3) [e2e]
 - PKG-02 the distribution run passes on every supported distribution (goals 2, 3) [e2e]
 - PKG-03 removing the package removes all VMs, networks, routes, firewall rules, name resolution settings, the service, the CA and its trust entries, and no file of hlab remains (goal 4) [e2e]
 - PKG-04 `hlab uninstall --keep-data` before the removal keeps the user data, and a later installation finds it (goal 4) [e2e]
@@ -367,15 +367,21 @@ package.
 
 ### Tray program on Linux (`LUI`)
 
+The UI rows of milestone 1 (UI-01 to UI-18) run on Linux with the same
+Playwright tests in a browser against the tray program in Wails' server
+mode, connected to the real service; the tray icon and its menu are
+tested over D-Bus.
+
 - LUI-01 the program decides from the desktop whether it runs as a tray icon or, without a tray area, as a window from the application menu whose closing leaves the cloud running (goal 3) [unit]
-- LUI-04 on KDE Plasma, GNOME and Xfce the tray icon or the window shows the cloud status and starts and stops the cloud (goal 3) [manual]
-- LUI-02 the console window works on KDE Plasma, GNOME and Xfce as on Windows: every view, the server console and the help (goal 3) [manual]
+- LUI-02 the UI rows of the suite pass on the Linux host: every view of the console window, the server console and the help (goal 3) [e2e]
 - LUI-03 the "Trust CA" switch adds and removes the hlab CA in the host's trust store on every supported distribution (goal 2) [e2e]
+- LUI-04 the tray icon announces itself to the desktop, shows the cloud status, and its menu starts and stops the cloud and opens the window (goal 3) [e2e]
+- LUI-05 on KDE Plasma, GNOME and Xfce the real window and the tray icon look right and open (goal 3) [manual]
 
 ### Repository, CI and releases (`REL`)
 
 - REL-04 every push to a milestone branch or `main` and every pull request also runs build, linter, fast tests and the package build on Linux (goal 3) [none]
-- REL-05 a pushed tag `vX.Y.Z` also builds the deb, rpm and Arch packages with version X.Y.Z and adds them to the release and its checksum file (goal 3) [none]
+- REL-05 a pushed tag `vX.Y.Z` also builds the Linux packages with version X.Y.Z and adds them to the release and its checksum file (goal 3) [none]
 
 ### Documentation (`DOC`)
 
@@ -622,6 +628,7 @@ What the target vision in IDEA.md will need, not built yet.
 | LNX-06 | 35 | |
 | LUI-01 | 36 | |
 | LUI-04 | 36 | |
+| LUI-05 | 36 | |
 | LUI-02 | 36 | |
 | LUI-03 | 36 | |
 | LLIFE-02 | 36 | |

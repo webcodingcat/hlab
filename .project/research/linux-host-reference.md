@@ -136,3 +136,34 @@ Items marked "unverified" go to the feasibility check.
 - Cloud images with cloud-init exist for every distribution except Linux
   Mint and LMDE (Ubuntu and Debian stand in for the service; Mint itself
   is a desktop check).
+
+## Automated tests of the Wails window on Linux (2026-12-11)
+
+From the `researcher` agent, Wails v3.1.0 source and documentation read;
+nothing was run, so the feasibility check has to prove it.
+
+- Playwright cannot attach to the real WebKitGTK window: no CDP, the
+  remote inspector speaks WebKit's own protocol, and WebDriver needs a
+  view created as automation-controlled, which Wails creates itself
+  (would need a patched Wails and tests rewritten for WebdriverIO).
+- Chosen route 1: Wails server mode (build tag `server`,
+  `WAILS_SERVER_HOST`, `WAILS_SERVER_PORT`, no cgo, no display). Bound
+  calls, events both ways (WebSocket `/wails/events`) and the asset
+  handler work; every browser tab is a window `browser-<n>`; tray, menus,
+  dialogs and window show/hide/close are stubs. The existing Playwright
+  tests keep their locators; the fixture opens the URL in Chromium
+  instead of `connectOverCDP`. Not covered: WebKitGTK rendering, the GTK
+  shell, real window behaviour, the tray.
+- Chosen route 2: the Wails tray on Linux is pure Go on D-Bus
+  (`org.kde.StatusNotifierItem` with `Activate`, `com.canonical.dbusmenu`
+  with `GetLayout` and `Event` "clicked"). A Go test on a private session
+  bus (`dbus-run-session`) with a small `org.kde.StatusNotifierWatcher`
+  stub reads the menu and clicks it, with the desktop build under Xvfb.
+- The experiment has to settle: whether `app.Window.NewWithOptions` and
+  `SystemTray.New` return nil in server mode (documentation and source
+  disagree), a bound call, a Go event reaching the page, an event to a
+  named window reaching the right tab, the `Host` check, a second tab for
+  the server console; and for the tray: the watcher stub and whether the
+  window attach path works without a panel.
+- Playwright's own WebKit build is officially supported only on Debian
+  and Ubuntu and is not WebKitGTK; Chromium is enough.

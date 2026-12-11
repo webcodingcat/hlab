@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 No RHEL and no openSUSE for now
+
+- Type: change
+- Phase: change
+- What: Milestone 2 supports Debian, Ubuntu, Linux Mint, Arch and CachyOS; Red Hat Enterprise Linux and openSUSE are left out for now and listed under "Possible later".
+- Why: The user's answer to the finding that RHEL 9 lacks WebKitGTK for the window and RHEL 10 and openSUSE were unverified.
+- Cost of change: low
+
 ## 2026-12-11 Linux host: assumptions confirmed by the user
 
 - Type: assumption

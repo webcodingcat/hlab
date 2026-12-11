@@ -41,16 +41,16 @@ Draft of 2026-12-11, not approved yet.
       Success criteria:
       1. Server console, storage boxes, fault injection and `hlab mcp` work on the Linux host.
       2. The whole end-to-end suite passes on the development machine with hcloud, OpenTofu and Ansible.
-- [ ] 36 Tray program on Linux. Requirements: LUI-01, LUI-02, LUI-03, LUI-04, LLIFE-02. Depends on: 31.
+- [ ] 36 Tray program on Linux. Requirements: LUI-01, LUI-02, LUI-03, LUI-04, LUI-05, LLIFE-02. Depends on: 31.
       Success criteria:
       1. On KDE Plasma the tray icon shows the status and starts and stops the cloud.
       2. Without a tray area the program opens as a window and closing it leaves the cloud running.
-      3. Every view of the console window and the server console work on Linux.
+      3. The window tests of Windows run automatically on Linux, and the tray menu is tested without a person clicking.
 - [ ] 37 Packages and removal. Requirements: PKG-01, PKG-03, PKG-04, PKG-05, REL-05. Depends on: 35, 36.
       Success criteria:
-      1. `task package` builds a deb, an rpm and an Arch package; the Arch package installs on the development machine.
+      1. `task package` builds the deb and the Arch package; the Arch package installs on the development machine.
       2. After removing the package nothing of hlab remains; with `hlab uninstall --keep-data` before it the data stays.
-      3. A pushed version tag adds the three packages to the release.
+      3. A pushed version tag adds the Linux packages to the release.
 - [ ] 38 Every distribution. Requirements: PKG-02, DOC-09. Depends on: 37.
       Success criteria:
       1. One command runs the distribution run in a virtual machine of every supported distribution, and all pass.
