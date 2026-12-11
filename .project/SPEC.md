@@ -69,6 +69,39 @@ Versions as of 2026-11-18 (reasoning and sources in DECISIONS.md, "Stack").
   (OpenAPI 3.1.2), pinned by SHA-256 in `api/openapi.lock`; see
   DECISIONS.md "OpenAPI copy not committed".
 
+Linux host (milestone 2; versions as of 2026-12-11, sources in
+`research/linux-host-reference.md`):
+
+- hlabd, hlab and hlab-tray are also built for Linux/amd64 from the same
+  module; everything Linux-only lives in files and packages built for
+  `linux` only (`platform/qemu`, `hostnet/linux`, `sysint/linux`).
+- Hypervisor: QEMU with KVM as the distribution packages it, started and
+  controlled by hlabd itself (one `qemu-system-x86_64` process per VM, QMP
+  over a Unix socket, written in the project: `digitalocean/go-qemu` has
+  no release); no libvirt. Machine type `q35`, UEFI firmware (OVMF with
+  Secure Boot) found through the firmware descriptors in
+  `/usr/share/qemu/firmware/`, disks in qcow2 made with `qemu-img`.
+  Minimum QEMU version: 6.2 if E40 passes, otherwise 8.2.
+- Go modules added on Linux: `github.com/godbus/dbus/v5` v5.2.4
+  (systemd-resolved, logind, the tray tests),
+  `github.com/coreos/go-systemd/v22` v22.8.0 (service notification),
+  `github.com/fsnotify/fsnotify` v1.10.1 (watching `/etc/resolv.conf`);
+  `github.com/google/nftables` v0.3.0 and `github.com/vishvananda/netlink`
+  v1.3.1, already used by hlab-agent, are also used by hlabd on Linux.
+- Tray on Linux: the same Wails v3.1.0 program with GTK4 and WebKitGTK 6.0
+  (cgo, built on Linux only); its tray icon is Wails' StatusNotifierItem
+  over D-Bus.
+- Packages: nfpm v2.49.1 builds `hlab_<version>_amd64.deb` and
+  `hlab-<version>-1-x86_64.pkg.tar.zst` from `packaging/nfpm.yaml`.
+- Supported distributions: Debian 13, Ubuntu 24.04 and 26.04, Linux Mint
+  22 and LMDE 7, Arch and CachyOS; Debian 12, Ubuntu 22.04 and Mint 21 if
+  E40 passes. Desktops: KDE Plasma, GNOME, Xfce, on Wayland and X11.
+- Tests on Linux: the same Go e2e harness against the dev service on the
+  development machine, with the clients on the host itself (ansible-core
+  through `uv` as in WSL2); Playwright Test with its Chromium against
+  hlab-tray built with the tags `e2e` and `server` (Wails server mode);
+  the tray icon and menu through D-Bus from a Go test.
+
 Fixed API answers:
 
 - Subnet `type: vswitch`: `invalid_input`, field `type`, message
@@ -127,6 +160,14 @@ touches here instead of relying on memory.
   `task openapi` from `https://docs.hetzner.cloud/hetzner.spec.json`, a
   copy from after 2026-04-21), OpenAPI 3.1.2 pinned by SHA-256 in
   `api/hetzner-openapi.lock`; settles the same for `/hetzner/v1`.
+- QEMU Machine Protocol and the QMP command reference of the installed
+  QEMU (`https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html`; the
+  commands hlab uses exist since QEMU 6.2); the firmware descriptor format
+  (`docs/interop/firmware.json` of QEMU).
+- systemd-resolved's D-Bus interface `org.freedesktop.resolve1`
+  (`https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.resolve1.html`).
+- StatusNotifierItem and `com.canonical.dbusmenu` as Wails v3.1.0
+  implements them (`v3/pkg/application/systemtray_linux.go`).
 - RFB protocol 3.8 (RFC 6143) for the server console, as noVNC 1.7.0
   speaks it (`research/server-console.md`).
 
@@ -221,6 +262,33 @@ appear here, only names.
 - Go, Node.js, Task, WiX (as dotnet tool), hcloud, OpenTofu on the host;
   `uv`, ansible-core and the collection in WSL2 — versions as in "Stack".
 - Internet access for image, ISO, package and OpenAPI downloads.
+- Linux development machine (milestone 2): CachyOS or Arch, x64, with
+  `/dev/kvm`, nested virtualization on, QEMU, the OVMF firmware, a
+  desktop session with a session bus; at least 16 GB RAM and 150 GB free
+  disk (the distribution runs keep one image per distribution). Tools:
+  Go, Node.js, Task, golangci-lint, nfpm, hcloud, OpenTofu, `uv` with
+  ansible-core and the collection, GTK4 and WebKitGTK 6.0 with their
+  headers, `xorg-server-xvfb`, and `rsync`, `borg`, `smbclient`, `lftp`
+  for the storage box tests; versions as in "Stack".
+- Elevated rights on Linux:
+  - Operation: hlabd runs as root; it creates bridges and tap devices,
+    routes, firewall rules and changes the name resolution, which Linux
+    allows only root. Users never get a prompt: the package installs a
+    polkit action that lets users of an active local session start and
+    stop the service.
+  - Development: once per machine the user runs `sudo scripts/dev-setup.sh`.
+    It registers the unit `hlab-dev.service` (profile `dev`) for
+    `bin/hlabd` of the working copy with the same polkit action as the
+    package. After that, phases build, start and stop the dev service and
+    run all tests without root; Claude Code is not started as root. A
+    service that runs a binary from a user-writable folder as root is
+    acceptable only on a development machine.
+  - The package suite (`task e2e:packages`, PKG-01, PKG-03, PKG-04,
+    PKG-05) and the distribution runs (`task e2e:distros`, PKG-02, LDNS-02,
+    LFW-01, LUI-03) install and remove packages. They run inside virtual
+    machines the harness starts with QEMU as the developer (user-mode
+    networking, nested KVM), where the test is root; the development
+    machine needs no root for them.
 - Elevated rights (administrator):
   - Operation: hlabd runs as `LocalSystem`; it creates virtual switches,
     host routes, forwarding, NAT and NRPT rules, which Windows allows only
@@ -286,11 +354,18 @@ appear here, only names.
   versions of `docs/development/setup.md` and caches for Go modules, the Go
   build and npm; independent jobs run in parallel. End-to-end tests and the
   elevated installer suite stay local (IDEA.md constraints).
+- From milestone 2 the CI also has jobs on `ubuntu-24.04` runners: build
+  for Linux (with GTK4 and WebKitGTK 6.0 installed by apt), `task test`,
+  `task lint` and `task package`; the Linux end-to-end tests stay local.
 - Workflow `.github/workflows/release.yml` on a pushed tag `vX.Y.Z`:
   `task installer VERSION=X.Y.Z`, then a GitHub release named `vX.Y.Z`
   with `hlab-X.Y.Z.msi`, `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`. The
   setup programs are not signed; the user guide explains the SmartScreen
   warning.
+  From milestone 2 a Linux job of the same workflow runs
+  `task package VERSION=X.Y.Z` and adds `hlab_X.Y.Z_amd64.deb` and
+  `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` to the release and to
+  `SHA256SUMS.txt`. The packages are not signed.
 - From milestone 2 on phases run on the branch `wcc/milestone-2` (and so
   on). Every phase pushes that branch at its close and pushes nothing
   else; only what `/wcc:project` merges reaches `main`. At its start a
@@ -312,7 +387,12 @@ appear here, only names.
 - Notes: the message of the annotated tag, which `/wcc:project` writes;
   `release.yml` publishes it with `gh release create --notes-from-tag`
 - Done when: `gh release view vX.Y.Z` lists `hlab-X.Y.Z.msi`,
-  `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`
+  `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`; from milestone 2 also
+  `hlab_X.Y.Z_amd64.deb` and `hlab-X.Y.Z-1-x86_64.pkg.tar.zst`
+- Before the tag of milestone 2 (v0.2.0): the user has run the full
+  Windows end-to-end tests once on a Windows machine and their failures
+  are fixed (DECISIONS.md "Windows end-to-end tests once before the
+  release of milestone 2")
 
 ## Documentation
 
@@ -335,6 +415,10 @@ secrets").
   `docs/guide.md`. Images live in `docs/images/`;
   screenshots of the console are generated from the running tray
   program, in light and dark mode.
+  From milestone 2 the README covers both hosts: prerequisites,
+  installation and removal per supported distribution (deb and Arch
+  package), how hlab changes the host's name resolution and firewall, and
+  the tray or window per desktop.
 - D2 Command reference: `docs/commands.md`, every `hlab` command and
   flag with an example, and a section `hlab mcp` with every tool and a
   configuration example for Claude Code and Claude Desktop.
@@ -357,3 +441,6 @@ secrets").
   `api-coverage.md` (every endpoint hlab serves, every endpoint or
   behaviour that differs from Hetzner with its route, and every
   `unsupported_error`).
+  From milestone 2 also `setup-linux.md` (tools, `dev-setup.sh`) and, in
+  `build-and-test.md`, the Linux suites (e2e, packages, distributions,
+  window and tray tests).

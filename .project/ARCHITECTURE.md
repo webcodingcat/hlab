@@ -245,8 +245,8 @@ Inside `hlabd` (Go packages under `internal/`):
 #### platform (interface) and platform/hyperv
 
 - Purpose: everything about VMs and disks that depends on the hypervisor.
-  The only package that knows Hyper-V; a later `platform/libvirt`
-  implements the same interface.
+  The only package that knows Hyper-V; `platform/qemu` implements the
+  same interface on Linux ("Linux host").
 - Interface:
 
   ```go
@@ -601,8 +601,7 @@ Inside `hlabd` (Go packages under `internal/`):
   ```
 
   Windows: SCM with the descriptor from DECISIONS.md, preshutdown,
-  named pipe via go-winio. Linux later: systemd unit, polkit rule or group
-  for start/stop, Unix socket, `/etc/hlab` and `/var/lib/hlab`.
+  named pipe via go-winio. Linux: see "Linux host".
 
 ### hlab (management command)
 
@@ -1444,15 +1443,189 @@ level = "info"
   hlabd sets its preshutdown timeout to 180 s
   (`SERVICE_CONFIG_PRESHUTDOWN_INFO`).
 
+## Linux host (milestone 2)
+
+The API, the store, the resource modules, cidata, the catalog, the agents
+and the appliance and storage VMs are the same on both hosts. A Linux
+host replaces three implementations and adds packaging; nothing else
+knows the host system. `cmd/hlabd`, `cmd/hlab` and `cmd/hlab-tray` choose
+the implementation by build target. Phases 31 to 38 build it; where this
+section is silent, the Windows description holds with the Linux
+counterpart named here.
+
+### platform/qemu
+
+- Implements `platform.Platform` with one `qemu-system-x86_64` process per
+  running VM, a child of hlabd in the service's control group, so a dead
+  service leaves no VM behind. QEMU keeps nothing between runs: the
+  package stores each VM's definition as `vm.json` in
+  `<state>/vms/<name>/` (with its UEFI variable store and, when saved, its
+  state file) and `VMs` lists these folders.
+- Machine `q35` with KVM, UEFI from the firmware descriptor that offers
+  Secure Boot with enrolled keys, virtio-scsi for disks and DVD drives
+  (the SCSI page 83 identifier of `CreateDisk` becomes the device's
+  identifier, so guests see the same `/dev/disk/by-id` names as on
+  Hyper-V), virtio-net on tap devices, enough PCIe root ports for hot-add.
+  Control over QMP on a Unix socket in `/run/hlab/qmp/`; the package
+  serialises commands per VM and matches replies by `id`.
+- Mapping: disks are qcow2 (`CreateDisk` with `from` copies, `CreateChildDisk`
+  uses a backing file, `ResizeDisk`, `CompactDisk` by `qemu-img`);
+  `Snapshot` of a running disk uses a QMP backup job, of a stopped one
+  `qemu-img convert`; `SetDiskIOPS` is the block I/O throttle; `Power`
+  Save writes the VM state to a file and ends the process, Start resumes
+  from it and deletes it; Shutdown and Reboot go through ACPI and the
+  guest agent is not needed; `SetStopAction` only records the value, since
+  hlabd itself stops the VMs when the host shuts down; `MetricsAll` reads
+  CPU time of the process, QMP block statistics and the tap counters.
+  The paths of `platform` keep their meaning; the images package asks the
+  platform for the disk format (`platform.DiskFormat()`: `vhdx` or
+  `qcow2`), an addition to the interface, and converts downloads to it.
+- `EnsureSwitch` creates a Linux bridge with VLAN filtering and without an
+  address. Every guest port and the host's port are isolated bridge ports
+  (isolated ports reach only non-isolated ones); the appliance's ports are
+  not, which gives the same rule as the private VLAN on Hyper-V: guests
+  and the host reach only the appliance (HOST-01). A private adapter is an
+  access port of its network's VLAN, the appliance's second adapter the
+  trunk. `SetNICDeny` is satisfied by the isolation and keeps no list.
+  Per-port rules in an nftables table of family `bridge` named `hlab`
+  give what MAC spoofing off, router guard and DHCP guard give on Hyper-V.
+- Server console: the package implements `platform.Console`.
+  `ConsoleConn` reads the screen from QEMU's VNC server on a Unix socket
+  per VM (as an RFB client, no password, the socket is root only) and
+  sends keys and mouse with the QMP command `input-send-event`; the
+  console package and its RFB server towards the user stay unchanged.
+
+### hostnet/linux
+
+- Implements `hostnet.HostNet`; `WatchWSL` does nothing and the WSL
+  problem codes never occur. New problem codes of `Check`: `kvm_missing`,
+  `qemu_missing`, `qemu_too_old`, `firmware_missing`, `dns_no_upstream`
+  (all fatal, LNX-07).
+- `Up`: a veth pair whose one end is an isolated port of the bridge and
+  whose other end, `hlab0`, holds `Addrs.Host`; the route to the public
+  range through the appliance; IPv4 forwarding (previous value in
+  `hostnet-restore.json`, as on Windows); firewall; name resolution.
+  hlabd listens on `Addrs.Host` as on Windows.
+- Firewall: own chains `hlab-input`, `hlab-forward` and
+  `hlab-postrouting` (masquerade for the public range on the way out),
+  each entered by one jump rule at the top of the chain the host's other
+  firewalls use (the `filter` and `nat` tables of iptables or their
+  nftables form, whichever holds rules; nftables when none does), because
+  an accept in a table of our own does not stop ufw or Docker from
+  dropping the packet. `Down` and `hlabd cleanup` delete the jump rules
+  and every chain with the prefix `hlab-`, nothing else. Servers are
+  reachable from the host only: `hlab-forward` drops what enters from
+  another interface towards the public range (LFW-03).
+- Name resolution, chosen at every `Up` by detection after Tailscale's
+  rules (`research/linux-host-reference.md`):
+  - `resolved`: systemd-resolved answers on D-Bus and `/etc/resolv.conf`
+    really points to it. On link `hlab0`: `SetLinkDNS` with
+    `Addrs.Appliance`, `SetLinkDomains` with every zone as routing-only
+    domain, `SetLinkDefaultRoute(false)`; `SetZones` sends the list again;
+    after a restart of resolved the settings are sent again; `Down` calls
+    `RevertLink`. Everything else on the host stays untouched.
+  - `takeover`: everything else. hlab saves `/etc/resolv.conf` (content,
+    mode, link target) to `<state>/resolv.conf.before`, and writes a file
+    with the appliance as the only name server and the previous search
+    list; the agent's DNS server, which already forwards what is not an
+    hlab zone, gets the previous name servers as upstream. A watch on
+    `/etc` notices another program rewriting the file: its new name
+    servers become the new upstream and the saved copy, and hlab writes
+    its file again; after 10 rewrites in 5 seconds it stops trying and
+    reports a status problem (LDNS-05). `Down` restores the saved file if
+    the current one is still hlab's. Without any previous name server the
+    cloud does not start (`dns_no_upstream`).
+  `DNSServers` returns the upstreams of the mode in use. The mode and
+  what was changed are in `hostnet-restore.json`.
+- Crash safety: `hlabd cleanup` restores what `hostnet-restore.json` and
+  `resolv.conf.before` record and removes bridge, veth, tap devices,
+  routes and chains by their names; it is the unit's `ExecStopPost`, runs
+  at the start of `Up`, and is what the package removal calls (LDNS-04).
+- `TrustCA` copies the CA into the distribution's trust folder and runs
+  its update command (`update-ca-certificates` on Debian and Ubuntu,
+  `update-ca-trust` on Arch).
+
+### sysint/linux
+
+- Paths: settings in `/etc/hlab`, state, disks and the CA in
+  `/var/lib/hlab`, logs in `/var/log/hlab`, programs and the appliance
+  files in `/usr/lib/hlab`, sockets in `/run/hlab`. Profile `dev` uses
+  the same names with `hlab-dev`, and its programs are the working
+  copy's `bin/`.
+- Service: the systemd unit `hlab.service` (`hlab-dev.service`),
+  `Type=notify`, never enabled, so the cloud never starts with the system
+  (LLIFE-03); `ExecStopPost=hlabd cleanup`; a stop timeout long enough
+  for the stop behaviour. A host shutdown stops the unit like any other
+  stop, with `StopHostShutdown` when logind announces the shutdown.
+- `ServiceControl`: Start and Stop run
+  `pkexec /usr/lib/hlab/hlabd service start|stop`, allowed without a
+  password for an active local session by the polkit action
+  `io.github.webcodingcat.hlab.service` in a `.policy` file, which every
+  polkit version reads; other sessions (SSH) are asked for an
+  administrator password. State is read from systemd without rights.
+- Management API: the Unix socket `/run/hlab/mgmt.sock`, open to every
+  local user; hlabd accepts root and users with a logind session (peer
+  credentials), the counterpart of "interactive users" on Windows.
+- State: the store records the host system it was written on; hlabd
+  refuses a state of the other system with a message (LNX-08).
+
+### hlab-tray on Linux
+
+- The same program and frontend. At start it asks the session bus whether
+  `org.kde.StatusNotifierWatcher` has an owner: with one it runs as a tray
+  icon as on Windows; without one it opens the console window, closing
+  the window ends the program and leaves the cloud running, and starting
+  it again shows the running instance (LUI-01). The decision is a pure
+  function of what the bus answered.
+- The package installs `io.github.webcodingcat.hlab.desktop` and the
+  icons; nothing starts with the session.
+- Tests: a build with the tags `e2e` and `server` serves the frontend and
+  the bindings on a loopback port (Wails server mode); Playwright's
+  Chromium runs the UI tests against it, with the real dev service
+  behind it. What server mode stubs (tray, window show and hide) is
+  covered by the D-Bus test: the desktop build with tag `e2e` under Xvfb
+  on a private session bus with a watcher stub, where a Go test reads the
+  item and its menu and clicks it (LUI-04). Release builds carry neither
+  tag.
+
+### Packages
+
+- `packaging/nfpm.yaml` describes one package `hlab` for deb and Arch
+  with the per-format dependencies (QEMU for x86, OVMF, polkit, GTK4,
+  WebKitGTK 6.0, nftables, iproute2). Files: `/usr/bin/hlab`,
+  `/usr/bin/hlab-tray`, `/usr/lib/hlab/` (hlabd, hlab-agent, the
+  appliance and storage package sets, catalogs), the unit, the polkit
+  policy, the desktop file and icons.
+- Installing starts nothing. Upgrading stops a running cloud with its
+  stop behaviour first and keeps `/etc/hlab` and `/var/lib/hlab`
+  (PKG-05). Removing runs `hlabd uninstall-cleanup`, which stops the
+  cloud, runs `cleanup` and deletes settings, state, disks, logs and the
+  CA with its trust entries (PKG-03), unless `hlab uninstall --keep-data`
+  left its marker, in which case the user data stays as with "keep data"
+  on Windows (PKG-04). deb `purge` deletes kept data too.
+
+### Tests on Linux
+
+- `task e2e` runs the suite against the dev service on the development
+  machine; rows that exist only for Windows (HOST-03, HOST-04, INST) are
+  skipped by build target, and the harness's WSL2 helper runs its
+  commands on the host instead.
+- `task e2e:packages` and `task e2e:distros`: the harness starts one
+  virtual machine per distribution from its cloud image (QEMU with KVM
+  and user-mode networking, no root), copies the package in and runs the
+  package suite or the distribution run over SSH; hlab's own VMs run
+  nested. The distribution images are listed in `test/distros.json` with
+  URL and checksum. Linux Mint has no cloud image: Ubuntu and Debian
+  stand in for its service side, and the desktop is the user's manual
+  check (LUI-05), for which `scripts/desktop-vm.sh` creates a virtual
+  machine with GNOME or Xfce from the distribution's installer image.
+
 ## Extension to the target vision
 
-- Linux host with KVM/libvirt: implement `platform.Platform` with libvirt,
-  `hostnet.HostNet` with Linux routes and systemd-resolved instead of NRPT,
-  `sysint` with systemd, a Unix socket and Linux paths, and build the tray
-  with Wails on Linux (its start/stop goes through `sysint.ServiceControl`);
-  the API, store, resource modules, cidata, images (VHDX becomes qcow2 inside
-  `platform`) and the appliance stay unchanged. Every `%ProgramData%` path in
-  this document is `sysint.Paths` on Windows.
+- Fedora, RHEL and openSUSE (IDEA.md "Possible later"): an rpm target in
+  the nfpm description, the firewalld zone of `hlab0` and SELinux labels
+  in `hostnet/linux`, and their trust store command; the name resolution
+  modes already cover them.
 
 ## Verified assumptions
 
