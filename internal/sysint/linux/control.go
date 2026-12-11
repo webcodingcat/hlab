@@ -52,6 +52,9 @@ func (c *serviceControl) pkexec(ctx context.Context, verb string, args []string,
 	return fmt.Errorf("%s the cloud: %w: %s", verb, err, strings.TrimSpace(string(out)))
 }
 
+// ErrNotInstalled is wrapped by the State error of a unit systemd does not know.
+var ErrNotInstalled = errors.New("service not installed")
+
 func (c *serviceControl) State(ctx context.Context) (string, error) {
 	conn, err := dbus.ConnectSystemBus()
 	if err != nil {
@@ -73,9 +76,9 @@ func (c *serviceControl) State(ctx context.Context) (string, error) {
 	}
 	if load == "not-found" {
 		if profile.Current().Name == "release" {
-			return "", fmt.Errorf("the cloud service %s is not installed; install the hlab package", c.unit)
+			return "", fmt.Errorf("the cloud service %s is not installed; install the hlab package: %w", c.unit, ErrNotInstalled)
 		}
-		return "", fmt.Errorf("the cloud service %s is not installed; run sudo scripts/dev-setup.sh", c.unit)
+		return "", fmt.Errorf("the cloud service %s is not installed; run sudo scripts/dev-setup.sh: %w", c.unit, ErrNotInstalled)
 	}
 	active, err := prop("ActiveState")
 	if err != nil {
