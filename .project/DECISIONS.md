@@ -32,6 +32,30 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Windows end-to-end tests tagged windows until they run on Linux
+
+- Type: decision
+- Phase: phase 31
+- What: All end-to-end test files of milestone 1 carry `e2e && windows`, and the Linux `TestE2E` registers only the rows that run on Linux; a file is retagged once its rows work there.
+- Why: Most of them use PowerShell, Hyper-V or WSL and would not compile on Linux.
+- Cost of change: low
+
+## 2026-12-11 QEMU disk identity kept next to the disk
+
+- Type: decision
+- Phase: phase 31
+- What: `CreateDisk` on QEMU keeps a non-zero page83 identity in `<disk>.page83` (hex), and attaching the disk copies it into vm.json; QEMU pid files are `<runtime folder>/qmp/<vm>.pid`.
+- Why: qcow2 has no field for a disk identifier.
+- Cost of change: low
+
+## 2026-12-11 Linux service stop always counts as a requested stop
+
+- Type: decision
+- Phase: phase 31
+- What: On Linux every SIGTERM from systemd is handled as a requested stop of the cloud; host shutdown is told apart by logind in phase 36.
+- Why: systemd sends the same signal for both.
+- Cost of change: low
+
 ## 2026-12-11 Linux name resolution through systemd-resolved only until phase 34
 
 - Type: decision
