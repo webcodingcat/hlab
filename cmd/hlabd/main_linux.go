@@ -7,13 +7,24 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
+	"io"
+	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 
+	"github.com/webcodingcat/hlab/internal/cloud"
+	"github.com/webcodingcat/hlab/internal/hostnet"
+	hnlinux "github.com/webcodingcat/hlab/internal/hostnet/linux"
+	"github.com/webcodingcat/hlab/internal/logfile"
+	"github.com/webcodingcat/hlab/internal/platform"
+	"github.com/webcodingcat/hlab/internal/platform/qemu"
 	"github.com/webcodingcat/hlab/internal/profile"
+	"github.com/webcodingcat/hlab/internal/sysint"
 	"github.com/webcodingcat/hlab/internal/sysint/linux"
 )
 
@@ -23,8 +34,7 @@ func main() {
 
 func run(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "hlabd: the cloud does not run on Linux yet")
-		return 1
+		return service()
 	}
 	var err error
 	switch args[0] {
@@ -41,6 +51,7 @@ func run(args []string) int {
 		if len(args) > 1 {
 			return 2
 		}
+		return cleanup()
 	default:
 		fmt.Fprintln(os.Stderr, "usage: hlabd [install --dev | service start [--discard] | service stop | cleanup]")
 		return 2
@@ -92,6 +103,76 @@ func serviceCmd(args []string) int {
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "hlabd:", err)
+		return 1
+	}
+	return 0
+}
+
+// cleanup removes what a crashed cloud left on the host: firewall entries,
+// the host link, QEMU processes, tap devices and the bridge. It prints each
+// error and returns 1 if any step failed.
+func cleanup() int {
+	paths, err := linux.Paths()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hlabd:", err)
+		return 1
+	}
+	tag := profile.Current().Tag
+	code := 0
+	if err := hnlinux.Cleanup(tag); err != nil {
+		fmt.Fprintln(os.Stderr, "hlabd:", err)
+		code = 1
+	}
+	if err := qemu.Cleanup(paths.Runtime, tag); err != nil {
+		fmt.Fprintln(os.Stderr, "hlabd:", err)
+		code = 1
+	}
+	return code
+}
+
+// service runs the cloud under systemd, logging JSON lines to hlabd.log in
+// the profile's log folder (rotated at logfile.MaxBytes) and to stderr.
+func service() int {
+	paths, err := linux.Paths()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hlabd:", err)
+		return 1
+	}
+	var out io.Writer = os.Stderr
+	if err := os.MkdirAll(paths.Logs, 0o755); err == nil {
+		if w, err := logfile.NewWriter(paths.Logs, "hlabd.log", logfile.MaxBytes, logfile.Keep); err == nil {
+			defer func() { _ = w.Close() }()
+			out = io.MultiWriter(os.Stderr, w)
+		}
+	}
+	level := new(slog.LevelVar)
+	slog.SetDefault(slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: level})))
+
+	if err := os.MkdirAll(paths.CA, 0o700); err != nil {
+		slog.Error("create the CA folder", "err", err)
+		return 1
+	}
+	_ = os.Chmod(paths.CA, 0o700)
+
+	c := cloud.New(cloud.Deps{
+		Paths: paths,
+		Level: level,
+		NewHostNet: func(stateDir string) hostnet.HostNet {
+			return hnlinux.New(hnlinux.Options{StateDir: stateDir})
+		},
+		NewPlatform: func(dataDir, switchName string) (platform.Platform, error) {
+			return qemu.New(qemu.Options{DataDir: dataDir, RuntimeDir: paths.Runtime, Bridge: switchName})
+		},
+		ListenManagement: func() (net.Listener, error) {
+			return linux.ListenManagement(filepath.Join(paths.Runtime, "mgmt.sock"), linux.SystemSessions)
+		},
+	})
+	err = linux.NewServiceHost().Run(
+		func(ctx context.Context, params []string) error { return c.Start(ctx, params) },
+		func(ctx context.Context, reason sysint.StopReason) error { return c.Stop(ctx, reason) },
+	)
+	if err != nil {
+		slog.Error("service ended", "err", err)
 		return 1
 	}
 	return 0
