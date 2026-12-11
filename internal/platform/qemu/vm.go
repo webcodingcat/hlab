@@ -32,6 +32,7 @@ type VMDef struct {
 	NICs          []NICDef
 	DVDs          map[int]string // slot -> ISO path; absent: empty
 	BootOrder     []platform.BootDevice
+	Machine       string // versioned machine type ("pc-q35-11.1"); "" until the first start records it
 }
 
 // DiskDef is an attached disk.
@@ -39,12 +40,45 @@ type DiskDef struct {
 	LUN    int
 	Path   string
 	Page83 [16]byte
+	IOPS   int // block I/O limit applied at start and by SetDiskIOPS; 0 = none
 }
 
 // NICDef is an attached adapter.
 type NICDef struct {
 	MAC     string
 	Segment platform.Segment
+	Port    int // PCIe root port rp<Port>, fixed at attach (3..rootPorts)
+}
+
+// RescueLUN is the platform LUN of the rescue disk (servers.rescueLUN).
+const RescueLUN = 63
+
+// scsiAddr maps a platform LUN to scsi-id and lun on bus scsi0.0: the
+// rescue disk is (1, 0) because OVMF boots only LUNs 0-7 (E63).
+func scsiAddr(lun int) (target, unit int) {
+	if lun == RescueLUN {
+		return 1, 0
+	}
+	return 0, lun
+}
+
+// freePort returns the lowest root port 3..rootPorts no NIC of d uses.
+func freePort(d *VMDef) (int, error) {
+	used := map[int]bool{}
+	for _, n := range d.NICs {
+		used[n.Port] = true
+	}
+	for i := 3; i <= rootPorts; i++ {
+		if !used[i] {
+			return i, nil
+		}
+	}
+	return 0, fmt.Errorf("at most %d adapters", rootPorts-2)
+}
+
+// statePath is the saved state file of the VM.
+func (p *Platform) statePath(name string) string { //nolint:unused // used by save and resume (32-05)
+	return filepath.Join(p.vmDir(name), "saved.state")
 }
 
 func (p *Platform) vmDir(name string) string { return filepath.Join(p.o.StateDir, "vms", name) }
@@ -76,6 +110,23 @@ func (p *Platform) load(op, name string) (*VMDef, error) {
 	var d VMDef
 	if err := json.Unmarshal(b, &d); err != nil {
 		return nil, vmErr(op, platform.Failed, fmt.Errorf("vm.json of %s: %w", name, err))
+	}
+	// vm.json of phase 31 has no ports: give them in list order.
+	var fresh bool
+	for i := range d.NICs {
+		if d.NICs[i].Port == 0 {
+			port, err := freePort(&d)
+			if err != nil {
+				return nil, vmErr(op, platform.Failed, err)
+			}
+			d.NICs[i].Port = port
+			fresh = true
+		}
+	}
+	if fresh {
+		if err := p.save(op, &d); err != nil {
+			return nil, err
+		}
 	}
 	return &d, nil
 }
@@ -197,14 +248,23 @@ func (p *Platform) SetVM(ctx context.Context, name string, spec platform.VMSpec)
 	return p.save(op, d)
 }
 
-// DeleteVM removes the VM's folder; its disks stay.
+// DeleteVM ends a live QEMU process of the VM, like Hyper-V turns it off,
+// and removes the VM's folder with the saved state; its disks stay.
 func (p *Platform) DeleteVM(ctx context.Context, name string) error {
 	const op = "DeleteVM"
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if _, err := p.load(op, name); err != nil {
+	_, err := p.load(op, name)
+	p.mu.Unlock()
+	if err != nil {
 		return err
 	}
+	// Without p.mu, so other VMs are not held up while QEMU ends. reap has
+	// deleted the taps when done is closed.
+	if pr := p.proc(name); pr != nil {
+		p.stop(ctx, pr)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if err := os.RemoveAll(p.vmDir(name)); err != nil {
 		return vmErr(op, platform.Failed, err)
 	}
@@ -261,7 +321,11 @@ func (p *Platform) AttachNIC(ctx context.Context, vm string, nic platform.NICSpe
 			return vmErr(op, platform.Failed, fmt.Errorf("vm %s already has an adapter with MAC %s", vm, mac))
 		}
 	}
-	d.NICs = append(d.NICs, NICDef{MAC: mac, Segment: nic.Segment})
+	port, err := freePort(d)
+	if err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	d.NICs = append(d.NICs, NICDef{MAC: mac, Segment: nic.Segment, Port: port})
 	return p.save(op, d)
 }
 
