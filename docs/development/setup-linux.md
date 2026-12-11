@@ -25,7 +25,7 @@ Developed on CachyOS and Arch (x64):
   disk.
 
 Internet access for image, ISO, package and OpenAPI downloads. An
-interrupted image download resumes at the next start.
+image download cut off by the network continues where it stopped.
 
 ## Build and register the service
 
