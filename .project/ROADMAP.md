@@ -13,7 +13,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 ## Milestone 2: Linux host with QEMU
 
 - [x] 31 Cloud starts on Linux (LNX-01, LNX-07, LNX-08, LLIFE-01, LLIFE-03, REL-04)
-- [ ] B5 Backlog: own copy of the pinned OpenAPI descriptions
+- [x] B5 Backlog
 - [ ] 32 Servers and disks on QEMU. Requirements: LNX-02, LLIFE-04. Depends on: 31.
       Success criteria:
       1. A server of every system image is created with hcloud and reached over SSH from the host.

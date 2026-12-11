@@ -7,9 +7,9 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: 31 done (2026-12-11); milestone 2 has 7 phases open; the dev unit `hlab-dev.service` is installed on the development machine
+- Phase: B5 done (2026-12-11); milestone 2 has 7 phases open; the OpenAPI pins live in the prerelease `openapi-pins` of the repository; the dev unit `hlab-dev.service` is installed on the development machine
 - Base branch: wcc/milestone-2
-- Last done: 31 On Linux, after one sudo setup script, hlab cloud start and stop run the dev cloud on QEMU/KVM without a password, hcloud reaches api.hetzner.internal, a host without usable KVM, QEMU, firmware or name server is refused with what is missing, and CI builds, tests and lints on Linux.
+- Last done: B5 task openapi downloads the two pinned Hetzner OpenAPI descriptions from the project's own release openapi-pins, so a new Hetzner publication no longer breaks fresh machines or CI; task openapi:repin renews a pin deliberately.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
 - Next: 32 Servers and disks on QEMU
 
