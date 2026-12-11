@@ -1,7 +1,8 @@
 # Developer setup
 
 How to build HLab from source, register its development service and run
-it from your working copy. Users install HLab with the setup program that
+it from your working copy. This page covers Windows; for a Linux host see
+[Developer setup on Linux](setup-linux.md). Users install HLab with the setup program that
 `task installer` builds (see [Build and test](build-and-test.md#installers)).
 Before a release, the installers are checked in two Hyper-V test VMs,
 which `scripts\release-check-vm.ps1` and
