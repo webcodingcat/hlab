@@ -243,7 +243,7 @@ func (m *Module) startImage(ctx context.Context, stor *store.Store, acts *action
 // available with its image_size. For a backup, the server's oldest backups
 // beyond maxBackups are deleted with their files.
 func (m *Module) snapshot(ctx context.Context, stor *store.Store, id int64, img imagesres.Record) error {
-	if err := os.MkdirAll(filepath.Dir(img.Hlab.Path), 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(img.Hlab.Path), 0o755); err != nil {
 		return err
 	}
 	if err := m.d.Platform.Snapshot(ctx, m.vmName(id), m.diskPath(id), img.Hlab.Path); err != nil {

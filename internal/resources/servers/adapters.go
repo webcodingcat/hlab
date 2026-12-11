@@ -225,7 +225,7 @@ func (m *Module) rewriteSeed(ctx context.Context, stor *store.Store, id int64, h
 	if err := os.Remove(seed); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(seed), 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(seed), 0o755); err != nil {
 		return err
 	}
 	if err := cidata.BuildFile(m.seed(rec), seed); err != nil {
