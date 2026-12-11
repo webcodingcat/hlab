@@ -10,10 +10,10 @@ import (
 	"os/exec"
 )
 
-const (
-	chainInput   = "hlab-input"
-	chainForward = "hlab-forward"
-)
+// chains names the input and forward chains of the profile tag.
+func chains(tag string) (input, forward string) {
+	return tag + "-input", tag + "-forward"
+}
 
 // iptablesRun runs iptables with -w and returns its exit code.
 func (h *HostNet) iptablesRun(ctx context.Context, args ...string) (int, error) {
@@ -115,6 +115,7 @@ func (h *HostNet) addFirewall(ctx context.Context, tag string, host netip.Addr) 
 	if !h.hasIptables() {
 		return nil
 	}
+	chainInput, chainForward := chains(tag)
 	if err := h.addChain(ctx, "INPUT", chainInput, [][]string{
 		{"-i", tag + "0", "-d", host.String(), "-j", "ACCEPT"},
 	}); err != nil {
@@ -125,10 +126,11 @@ func (h *HostNet) addFirewall(ctx context.Context, tag string, host netip.Addr) 
 	})
 }
 
-func (h *HostNet) removeFirewall(ctx context.Context) error {
-	if !h.hasIptables() {
+func (h *HostNet) removeFirewall(ctx context.Context, tag string) error {
+	if tag == "" || !h.hasIptables() {
 		return nil
 	}
+	chainInput, chainForward := chains(tag)
 	return errors.Join(
 		h.removeChain(ctx, "INPUT", chainInput),
 		h.removeChain(ctx, "FORWARD", chainForward),

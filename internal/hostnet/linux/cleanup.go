@@ -13,7 +13,7 @@ func cleanup(ctx context.Context, h *HostNet, tag string, revert func() error) e
 	if revert != nil {
 		errs = append(errs, revert())
 	}
-	errs = append(errs, h.removeFirewall(ctx))
+	errs = append(errs, h.removeFirewall(ctx, tag))
 	if tag != "" {
 		errs = append(errs, deleteVeth(tag))
 	}
