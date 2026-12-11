@@ -32,6 +32,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Phase 31 runs with the hcloud and golangci-lint on the machine
+
+- Type: assumption
+- Phase: phase 31
+- What: The development machine's hcloud 1.72.1 (Arch package) and golangci-lint 2.16.0 are used instead of the pinned hcloud v1.70.2 and the CI's golangci-lint 2.15.0.
+- Why: Both are installed and newer; the run may not install tools, and the CI still lints with 2.15.0, so a difference shows there.
+- Cost of change: low
+
 ## 2026-12-11 OpenAPI descriptions re-pinned to Hetzner's current copies
 
 - Type: decision
