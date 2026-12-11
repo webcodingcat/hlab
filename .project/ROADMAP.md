@@ -14,14 +14,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 
 Draft of 2026-12-11, not approved yet.
 
-- [ ] 31 Cloud starts on Linux: walking skeleton including the test harness
-      against real QEMU/KVM on the development machine.
-      Requirements: LNX-01, LNX-07, LNX-08, LLIFE-01, LLIFE-03, REL-04.
-      Success criteria:
-      1. After one `sudo` setup script, `hlab start` starts the cloud without a password and `hlab stop` stops it (bridge, host address, route and the name resolution of `hetzner.internal` through systemd-resolved; the rest of the host network follows in 33 and 34).
-      2. `hcloud server-type list` answers through `api.hetzner.internal` on the Linux host.
-      3. On a machine without usable KVM or QEMU the start names what is missing.
-      4. The CI builds and runs the fast tests on Linux and Windows.
+- [x] 31 Cloud starts on Linux (LNX-01, LNX-07, LNX-08, LLIFE-01, LLIFE-03, REL-04)
 - [ ] 32 Servers and disks on QEMU. Requirements: LNX-02, LLIFE-04. Depends on: 31.
       Success criteria:
       1. A server of every system image is created with hcloud and reached over SSH from the host.

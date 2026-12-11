@@ -6,12 +6,12 @@ STATUS: IN_PROGRESS
 
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
-- Milestone: 1
-- Phase: milestone 1 complete; all phases done, tag `wcc-milestone-1` set locally; phase folders 01-29 and B1-B4 removed, the tag keeps them (folder 30 stays for REL-03)
+- Milestone: 2
+- Phase: 31 done (2026-12-11); milestone 2 has 7 phases open; the dev unit `hlab-dev.service` is installed on the development machine
 - Base branch: wcc/milestone-2
-- Last done: phase 30 merged into main (2026-11-26): private repository `webcodingcat/hlab` created and `main` pushed, CI green on f19f01a (second run, after the WiX EULA step and an SBOX-18 test fix), release workflow in place; full `task e2e` green apart from the known CLI-02/load_balancers flake (three reruns green)
+- Last done: 31 On Linux, after one sudo setup script, hlab cloud start and stop run the dev cloud on QEMU/KVM without a password, hcloud reaches api.hetzner.internal, a host without usable KVM, QEMU, firmware or name server is refused with what is missing, and CI builds, tests and lints on Linux.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: milestone 2 approved 2026-12-11; machine checked and set up for Linux on 2026-12-11 (OpenAPI pins renewed, `wcc/milestone-2` pushed); `~/.local/bin` and `~/go/bin` must be on the PATH of non-login shells (`task`, `nfpm`); then phase 31, after whose first plan the user runs `sudo scripts/dev-setup.sh` once
+- Next: 32 Servers and disks on QEMU
 
 ## Open manual checks
 
@@ -20,7 +20,7 @@ STATUS: IN_PROGRESS
      phases/<id>/CHECKS.md. /wcc:project walks through them at the end of the
      milestone. -->
 
-- none
+- DOC-09 (31): the developer guide describes the Linux setup, build and tests
 
 ## Open decisions
 

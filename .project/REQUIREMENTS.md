@@ -605,12 +605,12 @@ What the target vision in IDEA.md will need, not built yet.
 | DOC-06 | all | x |
 | DOC-07 | all | x |
 | DOC-08 | 16 | x |
-| LNX-01 | 31 | |
-| LNX-07 | 31 | |
-| LNX-08 | 31 | |
-| LLIFE-01 | 31 | |
-| LLIFE-03 | 31 | |
-| REL-04 | 31 | |
+| LNX-01 | 31 | x |
+| LNX-07 | 31 | x |
+| LNX-08 | 31 | x |
+| LLIFE-01 | 31 | x |
+| LLIFE-03 | 31 | x |
+| REL-04 | 31 | x |
 | LNX-02 | 32 | |
 | LLIFE-04 | 32 | |
 | LNX-03 | 33 | |
