@@ -66,8 +66,12 @@ Versions as of 2026-11-18 (reasoning and sources in DECISIONS.md, "Stack").
   3.13 or newer in WSL2 (installed with `uv` into its own environment, independent of the distro's Python) with
   collection hetzner.hcloud 7.2.0 and hcloud-python 2.27.0.
 - Hetzner OpenAPI description: `https://docs.hetzner.cloud/cloud.spec.json`
-  (OpenAPI 3.1.2), pinned by SHA-256 in `api/openapi.lock`; see
-  DECISIONS.md "OpenAPI copy not committed".
+  (OpenAPI 3.1.2), pinned by SHA-256 in `api/openapi.lock`. From phase B5
+  on `task openapi` downloads the pinned copies from the project's own
+  GitHub release `openapi-pins` (assets `<name>-<sha256>.json`; the lock
+  files name the asset as `url` and Hetzner's address as `source`), so a
+  file Hetzner replaces breaks nothing; see DECISIONS.md "Own copy of the
+  pinned OpenAPI descriptions".
 
 Linux host (milestone 2; versions as of 2026-12-11, sources in
 `research/linux-host-reference.md`):
@@ -154,7 +158,8 @@ touches here instead of relying on memory.
 
 - Hetzner Cloud OpenAPI description: `%LocalAppData%\hlab\openapi\cloud.spec.json`
   (on Linux `~/.cache/hlab/openapi/cloud.spec.json`, as for the second
-  description; downloaded by `task openapi` from `https://docs.hetzner.cloud/cloud.spec.json`),
+  description; downloaded by `task openapi`, from phase B5 on from the
+  release `openapi-pins`; published at `https://docs.hetzner.cloud/cloud.spec.json`),
   OpenAPI 3.1.2 pinned by SHA-256 in `api/openapi.lock`; settles the
   request and response shapes, error codes and HTTP statuses hlab serves.
 - Hetzner API OpenAPI description (Storage Boxes):

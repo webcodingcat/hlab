@@ -32,6 +32,15 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Own copy of the pinned OpenAPI descriptions
+
+- Type: change
+- Phase: change
+- What: Q29: the two pinned Hetzner OpenAPI descriptions are kept as assets of the project's GitHub release `openapi-pins`, named by their SHA-256, and `task openapi` downloads them from there and caches them outside the repository; they are still not committed, and changing the pin stays a deliberate commit (built in phase B5).
+- Why: the user chose it because Hetzner replaced the published files twice on 2026-12-11 and every machine and CI job without a cached copy failed each time; the files carry no licence, so they stay out of the Apache-2.0 source tree and the release says they are Hetzner's.
+- Cost of change: low
+- Replaces: 2026-11-18 OpenAPI copy not committed
+
 ## 2026-12-11 OpenAPI descriptions re-pinned a second time
 
 - Type: decision
@@ -3572,14 +3581,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: spec
 - What: hlab serves datacenter fields and endpoints exactly as the frozen OpenAPI description does; `/datacenters` answers 410 like Hetzner since 2026-10-01.
 - Why: IDEA.md lists datacenters, but Hetzner removed the endpoint; goal 1 (unmodified clients) is served by matching the real API.
-- Cost of change: low
-
-## 2026-11-18 OpenAPI copy not committed
-
-- Type: decision
-- Phase: spec
-- What: The frozen Hetzner OpenAPI description is downloaded by `task openapi` from docs.hetzner.cloud, checked against the SHA-256 in `api/openapi.lock` and cached outside the repository; changing the pin is a deliberate commit.
-- Why: the file carries no licence, so committing it to an Apache-2.0 repository is unclear; the pin keeps it frozen.
 - Cost of change: low
 
 ## 2026-11-18 Phases run without elevated rights
