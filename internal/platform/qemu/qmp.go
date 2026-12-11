@@ -40,6 +40,8 @@ type QMP struct {
 
 	events chan Event
 	done   chan struct{}
+	quit   chan struct{} // closed by Close
+	qonce  sync.Once
 }
 
 type qmpReply struct {
@@ -105,6 +107,7 @@ func DialQMP(ctx context.Context, path string) (*QMP, error) {
 		wake:    make(chan struct{}, 1),
 		events:  make(chan Event),
 		done:    make(chan struct{}),
+		quit:    make(chan struct{}),
 	}
 	go q.read(r)
 	go q.pump()
@@ -164,7 +167,7 @@ func (q *QMP) read(r *bufio.Reader) {
 }
 
 // pump delivers the buffered events in order and closes the channel after
-// the connection ended and the buffer is empty.
+// the connection ended and the buffer is empty; Close stops it early.
 func (q *QMP) pump() {
 	defer close(q.events)
 	for {
@@ -179,19 +182,15 @@ func (q *QMP) pump() {
 		if have {
 			select {
 			case q.events <- ev:
-			case <-q.done:
-				// Nobody may read any more after Close; keep delivering
-				// only while a reader is there.
-				select {
-				case q.events <- ev:
-				default:
-					return
-				}
+			case <-q.quit:
+				return
 			}
 			continue
 		}
 		select {
 		case <-q.wake:
+		case <-q.quit:
+			return
 		case <-q.done:
 			q.mu.Lock()
 			n := len(q.queue)
@@ -262,6 +261,7 @@ func (q *QMP) Close() error {
 		q.err = errors.New("closed")
 	}
 	q.mu.Unlock()
+	q.qonce.Do(func() { close(q.quit) })
 	err := q.conn.Close()
 	<-q.done
 	return err
