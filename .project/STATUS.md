@@ -30,7 +30,7 @@ STATUS: IN_PROGRESS
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- none
+- Q29: Hetzner replaces its published OpenAPI descriptions often (twice on 2026-12-11, the second time only a text change), and each time every machine and CI job without a cached copy fails until the pin is renewed by hand. Options: (a) keep a copy of the pinned descriptions where the project controls it, for example as an asset of a GitHub release, and download from there (recommended; the pin then changes only when the project wants it); (b) commit the copies to the repository (simplest, but the files carry no licence, see "2026-11-18 OpenAPI copy not committed"); (c) leave it and renew the pin whenever it breaks.
 
 ## If BLOCKED
 

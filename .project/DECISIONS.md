@@ -32,6 +32,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 OpenAPI descriptions re-pinned a second time
+
+- Type: decision
+- Phase: change
+- What: `api/openapi.lock` and `api/hetzner-openapi.lock` pin the copies Hetzner published later on 2026-12-11 (cloud e602a317..., hetzner 09b79a37...); no code or test changed.
+- Why: Hetzner replaced both files again within hours, and the new Linux CI job, which had no cached copy, went red on the commit that closed phase 31; compared with the copies pinned in the morning only the text of `info.description` differs in both, and `task test` passes on Linux.
+- Cost of change: low
+
 ## 2026-12-11 Image downloads resume after a cut-off
 
 - Type: decision
