@@ -2031,3 +2031,113 @@ application" are harmless. Without `SetLabel` desktops list the item as
 - Status: valid
 
 Repeat: transient user units (`systemd-run --user -p Type=notify -p NotifyAccess=main ...`) whose main process is a shell that sleeps and then calls `systemd-notify --ready`; for KillMode, a main process with a child that logs received signals; for ExecStopPost, `-p ExecStopPost='sh -c "echo $SERVICE_RESULT >> log"'` with `kill -9`, a short `TimeoutStopSec` and exits before READY. D-Bus: `busctl --system get-property org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/hlab_2ddev_2eservice org.freedesktop.systemd1.Unit ActiveState`; `busctl get-property org.freedesktop.resolve1 /org/freedesktop/resolve1 org.freedesktop.resolve1.Manager DNSEx`; `busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ListSessions` and the `Class` property of each. Resolved restart (root): watch NameOwnerChanged for `org.freedesktop.resolve1` with `busctl --system monitor` or `gdbus monitor` while running `sudo systemctl restart systemd-resolved`; expect the name to vanish and reappear with a new owner.
+
+## E60 Boot order of a running QEMU VM changed with qom-set bootindex
+
+- Result: confirmed: the new order applies at the next `system_reset`, with Arch's OVMF without keys and Debian's enrolled-keys OVMF; boot entries made in the guest do not override it
+- Checked on: 2026-12-11, CachyOS, kernel 7.3.8, QEMU 11.1.4, edk2-ovmf 202611 (`OVMF_CODE.secboot.4m.fd`) and Debian 13 `ovmf_2025.02-8+deb13u1` (`OVMF_CODE_4M.ms.fd`), guest Ubuntu 24.04 cloud image, command line of E49
+- By: experiment
+- Status: valid
+
+Steps over QMP: `blockdev-change-medium {id: cd0, filename: <iso>, format: raw, read-only-mode: read-only}`,
+`qom-set {path: /machine/peripheral/disk-os, property: bootindex, value: 1}`,
+`qom-set {path: /machine/peripheral/cd0, property: bootindex, value: 0}`,
+`system_reset`. OVMF's serial line `BdsDxe: loading Boot#### "UEFI QEMU QEMU CD-ROM" … Scsi(0x0,0x2)`
+and a `screendump` show the Debian 13.7.0 netinst installer, also with
+Secure Boot enforced. Setting an index already in use fails with
+`The bootindex 0 has already been used`: move the disk off 0 first; `-1`
+removes an index. Back to the disk: either `eject {id: cd0, force: true}`
+(an empty drive is skipped) or CD to -1 and disk to 0 (an inserted ISO
+without bootindex is not booted). An `efibootmgr` entry put first in the
+guest's BootOrder is ignored: OVMF rewrites BootOrder from fw_cfg at every
+boot. Pitfall: run `sync` in the guest before a reset soon after the first
+boot, or SSH host keys may be empty.
+
+## E61 ISO inserted into an empty scsi-cd at run time boots after a reset
+
+- Result: confirmed, with both firmwares of E60
+- Checked on: 2026-12-11, as E60, ISO `debian-13.7.0-amd64-netinst.iso`
+- By: experiment
+- Status: valid
+
+The empty `scsi-cd` `cd0` (LUN 2) is given at start without a medium;
+`blockdev-change-medium` as in E60, then bootindex and `system_reset`.
+
+## E62 block_resize of an attached scsi-hd is seen by the guest without a rescan
+
+- Result: confirmed on Ubuntu 24.04 (kernel 6.8) and AlmaLinux 9.9 (kernel 5.14.0-741)
+- Checked on: 2026-12-11, as E60
+- By: experiment
+- Status: valid
+
+`blockdev-add {driver: qcow2, node-name: data, file: {driver: file, filename}}`,
+`device_add scsi-hd lun=3 id=disk-data wwn=…`, then
+`block_resize {node-name: data, size: 2147483648}`: in the guest
+`blockdev --getsize64 /dev/disk/by-id/wwn-0x…` goes from 1 GiB to 2 GiB
+within 0.3 s; the kernel logs `detected capacity change`.
+
+## E63 Rescue disk on QEMU: OVMF boots only SCSI LUNs 0–7
+
+- Result: refuted for LUN 63 (no boot entry, the server disk boots again); confirmed for target 1, LUN 0 and for target 0, LUN 7
+- Checked on: 2026-12-11, as E60, rescue base Debian 13 `generic` qcow2
+- By: experiment
+- Status: valid
+
+`qemu-img create -f qcow2 -b <base> -F qcow2 child.qcow2`; `blockdev-add` of
+the child (its backing file opens by itself); `qom-set disk-os bootindex 1`;
+`device_add scsi-hd scsi-id=<t> lun=<l> id=disk-rescue drive=… bootindex=0`;
+`system_reset`. Booted: target 0 LUN 63 and LUN 8 the server disk;
+target 0 LUN 7 and target 1 LUN 0 the rescue system (both firmwares), with
+the server disk still `/dev/sda` (0:0:0:0). Presumed cause: OVMF's
+`PcdVirtioScsiMaxLunLimit` = 7 (inferred, not read from source). Leaving:
+`device_del disk-rescue` gives `DEVICE_DELETED` at once, `blockdev-del`,
+disk bootindex 0, reset boots the server disk. Hyper-V keeps LUN 63 (E7).
+
+## E64 Save and resume with a disk, a NIC and a DVD medium hot-added before the save
+
+- Result: confirmed when the resume command line repeats every hot-added device under the same id, bus, LUN and MAC, and the inserted medium
+- Checked on: 2026-12-11, as E60
+- By: experiment
+- Status: valid
+
+Before the save: `disk-data` at LUN 3, `netdev_add user n1` and
+`virtio-net-pci id=nic1 bus=rp3`, the ISO in `cd0`; `stop`,
+`migrate exec:cat > state` (about 690 MB). Resume adds
+`-blockdev` file + qcow2 `data`, `-device scsi-hd,bus=scsi0.0,scsi-id=0,lun=3,drive=data,id=disk-data,wwn=…`,
+`-netdev user,id=n1 -device virtio-net-pci,netdev=n1,bus=rp3,id=nic1,mac=…`,
+`cd0` as `-blockdev driver=file,filename=<iso>,node-name=cd-f,read-only=on -blockdev driver=raw,file=cd-f,node-name=cdm,read-only=on -device scsi-cd,…,id=cd0,drive=cdm`,
+then `-incoming "exec:cat <file>"` and `cont`. Data, MAC, `/dev/sr0` content and
+`uptime -s` are unchanged. A missing disk fails with `Unknown section or
+instance '…/scsi-disk'`, a missing NIC with `Unknown ramblock
+"…virtio-net-pci.rom"`; a missing medium does not fail: it is silently gone,
+so the medium must be recorded. With `-daemonize` the error of a failed
+`-incoming` is lost: capture stderr or use `-D <log>`.
+
+## E65 Saved state resumes only on the same versioned q35 machine type
+
+- Result: confirmed: resume with the versioned type works, with the alias `q35` it fails after the alias moved; QEMU 11.1 offers q35 types back to `pc-q35-7.1` only
+- Checked on: 2026-12-11, as E60 (one QEMU version; a real package upgrade not tested)
+- By: experiment
+- Status: valid
+
+`qom-get {path: /machine, property: type}` returns `pc-q35-10.0-machine`
+(strip `-machine`); in `query-machines` the entry with `alias: "q35"` is the
+current one (`pc-q35-11.1`). A save from `-machine pc-q35-10.0` resumes with
+the same `-machine`; with `q35` it fails: `Machine type received is
+'pc-q35-10.0' and local is 'pc-q35-11.1'`. 7.1–8.1 are deprecated in 11.1;
+a save from 6.2 can never resume on 11.1 and needs a cold start.
+
+## E66 device_del of a NIC while the guest is in firmware or early boot is lost
+
+- Result: refuted that one `device_del` suffices: no `DEVICE_DELETED` while the guest is in OVMF or booting, also not later; a `device_del` resent after the guest is up removes it within about 1 s
+- Checked on: 2026-12-11, as E60, both firmwares (repeated `device_del` not tried on QEMU 6.2 or 7.2)
+- By: experiment
+- Status: valid
+
+`nic1` on rp3 from the command line; `device_del {id: nic1}` 1 s after
+`cont`, and again right after `Linux version` on the serial port: answered
+`{}`, no event within 15 s nor 60 s after boot, `query-pci` still lists
+`qdev_id nic1`. Resending `device_del` is accepted without error; once the
+guest runs, `DEVICE_DELETED` follows within about 1 s. So: wait for the
+event matched on `data.device`, resend every few seconds up to a deadline
+that covers a boot, and call `netdev_del` only after the event.
