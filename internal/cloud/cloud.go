@@ -278,7 +278,11 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		c.problems = append(c.problems, p)
 	}
 
-	if err := os.MkdirAll(set.Storage.DataFolder, 0o750); err != nil {
+	if err := os.MkdirAll(set.Storage.DataFolder, 0o755); err != nil {
+		return err
+	}
+	// Local users read the folder; an existing one changes too.
+	if err := os.Chmod(set.Storage.DataFolder, 0o755); err != nil { //nolint:gosec // readable on purpose
 		return err
 	}
 	if c.plat, err = c.d.NewPlatform(set.Storage.DataFolder, c.tag); err != nil {
