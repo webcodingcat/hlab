@@ -23,8 +23,10 @@ import (
 	xwin "golang.org/x/sys/windows"
 
 	"github.com/webcodingcat/hlab/internal/cloud"
+	"github.com/webcodingcat/hlab/internal/hostnet"
 	hnwin "github.com/webcodingcat/hlab/internal/hostnet/windows"
 	"github.com/webcodingcat/hlab/internal/logfile"
+	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/platform/hyperv"
 	"github.com/webcodingcat/hlab/internal/prereq"
 	"github.com/webcodingcat/hlab/internal/profile"
@@ -216,7 +218,17 @@ func service() int {
 	level := new(slog.LevelVar)
 	slog.SetDefault(slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: level})))
 
-	c := cloud.New(cloud.Deps{Paths: paths, Level: level})
+	c := cloud.New(cloud.Deps{
+		Paths: paths,
+		Level: level,
+		NewHostNet: func(stateDir string) hostnet.HostNet {
+			return hnwin.New(hnwin.Options{StateDir: stateDir})
+		},
+		NewPlatform: func(dataDir, switchName string) (platform.Platform, error) {
+			return hyperv.New(hyperv.Options{DataDir: dataDir, SwitchName: switchName})
+		},
+		ListenManagement: windows.ListenManagement,
+	})
 	err = windows.NewServiceHost().Run(
 		func(ctx context.Context, params []string) error { return c.Start(ctx, params) },
 		func(ctx context.Context, reason sysint.StopReason) error { return c.Stop(ctx, reason) },
