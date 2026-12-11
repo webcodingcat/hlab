@@ -32,6 +32,38 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Re-pin through task openapi:repin
+
+- Type: decision
+- Phase: phase B5
+- What: `task openapi:repin` downloads each description from the lock's `source`, uploads it with the user's gh login as `<cache name without .json>-<sha256>.json` to release `openapi-pins` (created if missing, upload without `--clobber`, an existing asset of that name is reused), checks it with `gh release view --json assets`, and only then rewrites the lock with url, source and sha256 in that order.
+- Why: Q29 asks for a task that keeps re-pinning a deliberate commit and never replaces an asset.
+- Cost of change: low
+
+## 2026-12-11 Pins release is never Latest
+
+- Type: decision
+- Phase: phase B5
+- What: The release `openapi-pins` is created with `--latest=false --prerelease`, and `release.yml` stays as it is.
+- Why: A prerelease cannot become Latest, so `v0.1.0` and later `vX.Y.Z` releases stay Latest.
+- Cost of change: low
+
+## 2026-12-11 task openapi retries the download
+
+- Type: decision
+- Phase: phase B5
+- What: `task openapi` tries a download up to three times with a growing pause on a network error, HTTP 429 or 5xx, each attempt with its own deadline.
+- Why: Anonymous release downloads from shared CI runner addresses may be throttled.
+- Cost of change: low
+
+## 2026-12-11 CI keeps the OpenAPI cache steps
+
+- Type: decision
+- Phase: phase B5
+- What: The CI cache steps stay; the lock change of phase B5 changes the cache key, so its first CI run is a runner without a cache.
+- Why: That run proves Q29's condition without a change to the workflow.
+- Cost of change: low
+
 ## 2026-12-11 Own copy of the pinned OpenAPI descriptions
 
 - Type: change
