@@ -332,7 +332,7 @@ package.
 - LNX-04 the DNS zone and reverse DNS rows of the suite pass on the Linux host (goal 2) [e2e]
 - LNX-05 the console, storage box, fault injection and MCP rows of the suite pass on the Linux host (goals 2, 5, 6) [e2e]
 - LNX-06 the client rows of the suite pass on the Linux host with hcloud, OpenTofu and Ansible running on the host itself (goal 1) [e2e]
-- LNX-07 the cloud refuses to start and names what is missing when KVM is not usable, QEMU or the UEFI firmware is not installed or too old (goal 3) [unit]
+- LNX-07 the cloud refuses to start and names what is missing when KVM is not usable, QEMU or the UEFI firmware is not installed or too old, or the host has no name server hlab could pass foreign names to (goal 3) [unit]
 - LNX-08 a cloud state written on one host system is not opened on the other; the service says so instead of starting with it (goal 3) [unit]
 
 ### Name resolution on Linux (`LDNS`)
@@ -360,7 +360,7 @@ package.
 ### Packages (`PKG`)
 
 - PKG-01 the build produces a package for every supported distribution family (deb, Arch) that install hlab with its service, its command, the tray program and its menu entry, and pull in what hlab needs from the distribution (goal 3) [e2e]
-- PKG-02 the distribution run passes on every supported distribution (goals 2, 3) [e2e]
+- PKG-02 the distribution run passes on every supported release of Debian, Ubuntu and Arch; Linux Mint and LMDE install the same deb package with the same dependency names as their Ubuntu and Debian base, and CachyOS the Arch package (goals 2, 3) [e2e]
 - PKG-03 removing the package removes all VMs, networks, routes, firewall rules, name resolution settings, the service, the CA and its trust entries, and no file of hlab remains (goal 4) [e2e]
 - PKG-04 `hlab uninstall --keep-data` before the removal keeps the user data, and a later installation finds it (goal 4) [e2e]
 - PKG-05 installing a newer package over an older one keeps settings and state (goal 3) [e2e]
@@ -376,7 +376,7 @@ tested over D-Bus.
 - LUI-02 the UI rows of the suite pass on the Linux host: every view of the console window, the server console and the help (goal 3) [e2e]
 - LUI-03 the "Trust CA" switch adds and removes the hlab CA in the host's trust store on every supported distribution (goal 2) [e2e]
 - LUI-04 the tray icon announces itself to the desktop, shows the cloud status, and its menu starts and stops the cloud and opens the window (goal 3) [e2e]
-- LUI-05 on KDE Plasma, GNOME and Xfce the real window and the tray icon look right and open (goal 3) [manual]
+- LUI-05 on KDE Plasma (Wayland), GNOME (Wayland) and Xfce (X11) the real window and the tray icon look right and open (goal 3) [manual]
 
 ### Repository, CI and releases (`REL`)
 
@@ -385,7 +385,7 @@ tested over D-Bus.
 
 ### Documentation (`DOC`)
 
-- DOC-09 the README describes the installation and removal on every supported distribution, and the developer guide the setup, build and tests on Linux (goal 3) [manual]
+- DOC-09 measured against what is built so far, the README describes installation and removal for every distribution a package exists for, and the developer guide the Linux setup, build and tests (goal 3) [manual]
 
 ## Later
 
@@ -638,4 +638,4 @@ What the target vision in IDEA.md will need, not built yet.
 | PKG-05 | 37 | |
 | REL-05 | 37 | |
 | PKG-02 | 38 | |
-| DOC-09 | 38 | |
+| DOC-09 | all | |

@@ -31,6 +31,30 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Linux host: names and formats others build on
+
+- Type: decision
+- Phase: spec
+- What: On Linux hlab uses `/etc/hlab`, `/var/lib/hlab`, `/var/log/hlab`, `/usr/lib/hlab` and `/run/hlab` (profile `dev`: `hlab-dev`), the management socket `/run/hlab/mgmt.sock`, the units `hlab.service` and `hlab-dev.service`, the polkit action `io.github.webcodingcat.hlab.service`, the desktop file `io.github.webcodingcat.hlab.desktop`, the package name `hlab` with the files `hlab_<version>_amd64.deb` and `hlab-<version>-1-x86_64.pkg.tar.zst`, the firewall chain prefix `hlab-`, the bridge table `hlab` and the interface `hlab0`.
+- Why: Packages, documentation, the cleanup and users' own scripts refer to these names; they follow the Windows names and the Linux file system conventions.
+- Cost of change: high
+
+## 2026-12-11 Linux host: state and restore files
+
+- Type: decision
+- Phase: spec
+- What: The store records the host system it was written on and is refused on the other one; each VM's definition is `vm.json` in `<state>/vms/<name>/`, disks are qcow2; `hostnet-restore.json` records the name resolution mode and every changed host setting and `resolv.conf.before` the saved `/etc/resolv.conf`; until 1.0 an update may discard them like the rest of the state.
+- Why: QEMU keeps no VM definitions itself, and the cleanup after a crash must work from files alone.
+- Cost of change: high
+
+## 2026-12-11 Stack of the Linux host
+
+- Type: decision
+- Phase: spec
+- What: QEMU/KVM started by hlabd with an own QMP client, Linux bridge with isolated ports, own chains in the host's firewall tables, name resolution by detection (systemd-resolved over D-Bus or take-over of `/etc/resolv.conf`), systemd unit with a polkit `.policy` action and `pkexec`, Wails with GTK4 and WebKitGTK 6.0, nfpm for the packages; versions in SPEC.md "Stack".
+- Why: Rejected: libvirt (differs per distribution, one more dependency), `digitalocean/go-qemu` (no release, dormant), an own nftables table for forwarding (ufw and Docker would still drop), wg-quick's `resolvconf`-only way (fails without it and cannot route single domains), polkit JavaScript rules (not read by polkit 0.105), an install script, Flatpak or AppImage (a root service); sources in `research/linux-host-reference.md`.
+- Cost of change: high
+
 ## 2026-12-11 Window tests on Linux are automated
 
 - Type: decision
@@ -59,8 +83,8 @@ in ARCHITECTURE.md or the plan.
 
 - Type: assumption
 - Phase: idea
-- What: The user confirmed the thirteen assumptions now written under "Scope of the second version" in IDEA.md: QEMU without libvirt, the same scope as on Windows without the WSL2 part, one release for both hosts, split DNS where the system can and a take-over of the host's name resolution with restore where it cannot, own firewall rules next to foreign ones, root once at installation and start/stop without a password, package removal deletes everything unless a command kept the data, the currently maintained versions of the distributions with Rocky or AlmaLinux standing in for RHEL, x64 with Wayland and X11, full end-to-end tests on CachyOS and a short run per other distribution in a VM, containers on the host not promised, documentation extended for Linux.
-- Why: The user answered "fits" to the list on 2026-12-11.
+- What: The user confirmed what is written under "Scope of the second version" in IDEA.md: QEMU without libvirt, the same scope as on Windows without the WSL2 part, one release for both hosts, split DNS where the system can and a take-over of the host's name resolution with restore where it cannot, own firewall rules next to foreign ones, root once at installation and start/stop without a password, package removal deletes everything unless a command kept the data, x64 with Wayland and X11, full end-to-end tests on CachyOS and a short run per other distribution in a VM, containers on the host not promised, documentation extended for Linux; later also: one cloud per machine for every local user, the stop behaviour at host shutdown, CI on both systems, no state transfer between host systems.
+- Why: The user answered "fits" to the list and to the draft on 2026-12-11.
 - Cost of change: medium
 
 ## 2026-12-11 Windows end-to-end tests once before the release of milestone 2
@@ -91,8 +115,8 @@ in ARCHITECTURE.md or the plan.
 
 - Type: change
 - Phase: change
-- What: The target vision item "Linux host" becomes milestone 2, with QEMU/KVM instead of KVM/libvirt, for Debian, Ubuntu, Linux Mint, Arch, CachyOS, openSUSE, Fedora and RHEL and the desktops KDE Plasma, GNOME and Xfce; Tailscale's source is the reference for DNS and host networking across distributions (`research/linux-host-reference.md`).
-- Why: The user wants the Linux host next and named QEMU, the distributions and the desktops.
+- What: The target vision item "Linux host" becomes milestone 2, with QEMU/KVM instead of KVM/libvirt and the desktops KDE Plasma, GNOME and Xfce; the distributions are in "No Fedora, RHEL or openSUSE for now"; Tailscale's source is the reference for DNS and host networking across distributions (`research/linux-host-reference.md`).
+- Why: The user wants the Linux host next and named QEMU and the desktops.
 - Cost of change: high
 
 ## 2026-12-10 Phases push the milestone branch, releases through /wcc:project

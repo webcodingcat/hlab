@@ -276,3 +276,12 @@ everywhere.
 - English, sentence case, short and neutral ("Create server", "Delete
   volume"); no exclamation marks; addresses the user as "you" only where
   needed.
+
+## Linux without a tray area
+
+On a desktop without a tray area the program has no tray icon and no tray
+menu: it opens the console window directly, the cloud is started and
+stopped with the status control in the window's top bar (the same control
+as on Windows), and closing the window ends the program without stopping
+the cloud. Everything else is identical on both hosts.
+

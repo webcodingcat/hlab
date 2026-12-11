@@ -1601,7 +1601,7 @@ counterpart named here.
   (PKG-05). Removing runs `hlabd uninstall-cleanup`, which stops the
   cloud, runs `cleanup` and deletes settings, state, disks, logs and the
   CA with its trust entries (PKG-03), unless `hlab uninstall --keep-data`
-  left its marker, in which case the user data stays as with "keep data"
+  left its marker (the file `keep-data` in `/etc/hlab`), in which case the user data stays as with "keep data"
   on Windows (PKG-04). deb `purge` deletes kept data too.
 
 ### Tests on Linux
@@ -1610,6 +1610,13 @@ counterpart named here.
   machine; rows that exist only for Windows (HOST-03, HOST-04, INST) are
   skipped by build target, and the harness's WSL2 helper runs its
   commands on the host instead.
+- Test machines: `test/distrovm` starts a virtual machine from a
+  distribution's cloud image (QEMU with KVM and user-mode networking, no
+  root on the development machine) and runs a test program in it as root
+  over SSH. Phase 34 builds it and uses an Ubuntu machine, which resolves
+  through systemd-resolved, for LDNS-02; the development machine, whose
+  `/etc/resolv.conf` is a plain file, covers the takeover mode (LDNS-03,
+  LDNS-04, LDNS-06). Phases 37 and 38 reuse it.
 - `task e2e:packages` and `task e2e:distros`: the harness starts one
   virtual machine per distribution from its cloud image (QEMU with KVM
   and user-mode networking, no root), copies the package in and runs the
@@ -1626,6 +1633,9 @@ counterpart named here.
   the nfpm description, the firewalld zone of `hlab0` and SELinux labels
   in `hostnet/linux`, and their trust store command; the name resolution
   modes already cover them.
+- Containers on the host reaching the servers (IDEA.md "Possible
+  later"): a setting lists further interfaces (`docker0`, `podman0`)
+  that `hlab-forward` accepts next to the host itself.
 
 ## Verified assumptions
 
