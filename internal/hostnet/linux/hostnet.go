@@ -48,7 +48,8 @@ type HostNet struct {
 	o Options
 
 	mu      sync.Mutex
-	link    int // ifindex of the hlab link in resolved; 0: not up
+	tag     string // profile tag, set by Up
+	link    int    // ifindex of the hlab link in resolved; 0: not up
 	appl    netip.Addr
 	domains []string // base zones
 	zones   []string
