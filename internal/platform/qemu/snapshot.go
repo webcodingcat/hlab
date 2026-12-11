@@ -26,9 +26,13 @@ func (p *Platform) Snapshot(ctx context.Context, vm, diskPath, target string) er
 		return err
 	}
 	q, err := p.liveQMP(op, vm)
+	saved := q == nil && p.saved(vm)
 	p.mu.Unlock()
 	if err != nil {
 		return err
+	}
+	if saved {
+		return vmErr(op, platform.InvalidState, fmt.Errorf("vm %s is saved", vm))
 	}
 	lun := -1
 	for _, dk := range d.Disks {
