@@ -30,12 +30,10 @@ import (
 	"github.com/webcodingcat/hlab/internal/dnszone"
 	"github.com/webcodingcat/hlab/internal/faults"
 	"github.com/webcodingcat/hlab/internal/hostnet"
-	hnwin "github.com/webcodingcat/hlab/internal/hostnet/windows"
 	"github.com/webcodingcat/hlab/internal/images"
 	"github.com/webcodingcat/hlab/internal/metrics"
 	"github.com/webcodingcat/hlab/internal/mgmt"
 	"github.com/webcodingcat/hlab/internal/platform"
-	"github.com/webcodingcat/hlab/internal/platform/hyperv"
 	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/resource"
 	actionsres "github.com/webcodingcat/hlab/internal/resources/actions"
@@ -63,7 +61,6 @@ import (
 	"github.com/webcodingcat/hlab/internal/settings"
 	"github.com/webcodingcat/hlab/internal/store"
 	"github.com/webcodingcat/hlab/internal/sysint"
-	syswin "github.com/webcodingcat/hlab/internal/sysint/windows"
 	"github.com/webcodingcat/hlab/internal/transit"
 	"github.com/webcodingcat/hlab/internal/version"
 )
@@ -104,6 +101,12 @@ type Deps struct {
 	Paths sysint.Paths
 	// Level is set to logging.level of the settings at start.
 	Level *slog.LevelVar
+	// NewHostNet returns the host network of the profile; stateDir holds its files.
+	NewHostNet func(stateDir string) hostnet.HostNet
+	// NewPlatform returns the hypervisor for the data folder and switch name.
+	NewPlatform func(dataDir, switchName string) (platform.Platform, error)
+	// ListenManagement listens on the management pipe or socket.
+	ListenManagement func() (net.Listener, error)
 }
 
 // Cloud is one cloud of the current profile. Start and Stop are called one
@@ -114,7 +117,7 @@ type Cloud struct {
 
 	set      settings.Settings
 	addrs    transit.Addrs // transit addresses of set's public range
-	net      *hnwin.HostNet
+	net      hostnet.HostNet
 	netCfg   hostnet.Config
 	problems []hostnet.Problem // non-fatal problems of Check
 	netUp    bool
@@ -267,7 +270,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		SwitchName:    c.tag,
 		BaseZones:     base,
 	}
-	c.net = hnwin.New(hnwin.Options{StateDir: c.d.Paths.State})
+	c.net = c.d.NewHostNet(c.d.Paths.State)
 	c.problems = nil
 	for _, p := range c.net.Check(ctx, c.netCfg) {
 		if p.Fatal {
@@ -280,7 +283,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if err := os.MkdirAll(set.Storage.DataFolder, 0o750); err != nil {
 		return err
 	}
-	if c.plat, err = hyperv.New(hyperv.Options{DataDir: set.Storage.DataFolder, SwitchName: c.tag}); err != nil {
+	if c.plat, err = c.d.NewPlatform(set.Storage.DataFolder, c.tag); err != nil {
 		return err
 	}
 	if err := c.openState(ctx, params); err != nil {
@@ -316,6 +319,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	c.images = images.New(images.Options{
 		Dir:           filepath.Join(set.Storage.DataFolder, "images"),
 		Catalog:       c.cat.ImageSources(),
+		Format:        c.plat.DiskFormat(),
 		Convert:       conv.ConvertToDynamic,
 		ISOs:          c.cat.ISOSources(),
 		ISOSource:     c.cat.ISOSourceByCacheName,
@@ -646,7 +650,7 @@ func (c *Cloud) serveAPI(ctx context.Context, h http.Handler) error {
 
 // serveManagement serves the management API on the pipe of the profile.
 func (c *Cloud) serveManagement(apiHandler http.Handler) error {
-	ln, err := syswin.ListenManagement()
+	ln, err := c.d.ListenManagement()
 	if err != nil {
 		return fmt.Errorf("listen on the management pipe: %w", err)
 	}
