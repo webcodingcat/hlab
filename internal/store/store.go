@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"modernc.org/sqlite"
@@ -97,11 +98,48 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, notDatabase(err)
 	}
+	if err := s.checkHostSystem(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := s.dropOrphanActions(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+// HostSystemKey is the kv key holding the host system ("windows" or
+// "linux", runtime.GOOS) the state was written on. A new state records
+// the current system; a state without the key is from milestone 1 and
+// counts as "windows".
+const HostSystemKey = "host_system"
+
+// OtherHostError: Open refuses a state written on the other host system.
+type OtherHostError struct {
+	Found string // system recorded in the state
+	Want  string // system of this binary
+}
+
+func (e *OtherHostError) Error() string {
+	return fmt.Sprintf("store: the state was written on %s and cannot be used on %s", e.Found, e.Want)
+}
+
+// checkHostSystem refuses a state of the other host system and records the
+// current one in a state without the record that counts as this system.
+func (s *Store) checkHostSystem() error {
+	return s.Tx(func(tx Tx) error {
+		found, err := GetKV(tx, HostSystemKey)
+		if errors.Is(err, ErrNotFound) {
+			found = "windows"
+		} else if err != nil {
+			return err
+		}
+		if found != runtime.GOOS {
+			return &OtherHostError{Found: found, Want: runtime.GOOS}
+		}
+		return SetKV(tx, HostSystemKey, found)
+	})
 }
 
 // notDatabase turns SQLITE_NOTADB and SQLITE_CORRUPT into an
@@ -132,8 +170,10 @@ func (s *Store) migrate() error {
 			if _, err := tx.tx.Exec(schema); err != nil {
 				return fmt.Errorf("create schema: %w", err)
 			}
-			_, err := tx.tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion))
-			return err
+			if _, err := tx.tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion)); err != nil {
+				return err
+			}
+			return SetKV(tx, HostSystemKey, runtime.GOOS)
 		case 1:
 			// Version 2 adds the display name, set to the name.
 			for _, stmt := range []string{

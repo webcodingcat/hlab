@@ -165,6 +165,17 @@ func TestStore(t *testing.T) {
 		created := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 		sum := sha256.Sum256([]byte("token-value"))
 		writeVersion1(t, path, created, sum[:])
+		// The host system record is not what this test checks; a state
+		// without one is refused on Linux.
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = raw.Exec(`INSERT INTO kv (key, value) VALUES (?, ?)`, store.HostSystemKey, runtime.GOOS)
+		_ = raw.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		st, err := store.Open(path)
 		if err != nil {
