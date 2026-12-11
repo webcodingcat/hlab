@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -296,6 +297,68 @@ func TestStore(t *testing.T) {
 			if got == nil || !maps.Equal(got, tc.want) {
 				t.Errorf("CountResourcesByType(%s) = %#v, want %#v", tc.name, got, tc.want)
 			}
+		}
+	})
+
+	t.Run("LNX-08", func(t *testing.T) {
+		other := "windows"
+		if runtime.GOOS == "windows" {
+			other = "linux"
+		}
+		// A state without the record is from milestone 1, written on Windows.
+		var legacy *store.OtherHostError
+		if runtime.GOOS != "windows" {
+			legacy = &store.OtherHostError{Found: "windows", Want: runtime.GOOS}
+		}
+		cases := []struct {
+			name    string
+			prepare func(t *testing.T, path string)
+			// want is nil when the file opens.
+			want *store.OtherHostError
+		}{
+			{name: "other system", prepare: func(t *testing.T, path string) {
+				putKV(t, path, store.HostSystemKey, other)
+			}, want: &store.OtherHostError{Found: other, Want: runtime.GOOS}},
+			{name: "this system", prepare: func(t *testing.T, path string) {
+				putKV(t, path, store.HostSystemKey, runtime.GOOS)
+			}},
+			{name: "new state", prepare: func(*testing.T, string) {}},
+			{name: "no record", prepare: func(t *testing.T, path string) {
+				sum := sha256.Sum256([]byte("t"))
+				writeVersion1(t, path, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), sum[:])
+			}, want: legacy},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "state.db")
+				tc.prepare(t, path)
+				st, err := store.Open(path)
+				if st != nil {
+					t.Cleanup(func() { _ = st.Close() })
+				}
+				if tc.want != nil {
+					var oe *store.OtherHostError
+					if !errors.As(err, &oe) {
+						t.Fatalf("Open = %v, want *store.OtherHostError", err)
+					}
+					if oe.Found != tc.want.Found || oe.Want != tc.want.Want {
+						t.Errorf("Found, Want = %q, %q, want %q, %q", oe.Found, oe.Want, tc.want.Found, tc.want.Want)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("Open: %v", err)
+				}
+				var got string
+				err = st.Tx(func(tx store.Tx) error {
+					var err error
+					got, err = store.GetKV(tx, store.HostSystemKey)
+					return err
+				})
+				if err != nil || got != runtime.GOOS {
+					t.Errorf("GetKV(%s) = %q, %v, want %q", store.HostSystemKey, got, err, runtime.GOOS)
+				}
+			})
 		}
 	})
 }
