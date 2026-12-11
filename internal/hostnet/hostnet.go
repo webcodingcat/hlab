@@ -46,6 +46,11 @@ const (
 	ProblemWSLDNSTunnelingOff   = "wsl_dns_tunneling_off"
 	ProblemWSLModeUnsupported   = "wsl_mode_unsupported" // bridged, none
 	ProblemHyperVMissing        = "hyperv_missing"
+	ProblemKVMMissing           = "kvm_missing"
+	ProblemQEMUMissing          = "qemu_missing"
+	ProblemQEMUTooOld           = "qemu_too_old"
+	ProblemFirmwareMissing      = "firmware_missing"
+	ProblemDNSNoUpstream        = "dns_no_upstream"
 )
 
 // Problem is one finding of Check.

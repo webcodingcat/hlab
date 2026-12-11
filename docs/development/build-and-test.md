@@ -21,6 +21,10 @@ agent needs a rebuild and a cloud restart, not a new appliance.
 placeholder file lets Go compile the tray without a frontend build, but
 its window then stays empty.
 
+On Linux `task build` builds `bin/hlabd`, `bin/hlab` and `bin/hlab-agent`
+(no `.exe`, no tray program yet); see
+[Developer setup on Linux](setup-linux.md).
+
 ## Lint
 
 ```
@@ -139,6 +143,29 @@ client, which trusts only the HLab CA. Its subtests `CON-01/screen`,
 `CON-01/keyboard` and `CON-01/mouse` run in that session one after the
 other and check over SSH that the input reached the guest's keyboard
 and mouse devices.
+
+### End-to-end tests on Linux
+
+```
+task e2e
+task e2e -- -run 'TestE2E/LNX-01'
+```
+
+The same task runs the Linux group of the suite against the service
+`hlab-dev` of this working copy (registered with `sudo scripts/dev-setup.sh`,
+see [Developer setup on Linux](setup-linux.md)). Run it as your user, not
+as root, in a terminal; the harness refuses to run as root, while the
+release cloud (`hlab.service`) is active, and when the unit `hlab-dev` does
+not run `bin/hlabd` of this working copy. It needs `ssh` and `ssh-keygen`
+on `PATH`. The Windows rows are not built on Linux. The rows so far:
+
+| Row | What it checks |
+|---|---|
+| `LLIFE-01` | Without root and without a password prompt, `hlab cloud stop` and `hlab cloud start` stop and start the unit and `hlab cloud status` reports running. |
+| `LNX-01` | The appliance runs as a QEMU process with KVM in the unit's control group and `hcloud server-type list` through `api.hetzner.internal` lists the shipped server types. `LNX-01/stop` checks what the stop leaves behind. |
+
+`LLIFE-01` and `LNX-01` stop and start the cloud, so they run alone and in
+this order.
 
 ### Client matrix
 

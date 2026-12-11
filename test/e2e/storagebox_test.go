@@ -1,4 +1,4 @@
-//go:build e2e
+//go:build e2e && windows
 
 package e2e
 
@@ -22,8 +22,6 @@ import (
 )
 
 const (
-	// hetznerEndpoint is the Hetzner API (Storage Boxes).
-	hetznerEndpoint = "http://api.hetzner.internal/hetzner/v1"
 	// storageVM is the Hyper-V name of the storage VM of the dev profile.
 	storageVM = vmPrefix + "-storage"
 	// boxCreateTimeout covers the first box, which creates the storage VM.

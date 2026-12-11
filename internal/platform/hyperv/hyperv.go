@@ -1,3 +1,5 @@
+//go:build windows
+
 // Package hyperv implements platform.Platform with the Hyper-V PowerShell
 // module, run in one long-running Windows PowerShell 5.1 process. The code
 // never parses PowerShell text: it uses IDs, enums and JSON.
@@ -396,6 +398,9 @@ func mapState(n int) platform.VMState {
 	}
 	return platform.StateOther
 }
+
+// DiskFormat is "vhdx".
+func (p *Platform) DiskFormat() string { return "vhdx" }
 
 // HostResources returns the host's memory, logical CPUs and the free disk
 // space of Options.DataDir.

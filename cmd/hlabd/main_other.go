@@ -1,6 +1,6 @@
-//go:build !windows
+//go:build !windows && !linux
 
-// Command hlabd is the hlab Windows service.
+// Command hlabd is the hlab Windows and Linux service.
 package main
 
 import (

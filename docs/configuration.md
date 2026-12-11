@@ -4,8 +4,13 @@
 
 HLab reads `settings.toml` from its data folder when the cloud starts:
 `%ProgramData%\hlab-dev\settings.toml` for the development service
-(`%ProgramData%\hlab\settings.toml` for the release profile). Setting up the
-service creates an empty file that interactive users may edit. Every key is
+(`%ProgramData%\hlab\settings.toml` for the release profile). On Linux the
+file is `/etc/hlab-dev/settings.toml` (`/etc/hlab/settings.toml` for the release
+profile). On Windows, setting up the service creates an empty file that
+interactive users may edit. On Linux nothing creates the file and
+`/etc/hlab-dev` belongs to root (mode 0755), so create and edit
+`settings.toml` as root (for example with `sudo`); without it every key
+keeps its default. Every key is
 optional; a missing key keeps its default. Changes apply at the next
 `hlab cloud start`; `stop_behaviour` is also read again at
 `hlab cloud stop`.
@@ -395,13 +400,15 @@ fails with the error.
 
 ## Data folder
 
-The folder of `[storage]` `data_folder` holds:
+The folder of `[storage]` `data_folder` (default on Windows
+`%ProgramData%\hlab-dev\data`, on Linux `/var/lib/hlab-dev/data`; `hlab`
+instead of `hlab-dev` for the release profile) holds:
 
 | Folder | Content |
 |---|---|
 | `vms` | The configuration files of the server VMs. |
 | `disks` | Server disks and their seed ISOs, and the rescue disk of a server in rescue. |
-| `images` | Downloaded system images as base disks, the rescue base `rescue-v2.vhdx`, and the snapshots and backups of all projects as `image-<id>.vhdx`. |
+| `images` | Downloaded system images as base disks, the rescue base `rescue-v2.vhdx` (`rescue-v2.qcow2` on Linux), and the snapshots and backups of all projects as `image-<id>.vhdx`. |
 | `isos` | Downloaded ISOs of `isos.json`, and own ISOs as `own-<id>-<hash>.iso`. |
 | `volumes` | Volume disks as `volume-<id>.vhdx`. |
 | `cache\debs` | Downloaded packages of `appliance-debs.json` and `storage-debs.json`. |
@@ -433,3 +440,23 @@ to `hlabd.log.5`, and the oldest is deleted, so the log never takes much
 more than 60 MB. [`hlab logs`](commands.md#hlab-logs) shows and follows
 these files; Administration > Logs in the tray program also searches all
 of them and loads older lines from them.
+
+## Paths on Linux
+
+The file names are the same on Linux; the folders differ. For the
+development service (`hlab` in place of `hlab-dev` for the release
+profile):
+
+| Content | Windows | Linux |
+|---|---|---|
+| `settings.toml` and the `*.custom.json` files | `%ProgramData%\hlab-dev` | `/etc/hlab-dev` |
+| Data folder (default of `data_folder`) | `%ProgramData%\hlab-dev\data` | `/var/lib/hlab-dev/data` |
+| CA (`ca.pem`, `ca.key`, `ca.crl`) | `%ProgramData%\hlab-dev\ca` | `/var/lib/hlab-dev/ca` |
+| `hlabd.log` and its rotations | `%ProgramData%\hlab-dev\logs` | `/var/log/hlab-dev` |
+
+Only the downloaded base images and the rescue base change their names:
+they are `<name>.qcow2` and `rescue-v2.qcow2`. The other disk files (servers,
+volumes, snapshots and backups, appliance and storage disks) keep the `.vhdx`
+names of [Data folder](#data-folder) on Linux, but they hold qcow2 images.
+On Linux the definition of a QEMU VM (`vm.json`, with its firmware variable
+store) is in `/var/lib/hlab-dev/vms/<name>/`, not in the data folder.

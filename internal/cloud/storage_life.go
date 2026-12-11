@@ -1,5 +1,3 @@
-//go:build windows
-
 package cloud
 
 import (
@@ -9,8 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"time"
-
-	"golang.org/x/sys/windows"
 
 	"github.com/webcodingcat/hlab/internal/agentapi"
 	"github.com/webcodingcat/hlab/internal/agentclient"
@@ -117,15 +113,7 @@ func (c *Cloud) applyStorage(ctx context.Context) error {
 
 // freeBytes returns the free bytes of the host drive of the data folder.
 func (c *Cloud) freeBytes() (uint64, error) {
-	dir, err := windows.UTF16PtrFromString(c.set.Storage.DataFolder)
-	if err != nil {
-		return 0, err
-	}
-	var avail, total, free uint64
-	if err := windows.GetDiskFreeSpaceEx(dir, &avail, &total, &free); err != nil {
-		return 0, fmt.Errorf("free space of %s: %w", c.set.Storage.DataFolder, err)
-	}
-	return free, nil
+	return freeDisk(c.set.Storage.DataFolder)
 }
 
 // startStorage brings the storage VM in line with the store in the

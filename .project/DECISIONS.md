@@ -32,6 +32,142 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Image downloads resume after a cut-off
+
+- Type: decision
+- Phase: phase 31
+- What: A checksum-file image download whose body ends early continues with a `Range` request from the bytes already written (a 200 answer restarts it), at most five resumes without progress within the start deadline.
+- Why: Mirrors of cloud.debian.org drop long connections, and a 3.2 GB download started over each time never finished on a slow or mobile link.
+- Cost of change: low
+
+## 2026-12-11 Windows end-to-end tests tagged windows until they run on Linux
+
+- Type: decision
+- Phase: phase 31
+- What: All end-to-end test files of milestone 1 carry `e2e && windows`, and the Linux `TestE2E` registers only the rows that run on Linux; a file is retagged once its rows work there.
+- Why: Most of them use PowerShell, Hyper-V or WSL and would not compile on Linux.
+- Cost of change: low
+
+## 2026-12-11 QEMU disk identity kept next to the disk
+
+- Type: decision
+- Phase: phase 31
+- What: `CreateDisk` on QEMU keeps a non-zero page83 identity in `<disk>.page83` (hex), and attaching the disk copies it into vm.json; QEMU pid files are `<runtime folder>/qmp/<vm>.pid`.
+- Why: qcow2 has no field for a disk identifier.
+- Cost of change: low
+
+## 2026-12-11 Linux service stop always counts as a requested stop
+
+- Type: decision
+- Phase: phase 31
+- What: On Linux every SIGTERM from systemd is handled as a requested stop of the cloud; host shutdown is told apart by logind in phase 36.
+- Why: systemd sends the same signal for both.
+- Cost of change: low
+
+## 2026-12-11 Linux name resolution through systemd-resolved only until phase 34
+
+- Type: decision
+- Phase: phase 31
+- What: On Linux, Up supports name resolution through systemd-resolved only and fails with a clear message on a host without it; the restart watch of resolved also comes with phase 34.
+- Why: The roadmap gives the detection of the resolver to phase 34.
+- Cost of change: low
+
+## 2026-12-11 Firewall input and forward chains per profile from phase 31
+
+- Type: decision
+- Phase: phase 31
+- What: Up adds the iptables chains `<tag>-input` (accept from the host link to the host address) and `<tag>-forward` (accept between bridge ports), `hlab-…` in release and `hlab-dev-…` in dev, each with a jump at position 1, when the iptables program exists; forwarding, masquerade, LAN drop and nftables stay in phase 33.
+- Why: An active ufw blocks the appliance's proxy from reaching hlabd (E54), so the appliance could not start without them; per-profile names keep the dev cleanup off a running release cloud.
+- Cost of change: low
+
+## 2026-12-11 No IPv4 forwarding and no hostnet-restore.json before phase 33
+
+- Type: decision
+- Phase: phase 31
+- What: Phase 31 changes no host setting that needs restoring, so it neither enables IPv4 forwarding nor writes hostnet-restore.json.
+- Why: Both belong to the NAT and restore work of phases 33 and 34.
+- Cost of change: low
+
+## 2026-12-11 systemd unit settings of hlabd
+
+- Type: decision
+- Phase: phase 31
+- What: The unit uses Type=notify, NotifyAccess=main, KillMode=mixed, TimeoutStartSec=75min, TimeoutStopSec=15min, runtime/state/logs/config directories at 0755 with the CA folder at 0700, and no [Install] section.
+- Why: E59 settled the timeouts and kill mode; users must read status.json and the logs, so the state folder is not 0700; without [Install] the service never starts at boot (LLIFE-03).
+- Cost of change: low
+
+## 2026-12-11 Dev polkit action written by hlabd install --dev
+
+- Type: decision
+- Phase: phase 31
+- What: `hlabd install --dev`, called by `scripts/dev-setup.sh`, writes the dev unit and the polkit action `io.github.webcodingcat.hlab-dev.service` whose exec.path is the working copy's `bin/hlabd`; `install` without `--dev` refuses on Linux.
+- Why: Two policy files cannot share one action ID with different paths, and the package installs the release service in phase 37.
+- Cost of change: low
+
+## 2026-12-11 Start parameters through hlabd service start --discard
+
+- Type: decision
+- Phase: phase 31
+- What: `hlabd service start --discard` writes `<state>/start-params`, which the service reads and deletes at start; unknown parameters are refused.
+- Why: systemd passes no start parameters to a service.
+- Cost of change: low
+
+## 2026-12-11 Store records the host system
+
+- Type: decision
+- Phase: phase 31
+- What: The store keeps the host system in kv `host_system`; a state without it is from milestone 1 and counts as Windows, a state of the other host is refused with problem code `state_other_host` that the discard parameter does not override, and the message says to move the state file away.
+- Why: A state written on one host system names paths and machines that do not exist on the other.
+- Cost of change: low
+
+## 2026-12-11 QEMU platform implements only the appliance in phase 31
+
+- Type: decision
+- Phase: phase 31
+- What: platform/qemu implements what the appliance needs (vm.json and the firmware variable store under `<state>/vms/<name>/` as approved in "Linux host: state and restore files", taps `<tag>-t<N>` from an in-memory counter, QEMU as a child with pid files in `/run/<p>/qmp`, leftovers removed by New and `hlabd cleanup`); other operations return "not available on QEMU yet" until phase 32.
+- Why: Phase 32 brings the servers on QEMU.
+- Cost of change: low
+
+## 2026-12-11 Image pipeline output format option
+
+- Type: decision
+- Phase: phase 31
+- What: `images.Options.Format` selects qcow2, which skips the VHD footer step and passes the raw image to the platform's ConvertToDynamic (qemu-img convert); the method name is kept.
+- Why: Renaming the method would change an interface without need.
+- Cost of change: low
+
+## 2026-12-11 Host link names on Linux
+
+- Type: decision
+- Phase: phase 31
+- What: The link `<tag>0` (`hlab0` release, `hlab-dev0` dev) holds the host address and its bridge-side end is `<tag>-host`; Up removes only a leftover host link, `hlabd cleanup` removes everything.
+- Why: The bridge and taps are already in use when Up runs.
+- Cost of change: low
+
+## 2026-12-11 Linux parts deferred to later phases
+
+- Type: decision
+- Phase: phase 31
+- What: TrustCA and StopHostShutdown on Linux return "not available yet" until phase 36, the tray is not built on Linux until 36, and the CI Linux jobs cover build, test and lint on ubuntu-24.04, the package job joining in 37.
+- Why: The roadmap places these in phases 36 and 37.
+- Cost of change: low
+
+## 2026-12-11 Linux host check covers range collision and other profile
+
+- Type: decision
+- Phase: phase 31
+- What: The Linux host check also implements the range collision (HOST-02) and other-profile (LIFE-10) checks.
+- Why: Both requirements hold on both hosts and protect the host network.
+- Cost of change: low
+
+## 2026-12-11 Phase 31 runs with the hcloud and golangci-lint on the machine
+
+- Type: assumption
+- Phase: phase 31
+- What: The development machine's hcloud 1.72.1 (Arch package) and golangci-lint 2.16.0 are used instead of the pinned hcloud v1.70.2 and the CI's golangci-lint 2.15.0.
+- Why: Both are installed and newer; the run may not install tools, and the CI still lints with 2.15.0, so a difference shows there.
+- Cost of change: low
+
 ## 2026-12-11 OpenAPI descriptions re-pinned to Hetzner's current copies
 
 - Type: decision

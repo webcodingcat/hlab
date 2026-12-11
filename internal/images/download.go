@@ -204,14 +204,82 @@ func parseSumLine(line string) (hexSum, file string, ok bool) {
 	return hexSum, rest, true
 }
 
-// download streams rawURL into f and verifies its digest.
+// maxStalls is the number of resumes in a row that may bring no new bytes.
+const maxStalls = 5
+
+// download streams rawURL into f and verifies its digest. When the body ends
+// early, it continues with a Range request from the bytes written so far.
 func download(ctx context.Context, client *http.Client, rawURL string, f *os.File, want checksum) error {
 	body, err := get(ctx, client, rawURL)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = body.Close() }()
-	return copyVerified(body, f, rawURL, want)
+	h := want.hash()
+	var written int64
+	for stalls := 0; ; {
+		n, cerr := io.Copy(io.MultiWriter(f, h), body)
+		_ = body.Close()
+		written += n
+		if cerr == nil {
+			break
+		}
+		if n > 0 {
+			stalls = 0
+		} else if stalls++; stalls > maxStalls {
+			return fmt.Errorf("download %s: %w", rawURL, cerr)
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("download %s: %w", rawURL, cerr)
+		}
+		var restart bool
+		if body, restart, err = getFrom(ctx, client, rawURL, written); err != nil {
+			return fmt.Errorf("download %s: resume after %v: %w", rawURL, cerr, err)
+		}
+		if restart {
+			if err := f.Truncate(0); err != nil {
+				_ = body.Close()
+				return err
+			}
+			if _, err := f.Seek(0, io.SeekStart); err != nil {
+				_ = body.Close()
+				return err
+			}
+			h.Reset()
+			written = 0
+		}
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != want.hex {
+		return fmt.Errorf("checksum mismatch for %s: got %s, want %s", rawURL, got, want.hex)
+	}
+	return nil
+}
+
+// getFrom requests rawURL from byte offset on. It answers the body of a 206
+// whose Content-Range starts at offset; a 200 answers the whole file and
+// restart true.
+func getFrom(ctx context.Context, client *http.Client, rawURL string, offset int64) (body io.ReadCloser, restart bool, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("User-Agent", "hlab/"+version.Version)
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, false, err
+	}
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return resp.Body, true, nil
+	case http.StatusPartialContent:
+		if strings.HasPrefix(resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", offset)) {
+			return resp.Body, false, nil
+		}
+		_ = resp.Body.Close()
+		return nil, false, fmt.Errorf("GET %s: Content-Range %q does not start at %d", rawURL, resp.Header.Get("Content-Range"), offset)
+	}
+	_ = resp.Body.Close()
+	return nil, false, fmt.Errorf("GET %s: %s", rawURL, resp.Status)
 }
 
 // copyVerified copies body into w and compares its digest with want.

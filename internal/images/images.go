@@ -36,7 +36,11 @@ type Options struct {
 	Catalog map[string]Source
 	// HTTP downloads images and checksum files; nil means http.DefaultClient.
 	HTTP *http.Client
-	// Convert writes the base dst from the fixed VHD src.
+	// Format is the base disk format: "vhdx" (default; Convert gets a fixed
+	// VHD) or "qcow2" (Convert gets the raw image). Bases are <name>.<Format>.
+	Format string
+	// Convert writes the base dst from src: a fixed VHD, or with Format
+	// "qcow2" the raw image.
 	Convert func(ctx context.Context, src, dst string) error
 	// ISOs maps ISO names to their sources; ISOs are cached unchanged.
 	ISOs map[string]Source
@@ -74,7 +78,7 @@ func (s *Store) Ensure(ctx context.Context, name string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("images: unknown image %q", name)
 	}
-	base := filepath.Join(s.opts.Dir, name+".vhdx")
+	base := filepath.Join(s.opts.Dir, name+"."+s.format())
 
 	lock := s.lock(name)
 	lock.Lock()
@@ -208,24 +212,37 @@ func (s *Store) build(ctx context.Context, name string, src Source, base string)
 		_ = dl.Close()
 		return fmt.Errorf("unknown image format %q", src.Format)
 	}
-	err = appendVHDFooter(raw)
+	if s.format() == "vhdx" {
+		err = appendVHDFooter(raw)
+	}
 	if cerr := raw.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		return err
 	}
-	vhd := raw.Name() + ".vhd"
-	if err := os.Rename(raw.Name(), vhd); err != nil {
-		return err
+	vhd := raw.Name()
+	if s.format() == "vhdx" {
+		vhd += ".vhd"
+		if err := os.Rename(raw.Name(), vhd); err != nil {
+			return err
+		}
 	}
 	temps = append(temps, vhd)
 
-	partial := filepath.Join(s.opts.Dir, name+".partial.vhdx")
+	partial := filepath.Join(s.opts.Dir, name+".partial."+s.format())
 	_ = os.Remove(partial)
 	temps = append(temps, partial)
 	if err := s.opts.Convert(ctx, vhd, partial); err != nil {
 		return fmt.Errorf("convert: %w", err)
 	}
 	return os.Rename(partial, base)
+}
+
+// format is the base disk format with its default.
+func (s *Store) format() string {
+	if s.opts.Format == "" {
+		return "vhdx"
+	}
+	return s.opts.Format
 }

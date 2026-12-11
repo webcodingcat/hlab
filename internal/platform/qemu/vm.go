@@ -1,0 +1,386 @@
+//go:build linux
+
+package qemu
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"github.com/webcodingcat/hlab/internal/platform"
+)
+
+// VMDef is the content of vm.json: everything QEMU does not keep itself.
+type VMDef struct {
+	Name          string
+	CPUs          int
+	MemoryMB      int64
+	DynamicMemory bool
+	StopAction    platform.StopAction
+	Firmware      Firmware // chosen at creation
+	VarsFile      string   // the VM's copy of the firmware's variable store
+	Disks         []DiskDef
+	NICs          []NICDef
+	DVDs          map[int]string // slot -> ISO path; absent: empty
+	BootOrder     []platform.BootDevice
+}
+
+// DiskDef is an attached disk.
+type DiskDef struct {
+	LUN    int
+	Path   string
+	Page83 [16]byte
+}
+
+// NICDef is an attached adapter.
+type NICDef struct {
+	MAC     string
+	Segment platform.Segment
+}
+
+func (p *Platform) vmDir(name string) string { return filepath.Join(p.o.StateDir, "vms", name) }
+
+func validName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`+"\x00")
+}
+
+func vmErr(op string, kind platform.ErrorKind, err error) error {
+	return &platform.Error{Kind: kind, Op: op, Err: err}
+}
+
+func notFound(op, name string) error {
+	return vmErr(op, platform.NotFound, fmt.Errorf("vm %s does not exist", name))
+}
+
+// load reads vm.json; callers hold p.mu.
+func (p *Platform) load(op, name string) (*VMDef, error) {
+	if !validName(name) {
+		return nil, notFound(op, name)
+	}
+	b, err := os.ReadFile(filepath.Join(p.vmDir(name), "vm.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, notFound(op, name)
+	}
+	if err != nil {
+		return nil, vmErr(op, platform.Failed, err)
+	}
+	var d VMDef
+	if err := json.Unmarshal(b, &d); err != nil {
+		return nil, vmErr(op, platform.Failed, fmt.Errorf("vm.json of %s: %w", name, err))
+	}
+	return &d, nil
+}
+
+// save writes vm.json atomically; callers hold p.mu.
+func (p *Platform) save(op string, d *VMDef) error {
+	b, err := json.MarshalIndent(d, "", "  ")
+	if err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	dir := p.vmDir(d.Name)
+	tmp := filepath.Join(dir, "vm.json.tmp")
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	if err := os.Rename(tmp, filepath.Join(dir, "vm.json")); err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	return nil
+}
+
+// running reports whether the pid file of the VM names a live process.
+func (p *Platform) running(name string) bool {
+	b, err := os.ReadFile(filepath.Join(p.o.RuntimeDir, "qmp", name+".pid"))
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	return err == nil && pid > 0 && syscall.Kill(pid, 0) == nil
+}
+
+// stopped loads the VM and refuses a running one.
+func (p *Platform) stopped(op, name string) (*VMDef, error) {
+	d, err := p.load(op, name)
+	if err != nil {
+		return nil, err
+	}
+	if p.running(name) {
+		return nil, vmErr(op, platform.InvalidState, fmt.Errorf("vm %s is running", name))
+	}
+	return d, nil
+}
+
+// editable loads the VM for a change of its devices; a running VM needs
+// hot-plug, which is not available yet.
+func (p *Platform) editable(op, name string) (*VMDef, error) {
+	d, err := p.load(op, name)
+	if err != nil {
+		return nil, err
+	}
+	if p.running(name) {
+		return nil, unavailable(op)
+	}
+	return d, nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// CreateVM writes the definition with a copy of the firmware's variable
+// store.
+func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
+	const op = "CreateVM"
+	if !validName(spec.Name) {
+		return vmErr(op, platform.Failed, fmt.Errorf("invalid vm name %q", spec.Name))
+	}
+	fw, err := FindFirmware(FirmwareDirs)
+	if err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	dir := p.vmDir(spec.Name)
+	if _, err := os.Stat(filepath.Join(dir, "vm.json")); err == nil {
+		return vmErr(op, platform.Failed, fmt.Errorf("vm %s exists", spec.Name))
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	vars := filepath.Join(dir, "vars.fd")
+	_ = os.Remove(vars)
+	if err := copyFile(fw.Vars, vars); err != nil {
+		_ = os.RemoveAll(dir)
+		return vmErr(op, platform.Failed, fmt.Errorf("copy firmware variables: %w", err))
+	}
+	d := &VMDef{Name: spec.Name, CPUs: spec.CPUs, MemoryMB: spec.MemoryMB, DynamicMemory: spec.DynamicMemory,
+		StopAction: spec.StopAction, Firmware: fw, VarsFile: vars}
+	if err := p.save(op, d); err != nil {
+		_ = os.RemoveAll(dir)
+		return err
+	}
+	return nil
+}
+
+// SetVM changes CPUs and memory of a stopped VM.
+func (p *Platform) SetVM(ctx context.Context, name string, spec platform.VMSpec) error {
+	const op = "SetVM"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.stopped(op, name)
+	if err != nil {
+		return err
+	}
+	d.CPUs, d.MemoryMB, d.DynamicMemory = spec.CPUs, spec.MemoryMB, spec.DynamicMemory
+	return p.save(op, d)
+}
+
+// DeleteVM removes the VM's folder; its disks stay.
+func (p *Platform) DeleteVM(ctx context.Context, name string) error {
+	const op = "DeleteVM"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, err := p.load(op, name); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(p.vmDir(name)); err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	return nil
+}
+
+// VMs returns the sorted names of the VMs starting with prefix.
+func (p *Platform) VMs(ctx context.Context, prefix string) ([]string, error) {
+	ents, err := os.ReadDir(filepath.Join(p.o.StateDir, "vms"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, vmErr("VMs", platform.Failed, err)
+	}
+	var out []string
+	for _, e := range ents {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(p.vmDir(e.Name()), "vm.json")); err == nil {
+			out = append(out, e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// SetStopAction records the action; hlabd stops the VMs itself.
+func (p *Platform) SetStopAction(ctx context.Context, name string, a platform.StopAction) error {
+	const op = "SetStopAction"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.load(op, name)
+	if err != nil {
+		return err
+	}
+	d.StopAction = a
+	return p.save(op, d)
+}
+
+// AttachNIC records the adapter.
+func (p *Platform) AttachNIC(ctx context.Context, vm string, nic platform.NICSpec) error {
+	const op = "AttachNIC"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.editable(op, vm)
+	if err != nil {
+		return err
+	}
+	mac := nic.MAC.String()
+	for _, n := range d.NICs {
+		if n.MAC == mac {
+			return vmErr(op, platform.Failed, fmt.Errorf("vm %s already has an adapter with MAC %s", vm, mac))
+		}
+	}
+	d.NICs = append(d.NICs, NICDef{MAC: mac, Segment: nic.Segment})
+	return p.save(op, d)
+}
+
+// DetachNIC removes the adapter with MAC mac.
+func (p *Platform) DetachNIC(ctx context.Context, vm, mac string) error {
+	const op = "DetachNIC"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.editable(op, vm)
+	if err != nil {
+		return err
+	}
+	hw, err := net.ParseMAC(mac)
+	if err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	for i, n := range d.NICs {
+		if n.MAC == hw.String() {
+			d.NICs = append(d.NICs[:i], d.NICs[i+1:]...)
+			return p.save(op, d)
+		}
+	}
+	return vmErr(op, platform.NotFound, fmt.Errorf("vm %s has no adapter with MAC %s", vm, mac))
+}
+
+// SetNICDeny does nothing: the isolation of the bridge ports replaces the
+// deny list. NotFound when no adapter has the MAC.
+func (p *Platform) SetNICDeny(ctx context.Context, vm, mac string, deny []net.HardwareAddr) error {
+	const op = "SetNICDeny"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.load(op, vm)
+	if err != nil {
+		return err
+	}
+	hw, err := net.ParseMAC(mac)
+	if err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	for _, n := range d.NICs {
+		if n.MAC == hw.String() {
+			return nil
+		}
+	}
+	return vmErr(op, platform.NotFound, fmt.Errorf("vm %s has no adapter with MAC %s", vm, mac))
+}
+
+// AttachDisk records the disk with its identifier.
+func (p *Platform) AttachDisk(ctx context.Context, vm, path string, lun int) error {
+	const op = "AttachDisk"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.editable(op, vm)
+	if err != nil {
+		return err
+	}
+	for _, x := range d.Disks {
+		if x.LUN == lun || x.Path == path {
+			return vmErr(op, platform.Failed, fmt.Errorf("vm %s already has lun %d or disk %s", vm, x.LUN, x.Path))
+		}
+	}
+	id, err := readDiskID(path)
+	if err != nil {
+		return vmErr(op, platform.Failed, err)
+	}
+	d.Disks = append(d.Disks, DiskDef{LUN: lun, Path: path, Page83: id})
+	return p.save(op, d)
+}
+
+// DetachDisk removes the disk.
+func (p *Platform) DetachDisk(ctx context.Context, vm, path string) error {
+	const op = "DetachDisk"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.editable(op, vm)
+	if err != nil {
+		return err
+	}
+	for i, x := range d.Disks {
+		if x.Path == path {
+			d.Disks = append(d.Disks[:i], d.Disks[i+1:]...)
+			return p.save(op, d)
+		}
+	}
+	return vmErr(op, platform.NotFound, fmt.Errorf("disk %s is not attached to vm %s", path, vm))
+}
+
+// SetDVD records the ISO of slot 0 or 1 of a stopped VM; "" ejects.
+func (p *Platform) SetDVD(ctx context.Context, vm string, slot int, iso string) error {
+	const op = "SetDVD"
+	if slot != 0 && slot != 1 {
+		return vmErr(op, platform.Failed, fmt.Errorf("dvd slot %d is not 0 or 1", slot))
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.editable(op, vm)
+	if err != nil {
+		return err
+	}
+	if iso == "" {
+		delete(d.DVDs, slot)
+	} else {
+		if d.DVDs == nil {
+			d.DVDs = map[int]string{}
+		}
+		d.DVDs[slot] = iso
+	}
+	return p.save(op, d)
+}
+
+// SetBootOrder records the boot order of a stopped VM.
+func (p *Platform) SetBootOrder(ctx context.Context, vm string, order []platform.BootDevice) error {
+	const op = "SetBootOrder"
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.stopped(op, vm)
+	if err != nil {
+		return err
+	}
+	d.BootOrder = append([]platform.BootDevice(nil), order...)
+	return p.save(op, d)
+}

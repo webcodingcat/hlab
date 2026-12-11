@@ -13,6 +13,7 @@ type Paths struct {
 	CA       string // certificate authority (SYSTEM only)
 	Catalog  string // shipped catalogs
 	Programs string // folder of the hlab programs
+	Runtime  string // sockets and QMP folders (Linux: /run/<profile>; empty on Windows)
 }
 
 // Service states reported by ServiceControl.State.

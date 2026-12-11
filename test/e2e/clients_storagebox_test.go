@@ -1,4 +1,4 @@
-//go:build e2e
+//go:build e2e && windows
 
 package e2e
 
@@ -16,10 +16,6 @@ import (
 // CLI-07 Ansible) share the helpers of this file: an hcloud environment
 // with hlab's Hetzner endpoint, readers of boxes, subaccounts and
 // snapshots through hetznerDo, and the cleanup of boxes a client made.
-
-// hetznerEnvVar is the variable hcloud, the OpenTofu provider and the
-// Ansible collection read the Hetzner API endpoint from (E12, E13, E15).
-const hetznerEnvVar = "HETZNER_ENDPOINT"
 
 // boxProjectEnv is a project of its own (newProjectEnv); its clients get
 // hlab's Cloud and Hetzner endpoints and the project's token only.
