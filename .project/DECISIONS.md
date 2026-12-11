@@ -32,6 +32,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-11 Image downloads resume after a cut-off
+
+- Type: decision
+- Phase: phase 31
+- What: A checksum-file image download whose body ends early continues with a `Range` request from the bytes already written (a 200 answer restarts it), at most five resumes without progress within the start deadline.
+- Why: Mirrors of cloud.debian.org drop long connections, and a 3.2 GB download started over each time never finished on a slow or mobile link.
+- Cost of change: low
+
 ## 2026-12-11 Windows end-to-end tests tagged windows until they run on Linux
 
 - Type: decision
