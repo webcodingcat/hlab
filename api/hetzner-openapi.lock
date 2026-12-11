@@ -1,4 +1,5 @@
 {
-  "url": "https://docs.hetzner.cloud/hetzner.spec.json",
+  "url": "https://github.com/webcodingcat/hlab/releases/download/openapi-pins/hetzner.spec-09b79a37d048c8fd95b7c9f5c2ecf1ea6a34861d446e34f45f13027c78dacf8f.json",
+  "source": "https://docs.hetzner.cloud/hetzner.spec.json",
   "sha256": "09b79a37d048c8fd95b7c9f5c2ecf1ea6a34861d446e34f45f13027c78dacf8f"
 }
