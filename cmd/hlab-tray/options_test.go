@@ -1,4 +1,4 @@
-//go:build !e2e
+//go:build windows && !e2e
 
 package main
 

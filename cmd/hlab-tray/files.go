@@ -1,3 +1,5 @@
+//go:build windows
+
 package main
 
 // Files opens the native file dialogs on the tray's window.
