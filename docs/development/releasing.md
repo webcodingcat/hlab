@@ -51,45 +51,50 @@ interrupted; a newer push to `main` waits until it has finished.
 ## OpenAPI pins
 
 The API tests validate every response against Hetzner's published OpenAPI
-descriptions. `task openapi` downloads them and accepts only the version
-whose SHA-256 is pinned in the repository:
+descriptions. Hetzner changes them at a fixed address without a new version,
+so the project keeps its own copies as assets of the GitHub release
+`openapi-pins` (a pre-release, not the latest release). Asset names carry
+the SHA-256 (`cloud.spec-<sha256>.json`); assets are never replaced or
+deleted, so every commit still finds its pin. The descriptions are
+Hetzner's, copied unchanged, and not covered by HLab's licence.
+
+`task openapi` downloads the copies and accepts only the version whose
+SHA-256 is pinned in the repository:
 
 | Lock file | Description | Cached as |
 | --- | --- | --- |
 | `api/openapi.lock` | Cloud API | `%LocalAppData%\hlab\openapi\cloud.spec.json` |
 | `api/hetzner-openapi.lock` | Hetzner API (storage boxes) | `%LocalAppData%\hlab\openapi\hetzner.spec.json` |
 
-A lock file holds the URL and the SHA-256:
+A lock file holds the project's copy (`url`), Hetzner's address (`source`)
+and the SHA-256:
 
 ```json
 {
-  "url": "https://docs.hetzner.cloud/cloud.spec.json",
-  "sha256": "940bd801a3df67e48badbec6eb82f1dc8e2ad7871093a46bf25b0e313d11192a"
+  "url": "https://github.com/webcodingcat/hlab/releases/download/openapi-pins/cloud.spec-e602a317eecdadc5c10429d07959e23788f983e0d4b3c660e6d337ec011a4330.json",
+  "source": "https://docs.hetzner.cloud/cloud.spec.json",
+  "sha256": "e602a317eecdadc5c10429d07959e23788f983e0d4b3c660e6d337ec011a4330"
 }
 ```
 
-Hetzner publishes each description at a fixed URL and changes it without
-a new address. When the published file no longer matches its pin,
-`task openapi` caches nothing and stops:
+The download is tried three times on a network error, HTTP 429 or a 5xx
+status. A copy that does not match its pin is never cached.
 
-```
-openapi: cloud.spec.json: Hetzner has changed the published description at https://docs.hetzner.cloud/cloud.spec.json; the pin in api/openapi.lock no longer matches (published SHA-256 <hash>, pinned SHA-256 <hash>); a deliberate re-pin is needed: update the lock file and run task openapi (see docs/development/releasing.md)
-```
+To renew the pins, for example to follow a new Hetzner description, run
+`task openapi:repin` in a commit of its own. It needs a `gh` login with
+rights on the repository. It downloads both descriptions from their
+`source`, uploads each as `<name>-<sha256>.json` unless that asset exists,
+rewrites the lock files and caches the copies, then prints per lock file
+`pin changed to <hash>` or `pin unchanged (<hash>)`. Then:
 
-On your machine the cached copy keeps the tests running. In CI the `test`
-job turns red as soon as its cache is gone. Re-pin in a commit of its own:
-
-1. Copy the cached description (for example `cloud.spec.json`) out of
-   `%LocalAppData%\hlab\openapi\` as the old version.
-2. Write the published SHA-256 from the message into the lock file.
-3. Run `task openapi`; it prints `cached <path>` for both descriptions.
-4. Run `task test`.
-5. Compare the old and the new description for the paths HLab serves:
-   added or removed operations, required fields, enums and status codes.
-   Fix what fails in the code; change a test only where it contradicts the
-   new description. When HLab now differs from Hetzner in a new way,
-   update [API coverage](api-coverage.md) and
+1. Run `task test`.
+2. If a pin changed, compare the old and the new description for the paths
+   HLab serves: added or removed operations, required fields, enums and
+   status codes. Fix what fails in the code; change a test only where it
+   contradicts the new description. When HLab now differs from Hetzner in a
+   new way, update [API coverage](api-coverage.md) and
    [Known deviations](../deviations.md).
+3. Commit the lock files.
 
 ## Making a release
 

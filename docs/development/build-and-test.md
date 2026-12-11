@@ -55,11 +55,14 @@ your user cache folder (`%LocalAppData%\hlab\openapi\cloud.spec.json` and
 description of its path (`/hetzner/v1/...` against `hetzner.spec.json`)
 and fails with "run `task openapi`" when it is missing.
 
-When Hetzner has changed a published description since it was pinned,
+The lock files point at the project's own copies of the descriptions (assets
+of the GitHub release `openapi-pins`), so a change on Hetzner's side does not
+break the tests. The download is tried three times on a network error, HTTP
+429 or a 5xx status. When a downloaded copy does not match its pin,
 `task openapi` stops without caching it:
 
 ```
-openapi: cloud.spec.json: Hetzner has changed the published description at https://docs.hetzner.cloud/cloud.spec.json; the pin in api/openapi.lock no longer matches (published SHA-256 <hash>, pinned SHA-256 <hash>); a deliberate re-pin is needed: update the lock file and run task openapi (see docs/development/releasing.md)
+openapi: cloud.spec.json: the copy at <url> does not match the pin in api/openapi.lock (downloaded SHA-256 <hash>, pinned SHA-256 <hash>); to renew the pin run task openapi:repin (see docs/development/releasing.md)
 ```
 
 [Releasing](releasing.md#openapi-pins) describes the re-pin.
