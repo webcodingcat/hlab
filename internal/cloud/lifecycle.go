@@ -23,6 +23,7 @@ import (
 const (
 	problemStateIncompatible = "state_incompatible"
 	problemRangeChanged      = "public_range_changed"
+	problemStateOtherHost    = "state_other_host"
 )
 
 // discardHint ends the message of a refusal the user can resolve by
@@ -38,6 +39,12 @@ func (c *Cloud) openState(ctx context.Context, params []string) error {
 	discarded := false
 	st, err := store.Open(path)
 	if err != nil {
+		var oh *store.OtherHostError
+		if errors.As(err, &oh) {
+			return &refusal{hostnet.Problem{Code: problemStateOtherHost, Fatal: true, Message: fmt.Sprintf(
+				"The state in %s was written by HLab on %s and cannot be used on %s; move the file away to start with an empty cloud.",
+				path, systemName(oh.Found), systemName(oh.Want))}}
+		}
 		var ie *store.IncompatibleError
 		if !errors.As(err, &ie) {
 			return err
@@ -210,4 +217,12 @@ func haltBehaviour(stateDir, configured string) (behaviour string, skip bool) {
 		slog.Warn("stop override unknown, keeping the stop behaviour", "content", string(data), "stop_behaviour", configured)
 		return configured, false
 	}
+}
+
+// systemName is the display name of a host system (runtime.GOOS value).
+func systemName(goos string) string {
+	if goos == "windows" {
+		return "Windows"
+	}
+	return "Linux"
 }
