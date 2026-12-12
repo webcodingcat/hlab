@@ -731,9 +731,9 @@ func TestServers(t *testing.T) {
 				if c.setup != nil {
 					ref = c.setup(t, env)
 				}
-				n := len(p.Fake.Calls())
+				n := len(p.Calls())
 				c.act(t, env, ref)
-				calls := p.Fake.Calls()[n:]
+				calls := p.Calls()[n:]
 				specs := append(callsIn(calls, "CreateVM"), callsIn(calls, "SetVM")...)
 				if len(specs) == 0 {
 					t.Fatalf("%s made no CreateVM or SetVM call", c.name)

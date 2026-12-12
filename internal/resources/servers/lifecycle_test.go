@@ -363,7 +363,7 @@ func (u *uefiPlatform) setUEFI(vms ...string) {
 }
 
 func (u *uefiPlatform) LegacyBIOS(ctx context.Context, name string) (bool, error) {
-	if _, err := u.Fake.State(ctx, name); err != nil {
+	if _, err := u.State(ctx, name); err != nil {
 		return false, err
 	}
 	u.mu.Lock()
