@@ -729,15 +729,14 @@ func sshPassword(s *server, password string, timeout time.Duration, remote strin
 }
 
 // askpassEnviron writes an askpass script into dir and returns the
-// environment for one Windows OpenSSH process (ssh, sftp, scp) that makes it
+// environment for one OpenSSH process (ssh, sftp, scp) that makes it
 // answer the password prompt through the script. The script prints the
 // password from the environment of that one process and never holds it;
 // the caller deletes dir when the command returns.
 func askpassEnviron(dir, password string) ([]string, error) {
-	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	script := filepath.Join(dir, "askpass.cmd")
-	content := "@echo off\r\n\"" + ps + "\" -NoProfile -NonInteractive -Command \"[Console]::Out.WriteLine($env:HLAB_E2E_PASSWORD)\"\r\n"
-	if err := os.WriteFile(script, []byte(content), 0o600); err != nil {
+	name, content := askpassScript()
+	script := filepath.Join(dir, name)
+	if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
 		return nil, err
 	}
 	var environ []string

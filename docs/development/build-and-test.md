@@ -164,11 +164,16 @@ on `PATH`. The Windows rows are not built on Linux. The rows so far:
 
 | Row | What it checks |
 |---|---|
+| `LLIFE-04` | With `stop_behaviour = "save"`, a running server with a volume attached while it runs keeps its boot, has a longer uptime and still has the volume mounted with its data after the cloud stops and starts. |
 | `LLIFE-01` | Without root and without a password prompt, `hlab cloud stop` and `hlab cloud start` stop and start the unit and `hlab cloud status` reports running. |
 | `LNX-01` | The appliance runs as a QEMU process with KVM in the unit's control group and `hcloud server-type list` through `api.hetzner.internal` lists the shipped server types. `LNX-01/stop` checks what the stop leaves behind. |
+| `SRV-01`, `SRV-02`, `SRV-03`, `SRV-07`, `SRV-08`, `SRV-09`, `SRV-10`, `SRV-11`, `SRV-12`, `SRV-15`, `SRV-16`, `SRV-19`, `SRV-21`, `SRV-24` | The server rows of the Windows suite on QEMU: servers, images, ISOs, rescue, snapshots and backups. |
+| `VOL-02`, `VOL-03`, `VOL-04` | The volume rows of the Windows suite on QEMU. |
 
-`LLIFE-01` and `LNX-01` stop and start the cloud, so they run alone and in
-this order.
+`LLIFE-04`, `LLIFE-01` and `LNX-01` stop and start the cloud, so they run
+alone and in this order; `LLIFE-04` prepares its server and volume, and the
+three share one stop and start. The `SRV` and `VOL` rows then run in
+parallel.
 
 ### Client matrix
 

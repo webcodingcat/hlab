@@ -408,7 +408,7 @@ instead of `hlab-dev` for the release profile) holds:
 |---|---|
 | `vms` | The configuration files of the server VMs. |
 | `disks` | Server disks and their seed ISOs, and the rescue disk of a server in rescue. |
-| `images` | Downloaded system images as base disks, the rescue base `rescue-v2.vhdx` (`rescue-v2.qcow2` on Linux), and the snapshots and backups of all projects as `image-<id>.vhdx`. |
+| `images` | Downloaded system images as base disks, the rescue base `rescue-v3.vhdx` (`rescue-v3.qcow2` on Linux), and the snapshots and backups of all projects as `image-<id>.vhdx`. |
 | `isos` | Downloaded ISOs of `isos.json`, and own ISOs as `own-<id>-<hash>.iso`. |
 | `volumes` | Volume disks as `volume-<id>.vhdx`. |
 | `cache\debs` | Downloaded packages of `appliance-debs.json` and `storage-debs.json`. |
@@ -455,8 +455,9 @@ profile):
 | `hlabd.log` and its rotations | `%ProgramData%\hlab-dev\logs` | `/var/log/hlab-dev` |
 
 Only the downloaded base images and the rescue base change their names:
-they are `<name>.qcow2` and `rescue-v2.qcow2`. The other disk files (servers,
+they are `<name>.qcow2` and `rescue-v3.qcow2`. The other disk files (servers,
 volumes, snapshots and backups, appliance and storage disks) keep the `.vhdx`
 names of [Data folder](#data-folder) on Linux, but they hold qcow2 images.
 On Linux the definition of a QEMU VM (`vm.json`, with its firmware variable
 store) is in `/var/lib/hlab-dev/vms/<name>/`, not in the data folder.
+Local users can read the data folder.

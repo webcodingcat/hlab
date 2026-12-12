@@ -203,7 +203,8 @@ func newVolumeID() (arg, shown string, err error) {
 // GUIDs, a new root filesystem UUID, a new ESP volume ID and new labels
 // where labels exist, and rewrites fstab and every grub.cfg to them, so
 // no identifier of the rescue disk matches the server's disk. Its
-// initramfs gets scsiOrderScript, so the server disk is sda in rescue.
+// initramfs gets scsiOrderScript, so the server disk is sda in rescue, and
+// its legacy BIOS boot code is installed again.
 func rescuePrepare(ctx context.Context, lun int) error {
 	dev, err := findDisk(ctx, lun)
 	if err != nil {
@@ -290,13 +291,14 @@ func rescuePrepare(ctx context.Context, lun int) error {
 				return err
 			}
 		}
-		return installSCSIOrder(ctx, rootDir)
+		return installSCSIOrder(ctx, rootDir, dev)
 	})
 }
 
 // scsiOrderScript is the initramfs-tools local-top script of the rescue
-// system. The sd driver probes disks in parallel, so the rescue disk at LUN
-// 63 can take sda before the server disk at LUN 0. Before the root
+// system. The sd driver probes disks in parallel, so the rescue disk (LUN
+// 63 on Hyper-V, target 1 LUN 0 on QEMU, E63) can take sda before the
+// server disk at LUN 0. Before the root
 // filesystem is mounted, the script rebinds the disks to sd one at a time
 // with LUN 0 first; a bind probes synchronously and takes the lowest free
 // name, so the server disk becomes sda.
@@ -310,10 +312,11 @@ esac
 
 sd=/sys/bus/scsi/drivers/sd
 
-# disk_at prints the SCSI address of the disk bound to sd at LUN $1.
+# disk_at prints the SCSI address of a disk bound to sd that matches the
+# address pattern $1 and is not $2.
 disk_at() {
-	for d in "$sd"/*:*:*:"$1"; do
-		if [ -d "$d/block" ]; then
+	for d in "$sd"/$1; do
+		if [ -d "$d/block" ] && [ "${d##*/}" != "$2" ]; then
 			echo "${d##*/}"
 			return
 		fi
@@ -322,8 +325,9 @@ disk_at() {
 
 i=0
 while :; do
-	zero=$(disk_at 0)
-	rescue=$(disk_at 63)
+	rescue=$(disk_at '*:*:*:63')
+	[ -n "$rescue" ] || rescue=$(disk_at '*:*:1:0')
+	zero=$(disk_at '*:*:*:0' "$rescue")
 	[ -n "$zero" ] && [ -n "$rescue" ] && break
 	i=$((i + 1))
 	[ "$i" -ge 30 ] && exit 0
@@ -352,7 +356,11 @@ const scsiOrderPath = "etc/initramfs-tools/scripts/local-top/hlab-scsi-order"
 
 // installSCSIOrder adds scsiOrderScript to the image mounted at rootDir and
 // rebuilds the image's initramfs with the image's own tools in a chroot.
-func installSCSIOrder(ctx context.Context, rootDir string) (err error) {
+// The legacy BIOS boot code of the image on disk dev finds /boot/grub by
+// the old root filesystem UUID, so where the image has it, it is installed
+// again for the new UUID: servers with legacy BIOS boot the rescue disk
+// through it (E68).
+func installSCSIOrder(ctx context.Context, rootDir, dev string) (err error) {
 	if err := os.WriteFile(filepath.Join(rootDir, scsiOrderPath), []byte(scsiOrderScript), 0o755); err != nil {
 		return err
 	}
@@ -367,7 +375,16 @@ func installSCSIOrder(ctx context.Context, rootDir string) (err error) {
 			}
 		}()
 	}
-	_, err = run(ctx, "chroot", rootDir, "update-initramfs", "-u", "-k", "all")
+	if _, err := run(ctx, "chroot", rootDir, "update-initramfs", "-u", "-k", "all"); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(rootDir, "usr", "lib", "grub", "i386-pc")); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	_, err = run(ctx, "chroot", rootDir, "grub-install", "--target=i386-pc", dev)
 	return err
 }
 

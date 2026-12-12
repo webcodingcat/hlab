@@ -267,6 +267,8 @@ ExecStart=/bin/sync
 // the page 83 identifier 484C4142-0000-4000-8000-<id> (DECISIONS "Volume
 // identifier byte order"); the guest sees its first bytes as 42414c480000
 // and the ID as the last 6 bytes, in the T10 and in the NAA designator (E6).
+// QEMU has no room for the mark: its NAA designator is 0x5000 followed by
+// the ID, which the helper takes too.
 const volumeID = `#!@PYTHON@
 # hlab udev helper: prints the volume ID of an hlab volume disk.
 import sys
@@ -284,7 +286,8 @@ def main():
     i = 4
     while i + 4 <= end:
         d = page[i + 4:i + 4 + page[i + 3]]
-        if len(d) > 6 and MARK in d[:-6]:
+        naa = page[i + 1] & 15 == 3 and len(d) == 8 and d[:2] == b"\x50\x00"
+        if naa or (len(d) > 6 and MARK in d[:-6]):
             print(int.from_bytes(d[-6:], "big"))
             return 0
         i += 4 + page[i + 3]

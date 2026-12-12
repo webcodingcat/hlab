@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // rootPorts is the number of PCIe root ports: one for the disk controller,
@@ -30,21 +31,27 @@ func wwn(id [16]byte) uint64 {
 }
 
 // cmdline builds the arguments of qemu-system-x86_64 for d; taps[i] is the
-// tap device of d.NICs[i]. QEMU stays in the foreground.
-func (p *Platform) cmdline(d *VMDef, taps []string) ([]string, error) {
-	if len(d.NICs) > rootPorts-2 {
-		return nil, fmt.Errorf("at most %d adapters", rootPorts-2)
-	}
+// tap device of d.NICs[i]; the machine type is d.Machine, or q35 when it is
+// not recorded yet. I/O limits are applied after the start. incoming, when
+// not empty, is the saved state to resume from. QEMU stays in the foreground.
+func (p *Platform) cmdline(d *VMDef, taps []string, incoming string) ([]string, error) {
 	fw := d.Firmware
-	machine := "q35,accel=kvm,pflash0=fwc,pflash1=fwv"
+	mt := d.Machine
+	if mt == "" {
+		mt = "q35"
+	}
+	machine := mt + ",accel=kvm,pflash0=fwc,pflash1=fwv"
 	if fw.RequiresSMM {
-		machine = "q35,smm=on,accel=kvm,pflash0=fwc,pflash1=fwv"
+		machine = mt + ",smm=on,accel=kvm,pflash0=fwc,pflash1=fwv"
+	}
+	if d.LegacyBIOS {
+		machine = mt + ",accel=kvm"
 	}
 	a := []string{
 		"-name", d.Name,
 		"-machine", machine,
 	}
-	if fw.RequiresSMM {
+	if fw.RequiresSMM && !d.LegacyBIOS {
 		a = append(a, "-global", "driver=cfi.pflash01,property=secure,value=on")
 	}
 	a = append(a,
@@ -53,11 +60,19 @@ func (p *Platform) cmdline(d *VMDef, taps []string) ([]string, error) {
 		"-smp", strconv.Itoa(d.CPUs),
 		"-nodefaults",
 		"-display", "none",
-		"-blockdev", "driver=file,filename="+fw.Code+",node-name=fwc-f,read-only=on",
-		"-blockdev", "driver="+fw.CodeFormat+",file=fwc-f,node-name=fwc,read-only=on",
-		"-blockdev", "driver=file,filename="+d.VarsFile+",node-name=fwv-f",
-		"-blockdev", "driver="+fw.VarsFormat+",file=fwv-f,node-name=fwv",
 	)
+	if d.LegacyBIOS {
+		// SeaBIOS is built in; the display device keeps Debian 13 images
+		// from resetting in a loop (E68).
+		a = append(a, "-device", "VGA")
+	} else {
+		a = append(a,
+			"-blockdev", "driver=file,filename="+fw.Code+",node-name=fwc-f,read-only=on",
+			"-blockdev", "driver="+fw.CodeFormat+",file=fwc-f,node-name=fwc,read-only=on",
+			"-blockdev", "driver=file,filename="+d.VarsFile+",node-name=fwv-f",
+			"-blockdev", "driver="+fw.VarsFormat+",file=fwv-f,node-name=fwv",
+		)
+	}
 	for i := 1; i <= rootPorts; i++ {
 		a = append(a, "-device", fmt.Sprintf("pcie-root-port,id=rp%d,bus=pcie.0,chassis=%d,slot=%d", i, i, i))
 	}
@@ -83,7 +98,8 @@ func (p *Platform) cmdline(d *VMDef, taps []string) ([]string, error) {
 			"-blockdev", "driver=file,filename="+dk.Path+",node-name="+n+"-f",
 			"-blockdev", "driver=qcow2,file="+n+"-f,node-name="+n,
 		)
-		dev := fmt.Sprintf("scsi-hd,bus=scsi0.0,scsi-id=0,lun=%d,drive=%s,id=%s", dk.LUN, n, n)
+		target, unit := scsiAddr(dk.LUN)
+		dev := fmt.Sprintf("scsi-hd,bus=scsi0.0,scsi-id=%d,lun=%d,drive=%s,id=%s", target, unit, n, n)
 		if w := wwn(dk.Page83); w != 0 {
 			dev += fmt.Sprintf(",wwn=0x%x", w)
 		}
@@ -103,9 +119,12 @@ func (p *Platform) cmdline(d *VMDef, taps []string) ([]string, error) {
 	}
 	for i, n := range d.NICs {
 		a = append(a,
-			"-netdev", fmt.Sprintf("tap,id=n%d,ifname=%s,script=no,downscript=no", i, taps[i]),
-			"-device", fmt.Sprintf("virtio-net-pci,netdev=n%d,bus=rp%d,id=nic%d,mac=%s", i, i+3, i, n.MAC),
+			"-netdev", fmt.Sprintf("tap,id=n%d,ifname=%s,script=no,downscript=no", n.Port, taps[i]),
+			"-device", fmt.Sprintf("virtio-net-pci,netdev=n%d,bus=rp%d,id=nic%d,mac=%s", n.Port, n.Port, n.Port, n.MAC),
 		)
+	}
+	if incoming != "" {
+		a = append(a, "-incoming", "exec:cat "+shellQuote(incoming))
 	}
 	a = append(a,
 		"-qmp", "unix:"+p.sockPath(d.Name, "sock")+",server=on,wait=off",
@@ -114,4 +133,9 @@ func (p *Platform) cmdline(d *VMDef, taps []string) ([]string, error) {
 		"-serial", "file:"+filepath.Join(p.vmDir(d.Name), "serial.log"),
 	)
 	return a, nil
+}
+
+// shellQuote makes s one word for /bin/sh.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

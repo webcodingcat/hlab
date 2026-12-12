@@ -30,6 +30,8 @@ type Platform struct {
 	pm     sync.Mutex // guards procs and tapSeq
 	procs  map[string]*proc
 	tapSeq int
+
+	cpuLast sync.Map // VM name -> cpuReading of the last MetricsAll
 }
 
 // New creates <RuntimeDir>/qmp and removes the taps of the bridge a crash
@@ -54,34 +56,9 @@ func unavailable(op string) error {
 	return &platform.Error{Kind: platform.Failed, Op: op, Err: fmt.Errorf("not available on QEMU yet")}
 }
 
-// CreateChildDisk is not available on QEMU yet.
-func (p *Platform) CreateChildDisk(ctx context.Context, path, parent string) error {
-	return unavailable("CreateChildDisk")
-}
-
-// ResizeDisk is not available on QEMU yet.
-func (p *Platform) ResizeDisk(ctx context.Context, path string, sizeBytes int64) error {
-	return unavailable("ResizeDisk")
-}
-
-// SetDiskIOPS is not available on QEMU yet.
-func (p *Platform) SetDiskIOPS(ctx context.Context, vm, path string, max int) error {
-	return unavailable("SetDiskIOPS")
-}
-
 // CompactDisk is not available on QEMU yet.
 func (p *Platform) CompactDisk(ctx context.Context, path string) error {
 	return unavailable("CompactDisk")
-}
-
-// Snapshot is not available on QEMU yet.
-func (p *Platform) Snapshot(ctx context.Context, vm, diskPath, target string) error {
-	return unavailable("Snapshot")
-}
-
-// MetricsAll is not available on QEMU yet.
-func (p *Platform) MetricsAll(ctx context.Context, vms []string) (map[string]platform.Sample, error) {
-	return nil, unavailable("MetricsAll")
 }
 
 var _ platform.Console = (*Platform)(nil)

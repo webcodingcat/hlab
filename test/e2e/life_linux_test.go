@@ -138,3 +138,57 @@ func testLLIFE01Linux(t *testing.T) {
 		t.Fatal(c.err)
 	}
 }
+
+// llife04Mount is where LLIFE-04 mounts its volume in the guest.
+const llife04Mount = "/mnt/hlab-llife04"
+
+// testLLIFE04: with stop behaviour save, a running server with a volume
+// attached while it runs keeps its boot, has a longer uptime and still has
+// the volume mounted with its data after the shared stop and start.
+func testLLIFE04(t *testing.T) {
+	settings, err := readLinuxSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := settings.Cloud.StopBehaviour; b != "" && b != "save" {
+		t.Fatalf("[cloud] stop_behaviour in %s is %q; LLIFE-04 needs \"save\"", linuxSettingsPath, b)
+	}
+
+	e := sharedEnv(t)
+	takeServerSlots(t, 1)
+	srv := ownServer(t, e, "llife04")
+	vol := e.createVolume(t, map[string]any{"name": harness.runID + "-llife04", "size": 10, "location": serverLocation})
+	dev := volumeDevice(vol)
+	data := harness.runID + "-llife04"
+	e.attachVolume(t, vol, srv, false)
+	e.waitDevice(t, srv, dev, true)
+	prepare := fmt.Sprintf("set -e; mkfs.ext4 -q -F %[1]s; mkdir -p %[2]s; mount %[1]s %[2]s; printf '%%s\\n' %[3]s > %[2]s/data; sync", dev, llife04Mount, data)
+	if r, err := e.ssh(srv, 3*time.Minute, "", prepare); err != nil || r.ExitCode != 0 {
+		t.Fatalf("format, mount and write the volume on %s: %v\n%s", srv.Name, err, r)
+	}
+	before, err := readBoot(e, srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c := sharedLinuxCycle(t)
+	if c.err != nil {
+		t.Fatal(c.err)
+	}
+
+	e.waitSSH(t, srv, 5*time.Minute)
+	after, err := readBoot(e, srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.id != before.id {
+		t.Errorf("boot_id %s after stop and start with save, want the same boot %s", after.id, before.id)
+	}
+	if after.uptime <= before.uptime {
+		t.Errorf("uptime %.2f s after stop and start with save, want more than %.2f s", after.uptime, before.uptime)
+	}
+	r, err := e.ssh(srv, time.Minute, "", "findmnt -n -o SOURCE "+llife04Mount+" && cat "+llife04Mount+"/data")
+	if err != nil || r.ExitCode != 0 || !strings.Contains(r.Stdout, data) {
+		t.Errorf("volume at %s after stop and start: %v\n%s\nwant it mounted with %q", llife04Mount, err, r, data)
+	}
+}

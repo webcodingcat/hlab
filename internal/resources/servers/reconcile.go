@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/webcodingcat/hlab/internal/cidata"
 	"github.com/webcodingcat/hlab/internal/platform"
@@ -98,7 +99,7 @@ func (m *Module) reconcile(ctx context.Context, stor *store.Store, id int64) err
 			return err
 		}
 		nics := privateNICs(rec, all)
-		if err := m.createVM(ctx, name, id, typ.Cores, int64(typ.Memory*1024), mac, rec.Hlab.Location, nics); err != nil {
+		if err := m.createVM(ctx, name, id, typ.Cores, int64(typ.Memory*1024), rec.Image, mac, rec.Hlab.Location, nics); err != nil {
 			return err
 		}
 		if err := stor.Tx(func(tx store.Tx) error {
@@ -180,9 +181,9 @@ func netplanFlavor(image json.RawMessage) bool {
 
 // createVM creates the VM with the server's disk, public adapter, private
 // adapters and seed.
-func (m *Module) createVM(ctx context.Context, name string, id int64, cores int, memoryMB int64, mac net.HardwareAddr, location string, private []platform.NICSpec) error {
+func (m *Module) createVM(ctx context.Context, name string, id int64, cores int, memoryMB int64, image json.RawMessage, mac net.HardwareAddr, location string, private []platform.NICSpec) error {
 	p := m.d.Platform
-	if err := p.CreateVM(ctx, m.vmSpec(name, id, cores, memoryMB)); err != nil {
+	if err := p.CreateVM(ctx, m.vmSpec(name, id, cores, memoryMB, image)); err != nil {
 		return err
 	}
 	if err := p.AttachDisk(ctx, name, m.diskPath(id), 0); err != nil {
@@ -202,14 +203,33 @@ func (m *Module) createVM(ctx context.Context, name string, id int64, cores int,
 	return p.SetBootOrder(ctx, name, bootOrder(false, false))
 }
 
-// vmSpec is the VM specification of server id with cores and memoryMB.
-func (m *Module) vmSpec(name string, id int64, cores int, memoryMB int64) platform.VMSpec {
+// legacyBIOS reports whether the VM of a server with the image object image
+// boots with legacy BIOS on QEMU hosts. Rocky and Alma 8 images do not boot
+// under the host's OVMF (E67) but do with SeaBIOS (E68). The image record of
+// a snapshot or backup made from such a server carries the same os_flavor
+// and os_version. A later change widens the rule here only.
+func legacyBIOS(image json.RawMessage) bool {
+	var img struct {
+		OSFlavor  string  `json:"os_flavor"`
+		OSVersion *string `json:"os_version"`
+	}
+	if len(image) == 0 || json.Unmarshal(image, &img) != nil || img.OSVersion == nil {
+		return false
+	}
+	v := *img.OSVersion
+	return (img.OSFlavor == "rocky" || img.OSFlavor == "alma") && (v == "8" || strings.HasPrefix(v, "8."))
+}
+
+// vmSpec is the VM specification of server id with cores and memoryMB; image
+// is the server's image object, which decides the boot mode.
+func (m *Module) vmSpec(name string, id int64, cores int, memoryMB int64, image json.RawMessage) platform.VMSpec {
 	spec := platform.VMSpec{
 		Name:       name,
 		CPUs:       cores,
 		MemoryMB:   memoryMB,
 		Folder:     m.vmFolder(id),
 		StopAction: platform.StopSave,
+		LegacyBIOS: legacyBIOS(image),
 	}
 	if m.d.Settings.StopBehaviour == "shutdown" {
 		spec.StopAction = platform.StopShutdown

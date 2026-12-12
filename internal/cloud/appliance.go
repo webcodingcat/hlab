@@ -260,7 +260,7 @@ func (c *Cloud) writeApplianceISO(ctx context.Context, secret string) error {
 	files[appliance.AgentFile] = agentBin
 	files[appliance.SecretFile] = []byte(secret + "\n")
 	files[appliance.TransitFile] = []byte(addrs.Appliance.String() + "\n")
-	if err := os.MkdirAll(c.applianceDir(), 0o750); err != nil {
+	if err := os.MkdirAll(c.applianceDir(), 0o755); err != nil {
 		return err
 	}
 	if err := os.Remove(c.isoPath()); err != nil && !errors.Is(err, os.ErrNotExist) {

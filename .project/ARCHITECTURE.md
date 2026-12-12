@@ -254,7 +254,7 @@ Inside `hlabd` (Go packages under `internal/`):
       EnsureSwitch(ctx, spec SwitchSpec) error
       DeleteSwitch(ctx, name string) error         // exact name; a missing switch is no error; retries after removing the host adapter
       CreateVM(ctx, spec VMSpec) error            // name "hlab-<kind>-<id>", Gen2, Secure Boot template from spec
-      SetVM(ctx, name string, spec VMSpec) error  // cpu, ram (stopped only)
+      SetVM(ctx, name string, spec VMSpec) error  // cpu, ram, LegacyBIOS (stopped only)
       SetStopAction(ctx, name string, a StopAction) error // Off and Saved VMs; a change on a Running VM gives Error{Kind: InvalidState}
       VMs(ctx, prefix string) ([]string, error)   // names of all VMs starting with prefix
       DeleteVM(ctx, name string) error
@@ -285,6 +285,7 @@ Inside `hlabd` (Go packages under `internal/`):
       DynamicMemory bool // Hyper-V dynamic memory, minimum platform.DynamicMemoryMinMB (512); the storage VM uses it with 2048
       Folder      string // VM configuration folder in the data folder
       StopAction  StopAction // StopSave | StopShutdown
+      LegacyBIOS  bool   // boot with legacy BIOS where the platform offers it (QEMU: SeaBIOS for the EL8 images, E67/E68); Hyper-V ignores it
   }
   type PowerOp int   // PowerStart, PowerStop (hard), PowerShutdown, PowerReboot, PowerReset, PowerSave, PowerShutdownRetry (shutdown that asks a still booting guest again, user API only), PowerPause, PowerResume (Suspend-VM/Resume-VM, phase 26)
   type StopAction int
@@ -1231,8 +1232,9 @@ locks a resource of type `project`.
   `/mnt/HC_Volume_<id>` with an fstab entry (DECISIONS.md Q4).
 - Rescue: hlab keeps one rescue base disk (Debian 13 `generic`, prepared
   once by the agent job `rescue-prepare` so that no UUID or label matches
-  any image). Enable rescue creates a differencing disk from it at SCSI
-  LUN 63 with its own cidata (root password, SSH keys) and puts it first in
+  any image; cached as `rescue-v3`, with BIOS boot code for servers
+  that start with legacy BIOS). Enable rescue creates a differencing disk from it at SCSI
+  LUN 63 (on QEMU at SCSI target 1, LUN 0, because OVMF boots only LUNs 0–7, E63) with its own cidata (root password, SSH keys) and puts it first in
   the boot order; the server disk stays at LUN 0 (`/dev/sda`). The rescue
   rescue ends at the first boot hlab drives into it (poweron, reset or
   reboot; the rescue seed stays 90 s), after 60 minutes without such a
@@ -1466,7 +1468,11 @@ counterpart named here.
   package stores each VM's definition as `vm.json` in
   `<state>/vms/<name>/` (with its UEFI variable store and, when saved, its
   state file) and `VMs` lists these folders.
-- Machine `q35` with KVM, UEFI from the firmware descriptors, preferring
+- Machine `q35` with KVM (the versioned type of the first start, `pc-q35-<n>`,
+  is recorded in `vm.json` and kept, so a saved state survives a QEMU update;
+  `q35` again when that type is gone, E65), UEFI from the firmware descriptors
+  (VMs with `LegacyBIOS` start with SeaBIOS and a VGA device and have no
+  variable store, E68), preferring
   Secure Boot with enrolled keys, then Secure Boot, then plain UEFI (Arch
   ships no firmware with enrolled keys, so Secure Boot is not enforced
   there; a status note says so, the cloud starts, E49), virtio-scsi for disks and DVD drives

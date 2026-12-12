@@ -32,6 +32,166 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-12 Volume link also from a QEMU NAA identifier
+
+- Type: decision
+- Phase: phase 32
+- What: The guest helper `hlab-volume-id` also accepts an 8-byte NAA designator with prefix 0x5000, so hot-attached volumes on QEMU get /dev/disk/by-id/scsi-0HC_Volume_<id>; Hyper-V volumes keep the MSFT designator check.
+- Why: QEMU's NAA identifier has no room for the Hyper-V mark.
+- Cost of change: low
+
+## 2026-12-12 Rescue base carries BIOS boot code, version 3
+
+- Type: decision
+- Phase: phase 32
+- What: The rescue base preparation runs grub-install --target=i386-pc in the image when it has /usr/lib/grub/i386-pc, the base is cached as rescue-v3 so existing installs prepare it again, and older bases stay because rescue disks may still use them; the disk-order script finds the rescue disk at LUN 63 or at target 1 LUN 0.
+- Why: EL8 servers start with BIOS and hung at GRUB's rescue prompt with the old base.
+- Cost of change: low
+
+## 2026-12-12 A QEMU process that is ending counts as off
+
+- Type: decision
+- Phase: phase 32
+- What: When QEMU closed its control connection, the platform waits up to 5 s for the process to end; then shutdown, reboot, resume and save succeed, and reset and pause report that the VM is not running.
+- Why: a reboot of a server in rescue sometimes failed with a closed connection (SRV-11).
+- Cost of change: low
+
+## 2026-12-12 Attaching an already attached disk is a no-op on QEMU
+
+- Type: decision
+- Phase: phase 32
+- What: AttachDisk succeeds without a change when the same path is already at that LUN, also on a saved VM, as on Hyper-V.
+- Why: the volume module attaches every volume again at cloud start.
+- Cost of change: low
+
+## 2026-12-12 EL8 images start with legacy BIOS on QEMU hosts
+
+- Type: decision
+- Phase: phase 32
+- What: On QEMU hosts servers of an image with os_flavor rocky or alma and os_version 8 (also snapshots and backups of such servers) start with SeaBIOS and a VGA device instead of OVMF; every other image stays on UEFI with Secure Boot; Hyper-V is unchanged; the choice sits in one function so it can be widened.
+- Why: the user's answer to Q30: EL8's shim and kernel crash under current OVMF builds (E67) and boot under SeaBIOS (E68).
+- Cost of change: low
+
+## 2026-12-11 LNX-02 checked by the existing suite rows on Linux
+
+- Type: decision
+- Phase: phase 32
+- What: LNX-02 is proven by the milestone 1 server, image, ISO, rescue, snapshot and volume rows registered on Linux under their own IDs, plus one unit row for LNX-02 itself.
+- Why: requirements keep their IDs on both hosts and the rows already state the behaviour.
+- Cost of change: low
+
+## 2026-12-11 LLIFE-04 shares the one Linux cloud restart
+
+- Type: decision
+- Phase: phase 32
+- What: LLIFE-04 builds its server and volume before the single Linux stop and start that LLIFE-01 and LNX-01/stop share, and runs first among the restart rows.
+- Why: the restart is the slowest step of the suite.
+- Cost of change: low
+
+## 2026-12-11 Data folder mode set at every start
+
+- Type: decision
+- Phase: phase 32
+- What: hlabd sets the data folder to 0755 at every start and creates the disks and appliance subfolders 0755; the images folder (shared with the image cache, 0750) and the storage folder keep their modes.
+- Why: an existing 0750 folder from phase 31 must change too.
+- Cost of change: low
+
+## 2026-12-11 One QMP event reader per QEMU process
+
+- Type: decision
+- Phase: phase 32
+- What: Each QEMU process has one QMP event reader that hands events such as DEVICE_DELETED to whoever waits for them.
+- Why: detaching a disk or adapter from a running VM waits for that event.
+- Cost of change: low
+
+## 2026-12-11 QEMU I/O limits applied after the start
+
+- Type: decision
+- Phase: phase 32
+- What: Disk I/O limits are applied with block_set_io_throttle after the VM starts, not on the command line.
+- Why: one code path for running and stopped VMs.
+- Cost of change: low
+
+## 2026-12-11 Server internet rows on Linux in phase 33
+
+- Type: assumption
+- Phase: phase 32
+- What: SRV-05 and SRV-23 run on Linux from phase 33, when the host forwards server traffic; all other server, image, ISO, rescue, snapshot and volume rows run in phase 32.
+- Why: phase 31 enables no forwarding, and phase 33's success criteria name server internet.
+- Cost of change: low
+
+## 2026-12-11 SRV-24 proves every image on Linux
+
+- Type: assumption
+- Phase: phase 32
+- What: SRV-24 creates a server of each of the sixteen system images and logs in over SSH from the host, which proves phase 32's first success criterion without internet.
+- Why: it is the existing row for every image.
+- Cost of change: low
+
+## 2026-12-11 Backup client rows on Linux in phase 35
+
+- Type: assumption
+- Phase: phase 32
+- What: The backup rows of LNX-02 are client rows and run on Linux with phase 35; SRV-13 and SRV-14 stay fast tests over the shared snapshot operation.
+- Why: the clients come with phase 35.
+- Cost of change: low
+
+## 2026-12-11 Linux data folder readable for local users
+
+- Type: assumption
+- Phase: phase 32
+- What: The data folder (`/var/lib/hlab-dev/data`, release `/var/lib/hlab/data`) is created 0755, like the state folder, so the tests without root can see disk files; any local user can read disk files.
+- Why: security for several users is a non-goal and the Windows data folder is readable too.
+- Cost of change: medium
+
+## 2026-12-11 SRV-19 thin disk on Linux is a qcow2 file
+
+- Type: assumption
+- Phase: phase 32
+- What: On Linux, SRV-19's dynamic VHDX means a qcow2 file in the data folder much smaller than the server's disk size.
+- Why: qcow2 is the thin format of the QEMU host.
+- Cost of change: low
+
+## 2026-12-11 LLIFE-04 has its own Linux fixture
+
+- Type: assumption
+- Phase: phase 32
+- What: LLIFE-04 is tested with a running server with a volume attached at run time and one stop and start of the cloud: same boot, longer uptime, volume still mounted; the test fails with a clear message if settings.toml sets a stop behaviour other than save.
+- Why: the Windows LIFE-02 fixture needs networks, load balancers and DNS of phases 33 and 34, and a user without root cannot change settings.toml.
+- Cost of change: low
+
+## 2026-12-11 Saved QEMU servers resume on their first machine type
+
+- Type: assumption
+- Phase: phase 32
+- What: A server always starts with the versioned q35 machine type of its first start, so a QEMU update keeps a saved state usable; if the saved state still cannot be resumed, the server boots cold and the log says why.
+- Why: a resume with the alias q35 fails once the alias moves (E65).
+- Cost of change: medium
+
+## 2026-12-11 Rescue disk at another SCSI position on QEMU
+
+- Type: assumption
+- Phase: phase 32
+- What: On QEMU the rescue disk sits at SCSI target 1, LUN 0 instead of LUN 63; the server disk stays /dev/sda and the platform interface is unchanged.
+- Why: OVMF boots only LUNs 0-7 (E63).
+- Cost of change: low
+
+## 2026-12-11 Detaching a NIC from a booting server waits about two minutes
+
+- Type: assumption
+- Phase: phase 32
+- What: On a running QEMU VM, detaching a network adapter resends the removal until the guest releases it, up to about two minutes, then fails as on Windows and the server keeps the adapter.
+- Why: a removal sent while the guest is in firmware or booting is lost (E66).
+- Cost of change: low
+
+## 2026-12-11 Console and disk compaction on QEMU in phase 35
+
+- Type: assumption
+- Phase: phase 32
+- What: OpenConsole and CompactDisk stay not available on QEMU until phase 35.
+- Why: they serve the console and storage boxes, which phase 35 brings.
+- Cost of change: low
+
 ## 2026-12-11 Re-pin through task openapi:repin
 
 - Type: decision
