@@ -167,6 +167,14 @@ func (m *Module) rebuildMachine(ctx context.Context, stor *store.Store, project 
 	if err := m.clearRescue(ctx, stor, id); err != nil {
 		return err
 	}
+	// The new image may need another boot mode (E67).
+	typ, err := m.recordType(rec)
+	if err != nil {
+		return err
+	}
+	if err := p.SetVM(ctx, name, m.vmSpec(name, id, typ.Cores, int64(typ.Memory*1024), rec.Image)); err != nil {
+		return err
+	}
 	for _, f := range []string{m.diskPath(id), m.seedPath(id)} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err

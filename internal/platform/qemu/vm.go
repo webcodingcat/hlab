@@ -26,8 +26,9 @@ type VMDef struct {
 	MemoryMB      int64
 	DynamicMemory bool
 	StopAction    platform.StopAction
-	Firmware      Firmware // chosen at creation
-	VarsFile      string   // the VM's copy of the firmware's variable store
+	LegacyBIOS    bool     // boot with SeaBIOS: no firmware, no vars file (E68)
+	Firmware      Firmware // chosen at creation; empty for LegacyBIOS
+	VarsFile      string   // the VM's copy of the firmware's variable store; "" for LegacyBIOS
 	Disks         []DiskDef
 	NICs          []NICDef
 	DVDs          map[int]string // slot -> ISO path; absent: empty
@@ -221,9 +222,12 @@ func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 	if !validName(spec.Name) {
 		return vmErr(op, platform.Failed, fmt.Errorf("invalid vm name %q", spec.Name))
 	}
-	fw, err := FindFirmware(FirmwareDirs)
-	if err != nil {
-		return vmErr(op, platform.Failed, err)
+	var fw Firmware
+	if !spec.LegacyBIOS {
+		var err error
+		if fw, err = FindFirmware(FirmwareDirs); err != nil {
+			return vmErr(op, platform.Failed, err)
+		}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -234,14 +238,16 @@ func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return vmErr(op, platform.Failed, err)
 	}
-	vars := filepath.Join(dir, "vars.fd")
-	_ = os.Remove(vars)
-	if err := copyFile(fw.Vars, vars); err != nil {
-		_ = os.RemoveAll(dir)
-		return vmErr(op, platform.Failed, fmt.Errorf("copy firmware variables: %w", err))
-	}
 	d := &VMDef{Name: spec.Name, CPUs: spec.CPUs, MemoryMB: spec.MemoryMB, DynamicMemory: spec.DynamicMemory,
-		StopAction: spec.StopAction, Firmware: fw, VarsFile: vars}
+		StopAction: spec.StopAction, LegacyBIOS: spec.LegacyBIOS, Firmware: fw}
+	if !spec.LegacyBIOS {
+		d.VarsFile = filepath.Join(dir, "vars.fd")
+		_ = os.Remove(d.VarsFile)
+		if err := copyFile(fw.Vars, d.VarsFile); err != nil {
+			_ = os.RemoveAll(dir)
+			return vmErr(op, platform.Failed, fmt.Errorf("copy firmware variables: %w", err))
+		}
+	}
 	if err := p.save(op, d); err != nil {
 		_ = os.RemoveAll(dir)
 		return err
@@ -249,7 +255,8 @@ func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 	return nil
 }
 
-// SetVM changes CPUs and memory of a stopped VM.
+// SetVM changes CPUs, memory and the boot mode of a stopped VM. Switching
+// to UEFI creates the vars file, switching to BIOS removes it.
 func (p *Platform) SetVM(ctx context.Context, name string, spec platform.VMSpec) error {
 	const op = "SetVM"
 	p.mu.Lock()
@@ -259,6 +266,24 @@ func (p *Platform) SetVM(ctx context.Context, name string, spec platform.VMSpec)
 		return err
 	}
 	d.CPUs, d.MemoryMB, d.DynamicMemory = spec.CPUs, spec.MemoryMB, spec.DynamicMemory
+	if spec.LegacyBIOS != d.LegacyBIOS {
+		if spec.LegacyBIOS {
+			_ = os.Remove(d.VarsFile)
+			d.Firmware, d.VarsFile = Firmware{}, ""
+		} else {
+			fw, err := FindFirmware(FirmwareDirs)
+			if err != nil {
+				return vmErr(op, platform.Failed, err)
+			}
+			vars := filepath.Join(p.vmDir(name), "vars.fd")
+			_ = os.Remove(vars)
+			if err := copyFile(fw.Vars, vars); err != nil {
+				return vmErr(op, platform.Failed, fmt.Errorf("copy firmware variables: %w", err))
+			}
+			d.Firmware, d.VarsFile = fw, vars
+		}
+		d.LegacyBIOS = spec.LegacyBIOS
+	}
 	return p.save(op, d)
 }
 
