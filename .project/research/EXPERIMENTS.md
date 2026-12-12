@@ -2181,3 +2181,11 @@ moved to 1, reset: rescue up after 16 s, also with 16 volumes at LUN 1–16;
 the server disk is `/dev/sda` only without volumes (Linux names disks in the
 order its parallel scan finishes). Save/resume as E64, `-device VGA` on both
 sides: `uptime -s` unchanged. Hot-add `wwn` must be a JSON number in QMP.
+
+All other catalog images boot with the same SeaBIOS command line plus
+`-device VGA` (checked 2026-12-12, checksums verified, cloud-init seed
+applied, SSH, `/sys/firmware/efi` absent; seconds from QEMU start to SSH):
+debian-12 20, debian-13 18, ubuntu-22.04 21, ubuntu-24.04 19, ubuntu-26.04 22,
+centos-stream-9 21, centos-stream-10 21, alma-9 18, alma-10 17, rocky-9 21,
+rocky-10 26, opensuse-16 33, fedora-43 20, fedora-44 17. So every system image
+of the catalog boots with legacy BIOS on QEMU.
