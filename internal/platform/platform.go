@@ -16,7 +16,7 @@ type Platform interface {
 	// switch is no error.
 	DeleteSwitch(ctx context.Context, name string) error
 	CreateVM(ctx context.Context, spec VMSpec) error
-	SetVM(ctx context.Context, name string, spec VMSpec) error // cpu, ram (stopped only)
+	SetVM(ctx context.Context, name string, spec VMSpec) error // cpu, ram, LegacyBIOS (stopped only)
 	DeleteVM(ctx context.Context, name string) error
 	// SetStopAction sets only the VM's automatic stop action, the action
 	// the host applies to it when Windows shuts down. Hyper-V refuses a
