@@ -579,7 +579,7 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 	// the VM is off, as if it had not been running.
 	gone := func() error {
 		switch op {
-		case platform.PowerShutdown, platform.PowerShutdownRetry, platform.PowerResume, platform.PowerSave:
+		case platform.PowerShutdown, platform.PowerShutdownRetry, platform.PowerResume:
 			return nil
 		}
 		return vmErr(o, platform.InvalidState, fmt.Errorf("vm %s is not running", name))
