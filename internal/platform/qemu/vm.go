@@ -440,11 +440,21 @@ func (p *Platform) SetNICDeny(ctx context.Context, vm, mac string, deny []net.Ha
 }
 
 // AttachDisk records the disk with its identifier; on a running VM it is
-// hot-added first.
+// hot-added first. A disk already attached at lun with the same path is
+// left as it is, also on a saved VM (as on Hyper-V).
 func (p *Platform) AttachDisk(ctx context.Context, vm, path string, lun int) error {
 	const op = "AttachDisk"
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	d, err := p.load(op, vm)
+	if err != nil {
+		return err
+	}
+	for _, x := range d.Disks {
+		if x.LUN == lun && x.Path == path {
+			return nil
+		}
+	}
 	d, pr, err := p.editable(op, vm)
 	if err != nil {
 		return err

@@ -28,6 +28,7 @@ const (
 	stopGrace    = 10 * time.Second
 	rebootWait   = 120 * time.Second
 	cleanupGrace = 5 * time.Second
+	endWait      = 5 * time.Second // from the closed control connection to the reaped process
 	saveWait     = 10 * time.Minute // also the longest wait for a state to load
 )
 
@@ -438,6 +439,9 @@ func (p *Platform) saveState(ctx context.Context, name string, pr *proc) error {
 		return vmErr(o, platform.Failed, err)
 	}
 	if err := p.qmpExec(ctx, pr, "stop", nil); err != nil {
+		if ended(pr, err) {
+			return nil // the guest turned the VM off: nothing to save
+		}
 		return vmErr(o, platform.Failed, err)
 	}
 	err := pr.exec(ctx, "migrate", map[string]any{"uri": "exec:cat > " + shellQuote(state)}, nil)
@@ -488,6 +492,26 @@ func (p *Platform) reap(name string, pr *proc) {
 	}
 	p.pm.Unlock()
 	close(pr.done)
+}
+
+// ended reports whether err is the closed control connection of a process
+// that is ending. QEMU closes the connection as it exits, shortly before
+// reap marks the process done; ended waits up to endWait for that.
+func ended(pr *proc, err error) bool {
+	select {
+	case <-pr.done:
+		return true
+	default:
+	}
+	if !errors.Is(err, errQMPClosed) {
+		return false
+	}
+	select {
+	case <-pr.done:
+		return true
+	case <-time.After(endWait):
+		return false
+	}
 }
 
 func (p *Platform) qmpExec(ctx context.Context, pr *proc, command string, reply any) error {
@@ -551,8 +575,20 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 		}
 		return vmErr(o, platform.InvalidState, fmt.Errorf("vm %s is not running", name))
 	}
+	// gone is the answer of an operation that finds the process ending:
+	// the VM is off, as if it had not been running.
+	gone := func() error {
+		switch op {
+		case platform.PowerShutdown, platform.PowerShutdownRetry, platform.PowerResume:
+			return nil
+		}
+		return vmErr(o, platform.InvalidState, fmt.Errorf("vm %s is not running", name))
+	}
 	exec := func(cmd string) error {
 		if err := p.qmpExec(ctx, pr, cmd, nil); err != nil {
+			if ended(pr, err) {
+				return gone()
+			}
 			return vmErr(o, platform.Failed, err)
 		}
 		return nil
@@ -566,18 +602,10 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 		return exec("system_powerdown")
 	case platform.PowerShutdownRetry:
 		// Returns once QEMU accepted the ACPI request, like Hyper-V.
-		if err := exec("system_powerdown"); err != nil {
-			select {
-			case <-pr.done:
-				return nil
-			default:
-				return err
-			}
-		}
-		return nil
+		return exec("system_powerdown")
 	case platform.PowerReboot:
-		if err := exec("system_powerdown"); err != nil {
-			return err
+		if err := p.qmpExec(ctx, pr, "system_powerdown", nil); err != nil && !ended(pr, err) {
+			return vmErr(o, platform.Failed, err)
 		}
 		select {
 		case <-pr.done:
@@ -594,6 +622,9 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 	case platform.PowerResume:
 		st, err := p.status(ctx, pr)
 		if err != nil {
+			if ended(pr, err) {
+				return gone()
+			}
 			return vmErr(o, platform.Failed, err)
 		}
 		if st == "paused" {
@@ -632,10 +663,8 @@ func (p *Platform) State(ctx context.Context, name string) (platform.VMState, er
 	}
 	st, err := p.status(ctx, pr)
 	if err != nil {
-		select {
-		case <-pr.done:
+		if ended(pr, err) {
 			return platform.StateOff, nil
-		default:
 		}
 		return platform.StateOther, vmErr("State", platform.Failed, err)
 	}

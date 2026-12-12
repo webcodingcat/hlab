@@ -203,3 +203,10 @@ func firstBootDevice(vm string) (bootDevice, error) {
 // platformTeardown removes what the Windows tests left outside the run's
 // temporary folder.
 func platformTeardown() error { return removeWSLDir() }
+
+// askpassScript is the name and content of the script that prints the
+// password from the environment of the one ssh process.
+func askpassScript() (string, string) {
+	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	return "askpass.cmd", "@echo off\r\n\"" + ps + "\" -NoProfile -NonInteractive -Command \"[Console]::Out.WriteLine($env:HLAB_E2E_PASSWORD)\"\r\n"
+}
