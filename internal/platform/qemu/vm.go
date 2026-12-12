@@ -255,6 +255,17 @@ func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 	return nil
 }
 
+// LegacyBIOS reports whether the VM is recorded to boot with SeaBIOS.
+func (p *Platform) LegacyBIOS(ctx context.Context, name string) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.load("LegacyBIOS", name)
+	if err != nil {
+		return false, err
+	}
+	return d.LegacyBIOS, nil
+}
+
 // SetVM changes CPUs, memory and the boot mode of a stopped VM. Switching
 // to UEFI creates the vars file, switching to BIOS removes it.
 func (p *Platform) SetVM(ctx context.Context, name string, spec platform.VMSpec) error {

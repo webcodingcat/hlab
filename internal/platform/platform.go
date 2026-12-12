@@ -66,6 +66,14 @@ type Platform interface {
 	DiskFormat() string
 }
 
+// BootModer is an optional extension of Platform: hlabd type-asserts it.
+// platform/qemu and platformtest.Fake implement it; Hyper-V does not.
+type BootModer interface {
+	// LegacyBIOS reports whether VM name is recorded to boot with legacy
+	// BIOS. NotFound when the VM does not exist.
+	LegacyBIOS(ctx context.Context, name string) (bool, error)
+}
+
 // Console is an optional extension of Platform: hlabd type-asserts it.
 type Console interface {
 	// OpenConsole opens the screen, keyboard and mouse of VM vm; one per

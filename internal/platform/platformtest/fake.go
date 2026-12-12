@@ -170,6 +170,18 @@ func (f *Fake) existing(op, name string) (*vm, error) {
 	return v, nil
 }
 
+// LegacyBIOS reports the LegacyBIOS flag of the stored spec; it does not
+// record a call.
+func (f *Fake) LegacyBIOS(ctx context.Context, name string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v, err := f.existing("LegacyBIOS", name)
+	if err != nil {
+		return false, err
+	}
+	return v.spec.LegacyBIOS, nil
+}
+
 // EnsureSwitch records the call.
 func (f *Fake) EnsureSwitch(ctx context.Context, spec platform.SwitchSpec) error {
 	if err := f.begin(ctx, "EnsureSwitch", "", spec); err != nil {
