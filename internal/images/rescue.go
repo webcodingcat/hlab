@@ -11,11 +11,12 @@ import (
 // rescueName is the prepared rescue base in Dir. Its name carries the
 // version of the preparation: a changed preparation takes a new name, so
 // existing installs prepare the rescue base again. v2 adds the SCSI order
-// script to the initramfs.
-const rescueName = "rescue-v2"
+// script to the initramfs; v3 finds the rescue disk at QEMU's SCSI
+// address and installs the legacy BIOS boot code for the new UUID.
+const rescueName = "rescue-v3"
 
 // EnsureRescue returns the path of the prepared rescue base
-// (<Dir>\rescue-v2.<Format>), preparing it once from the base of RescueImage.
+// (<Dir>\rescue-v3.<Format>), preparing it once from the base of RescueImage.
 // Concurrent calls prepare once.
 func (s *Store) EnsureRescue(ctx context.Context) (string, error) {
 	dst := filepath.Join(s.opts.Dir, rescueName+"."+s.format())
