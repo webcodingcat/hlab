@@ -14,11 +14,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 
 - [x] 31 Cloud starts on Linux (LNX-01, LNX-07, LNX-08, LLIFE-01, LLIFE-03, REL-04)
 - [x] B5 Backlog
-- [ ] 32 Servers and disks on QEMU. Requirements: LNX-02, LLIFE-04. Depends on: 31.
-      Success criteria:
-      1. A server of every system image is created with hcloud and reached over SSH from the host.
-      2. Rebuild, rescue, snapshots, backups, ISOs and volumes work as on Windows.
-      3. Stop and start of the cloud resumes saved servers.
+- [x] 32 Servers and disks on QEMU (LNX-02, LLIFE-04)
 - [ ] 33 Networks and the host firewall. Requirements: LNX-03, LFW-01, LFW-02, LFW-03. Depends on: 32.
       Success criteria:
       1. Private networks, firewalls, load balancers and floating IPs work as on Windows.
