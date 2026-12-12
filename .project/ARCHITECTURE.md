@@ -285,7 +285,7 @@ Inside `hlabd` (Go packages under `internal/`):
       DynamicMemory bool // Hyper-V dynamic memory, minimum platform.DynamicMemoryMinMB (512); the storage VM uses it with 2048
       Folder      string // VM configuration folder in the data folder
       StopAction  StopAction // StopSave | StopShutdown
-      LegacyBIOS  bool   // boot with legacy BIOS where the platform offers it (QEMU: SeaBIOS for the EL8 images, E67/E68); Hyper-V ignores it
+      LegacyBIOS  bool   // boot with legacy BIOS where the platform offers it (QEMU: SeaBIOS, set for every server, E68); Hyper-V ignores it
   }
   type PowerOp int   // PowerStart, PowerStop (hard), PowerShutdown, PowerReboot, PowerReset, PowerSave, PowerShutdownRetry (shutdown that asks a still booting guest again, user API only), PowerPause, PowerResume (Suspend-VM/Resume-VM, phase 26)
   type StopAction int
@@ -1232,9 +1232,9 @@ locks a resource of type `project`.
   `/mnt/HC_Volume_<id>` with an fstab entry (DECISIONS.md Q4).
 - Rescue: hlab keeps one rescue base disk (Debian 13 `generic`, prepared
   once by the agent job `rescue-prepare` so that no UUID or label matches
-  any image; cached as `rescue-v3`, with BIOS boot code for servers
-  that start with legacy BIOS). Enable rescue creates a differencing disk from it at SCSI
-  LUN 63 (on QEMU at SCSI target 1, LUN 0, because OVMF boots only LUNs 0–7, E63) with its own cidata (root password, SSH keys) and puts it first in
+  any image; cached as `rescue-v3`, with BIOS boot code, since every server on Linux
+  starts with legacy BIOS). Enable rescue creates a differencing disk from it at SCSI
+  LUN 63 (on QEMU at SCSI target 1, LUN 0, where both OVMF, which boots only LUNs 0–7, and SeaBIOS boot it, E63, E68) with its own cidata (root password, SSH keys) and puts it first in
   the boot order; the server disk stays at LUN 0 (`/dev/sda`). The rescue
   rescue ends at the first boot hlab drives into it (poweron, reset or
   reboot; the rescue seed stays 90 s), after 60 minutes without such a
@@ -1393,7 +1393,7 @@ CREATE TABLE kv       (key TEXT PRIMARY KEY, value TEXT NOT NULL);   -- allocati
 | `%ProgramData%\hlab\uninstall-stop` | one word, `off` or `shutdown`; read and deleted at the next service stop | `hlabd uninstall-cleanup` |
 | `<data folder>\{disks,volumes,images,isos,cache,appliance,storage,vms}\` | VHDX, server seed ISOs (in `disks`), VM configuration folders (in `vms`) | hlabd |
 | Linux: `/var/lib/<p>/start-params` | start parameters of the next start, one per line (only `--discard`); read and deleted by the service at its start | `hlabd service start --discard` |
-| Linux: `/var/lib/<p>/vms/<name>/` | `vm.json` (the VM definition) and `vars.fd` (copy of the firmware variable store) | hlabd (platform/qemu) |
+| Linux: `/var/lib/<p>/vms/<name>/` | `vm.json` (the VM definition) and `vars.fd` (copy of the firmware variable store, appliance only) | hlabd (platform/qemu) |
 | Linux: `<disk>.page83` next to a qcow2 disk | the disk's page83 identity in hex, copied into `vm.json` when attached | hlabd (platform/qemu) |
 | Linux: `/run/<p>/qmp/<vm>.pid`, `<vm>.sock` | pid file and QMP socket of a running QEMU | hlabd (platform/qemu) |
 | Linux: `<data folder>` default `/var/lib/<p>/data` | same subfolders as on Windows; base images and the rescue base are `.qcow2`, other disks keep their `.vhdx` names and hold qcow2 | hlabd |
@@ -1466,13 +1466,16 @@ counterpart named here.
   running VM, a child of hlabd in the service's control group, so a dead
   service leaves no VM behind. QEMU keeps nothing between runs: the
   package stores each VM's definition as `vm.json` in
-  `<state>/vms/<name>/` (with its UEFI variable store and, when saved, its
+  `<state>/vms/<name>/` (with the UEFI variable store of the appliance and, when saved, its
   state file) and `VMs` lists these folders.
 - Machine `q35` with KVM (the versioned type of the first start, `pc-q35-<n>`,
   is recorded in `vm.json` and kept, so a saved state survives a QEMU update;
   `q35` again when that type is gone, E65), UEFI from the firmware descriptors
   (VMs with `LegacyBIOS` start with SeaBIOS and a VGA device and have no
-  variable store, E68), preferring
+  variable store, E68; the servers module sets it for every server, also
+  from a snapshot or backup, and a server recorded with UEFI is switched at
+  its next start: a state saved under the old firmware and the variable
+  store are deleted and the server boots fresh), preferring
   Secure Boot with enrolled keys, then Secure Boot, then plain UEFI (Arch
   ships no firmware with enrolled keys, so Secure Boot is not enforced
   there; a status note says so, the cloud starts, E49), virtio-scsi for disks and DVD drives

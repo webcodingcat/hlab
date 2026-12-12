@@ -82,11 +82,13 @@ Linux host (milestone 2; versions as of 2026-12-11, sources in
 - Hypervisor: QEMU with KVM as the distribution packages it, started and
   controlled by hlabd itself (one `qemu-system-x86_64` process per VM, QMP
   over a Unix socket, written in the project: `digitalocean/go-qemu` has
-  no release); no libvirt. Machine type `q35`, UEFI firmware (OVMF with
-  Secure Boot) found through the firmware descriptors in
-  `/usr/share/qemu/firmware/`; servers of the EL8 images (rocky-8,
-  alma-8 and snapshots of them) start with legacy BIOS (SeaBIOS) because
-  their boot chain fails under current OVMF builds (E67, E68), disks in qcow2 made with `qemu-img`.
+  no release); no libvirt. Machine type `q35`. Servers start with
+  legacy BIOS (SeaBIOS, part of the QEMU packages), as Hetzner's x86
+  cloud servers do; every catalog image boots that way (E68). The
+  appliance starts with UEFI firmware (OVMF with Secure Boot) found
+  through the firmware descriptors in `/usr/share/qemu/firmware/`. On
+  Windows every VM stays on UEFI, because Hyper-V's generation 2 offers
+  nothing else. Disks in qcow2 made with `qemu-img`.
   Minimum QEMU version: 6.2 (E49: every QMP command hlab needs works
   on 6.2 and 7.2); `qemu-img` is a package of its own on Arch.
 - Go modules added on Linux: `github.com/godbus/dbus/v5` v5.2.4
@@ -273,7 +275,7 @@ appear here, only names.
   `uv`, ansible-core and the collection in WSL2 — versions as in "Stack".
 - Internet access for image, ISO, package and OpenAPI downloads.
 - Linux development machine (milestone 2): CachyOS or Arch, x64, with
-  `/dev/kvm`, nested virtualization on, QEMU, the OVMF firmware, a
+  `/dev/kvm`, nested virtualization on, QEMU, the OVMF firmware (for the appliance), a
   desktop session with a session bus; at least 16 GB RAM and 150 GB free
   disk (the distribution runs keep one image per distribution). Tools:
   Go, Node.js, Task (the Arch package `go-task`, whose binary is

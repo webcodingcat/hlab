@@ -32,6 +32,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-12 Servers start with legacy BIOS on Linux hosts
+
+- Type: change
+- Phase: change
+- What: On QEMU hosts every server starts with SeaBIOS instead of OVMF (new requirement LNX-09, phase 39), the appliance keeps UEFI, and Windows hosts stay on UEFI as the stated exception; a server created with UEFI is switched at its next start and boots fresh then, losing a saved state (no Linux version is released, so only development clouds have such servers); this replaces the rule of Q30 that only the EL8 images start with BIOS.
+- Why: The user wants hlab as close to Hetzner as possible, measured on a Hetzner x86 cloud server that it boots with BIOS (no `/sys/firmware/efi`), and every catalog image boots with SeaBIOS (E68); Hyper-V's generation 2 offers only UEFI.
+- Cost of change: low
+
 ## 2026-12-12 Volume link also from a QEMU NAA identifier
 
 - Type: decision
@@ -62,14 +70,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 32
 - What: AttachDisk succeeds without a change when the same path is already at that LUN, also on a saved VM, as on Hyper-V.
 - Why: the volume module attaches every volume again at cloud start.
-- Cost of change: low
-
-## 2026-12-12 EL8 images start with legacy BIOS on QEMU hosts
-
-- Type: decision
-- Phase: phase 32
-- What: On QEMU hosts servers of an image with os_flavor rocky or alma and os_version 8 (also snapshots and backups of such servers) start with SeaBIOS and a VGA device instead of OVMF; every other image stays on UEFI with Secure Boot; Hyper-V is unchanged; the choice sits in one function so it can be widened.
-- Why: the user's answer to Q30: EL8's shim and kernel crash under current OVMF builds (E67) and boot under SeaBIOS (E68).
 - Cost of change: low
 
 ## 2026-12-11 LNX-02 checked by the existing suite rows on Linux

@@ -332,8 +332,9 @@ package.
 - LNX-04 the DNS zone and reverse DNS rows of the suite pass on the Linux host (goal 2) [e2e]
 - LNX-05 the console, storage box, fault injection and MCP rows of the suite pass on the Linux host (goals 2, 5, 6) [e2e]
 - LNX-06 the client rows of the suite pass on the Linux host with hcloud, OpenTofu and Ansible running on the host itself (goal 1) [e2e]
-- LNX-07 the cloud refuses to start and names what is missing when KVM is not usable, QEMU or the UEFI firmware is not installed or too old, or the host has no name server hlab could pass foreign names to (goal 3) [unit]
+- LNX-07 the cloud refuses to start and names what is missing when KVM is not usable, QEMU or the UEFI firmware (for the appliance) is not installed or too old, or the host has no name server hlab could pass foreign names to (goal 3) [unit]
 - LNX-08 a cloud state written on one host system is not opened on the other; the service says so instead of starting with it (goal 3) [unit]
+- LNX-09 on the Linux host every server starts with legacy BIOS, as Hetzner's x86 cloud servers do, whatever its image, snapshot or backup and also when it was created before this rule (goal 2) [unit]
 
 ### Name resolution on Linux (`LDNS`)
 
@@ -613,6 +614,7 @@ What the target vision in IDEA.md will need, not built yet.
 | REL-04 | 31 | x |
 | LNX-02 | 32 | x |
 | LLIFE-04 | 32 | x |
+| LNX-09 | 39 | |
 | LNX-03 | 33 | |
 | LFW-01 | 33 | |
 | LFW-02 | 33 | |

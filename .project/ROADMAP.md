@@ -15,6 +15,11 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 31 Cloud starts on Linux (LNX-01, LNX-07, LNX-08, LLIFE-01, LLIFE-03, REL-04)
 - [x] B5 Backlog
 - [x] 32 Servers and disks on QEMU (LNX-02, LLIFE-04)
+- [ ] 39 Servers start with BIOS on Linux. Requirements: LNX-09. Depends on: 32.
+      Success criteria:
+      1. On the Linux host every server starts with legacy BIOS, also servers that exist already and servers from snapshots and backups; the appliance and Windows hosts stay on UEFI.
+      2. The server, image, ISO, rescue, snapshot, backup and volume rows and save and resume pass on the Linux host as before.
+      3. `docs/deviations.md`, `docs/development/setup-linux.md` and `docs/development/components.md` describe the boot mode per host system.
 - [ ] 33 Networks and the host firewall. Requirements: LNX-03, LFW-01, LFW-02, LFW-03. Depends on: 32.
       Success criteria:
       1. Private networks, firewalls, load balancers and floating IPs work as on Windows.
