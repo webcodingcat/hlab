@@ -169,7 +169,7 @@ func (m *Module) changeMachine(ctx context.Context, stor *store.Store, project s
 	}); err != nil {
 		return err
 	}
-	if err := p.SetVM(ctx, name, m.vmSpec(name, id, typ.Cores, int64(typ.Memory*1024), rec.Image)); err != nil {
+	if err := p.SetVM(ctx, name, m.vmSpec(name, id, typ.Cores, int64(typ.Memory*1024))); err != nil {
 		return err
 	}
 	if diskGB > rec.PrimaryDiskSize {

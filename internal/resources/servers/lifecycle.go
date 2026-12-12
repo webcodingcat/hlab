@@ -162,6 +162,7 @@ func (m *Module) Restore(ctx context.Context, behaviour string) error {
 		if st != platform.StateOff && st != platform.StateSaved {
 			continue
 		}
+		st = m.switchToBIOS(ctx, r, name, st)
 		if err := m.d.Platform.SetStopAction(ctx, name, action); err != nil {
 			slog.Warn("set VM stop action at restore", "vm", name, "err", err)
 		}
@@ -179,6 +180,36 @@ func (m *Module) Restore(ctx context.Context, behaviour string) error {
 	}
 	m.swapDueSeeds(ctx)
 	return nil
+}
+
+// switchToBIOS moves a server whose VM is recorded with UEFI firmware (made
+// by an older build) to legacy BIOS and returns the VM's state afterwards. A
+// saved state is dropped; the following start is a boot.
+func (m *Module) switchToBIOS(ctx context.Context, r Record, name string, st platform.VMState) platform.VMState {
+	bm, ok := m.d.Platform.(platform.BootModer)
+	if !ok {
+		return st
+	}
+	if legacy, err := bm.LegacyBIOS(ctx, name); err != nil || legacy {
+		return st
+	}
+	typ, err := m.recordType(r)
+	if err != nil {
+		slog.Error("switch server to BIOS", "id", r.ID, "err", err)
+		return st
+	}
+	if st == platform.StateSaved {
+		if err := m.d.Platform.Power(ctx, name, platform.PowerStop); err != nil {
+			slog.Error("drop saved state for BIOS switch", "id", r.ID, "err", err)
+			return st
+		}
+	}
+	if err := m.d.Platform.SetVM(ctx, name, m.vmSpec(name, r.ID, typ.Cores, int64(typ.Memory*1024))); err != nil {
+		slog.Error("switch server to BIOS", "id", r.ID, "err", err)
+		return st
+	}
+	slog.Info("server switched to legacy BIOS", "id", r.ID, "vm", name, "saved state dropped", st == platform.StateSaved)
+	return platform.StateOff
 }
 
 // swapDueSeeds swaps the seed of every server with seed_due, as an hlabd

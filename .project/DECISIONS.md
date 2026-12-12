@@ -32,6 +32,46 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-12 Optional platform interface for a VM's boot mode
+
+- Type: decision
+- Phase: phase 39
+- What: `platform.BootModer` with `LegacyBIOS(ctx, name) (bool, error)` is an optional interface, type-asserted like `platform.Console`, implemented by QEMU and the test fake, not by Hyper-V.
+- Why: Restore must find servers still on UEFI without changing any existing platform method.
+- Cost of change: low
+
+## 2026-12-12 UEFI servers switched to BIOS at the next cloud start
+
+- Type: assumption
+- Phase: phase 39
+- What: A server still recorded with UEFI firmware on a QEMU host is stopped (dropping a saved state, logged with its name), switched to SeaBIOS and booted fresh when the cloud restores it at start.
+- Why: Restore is the one place every existing server passes; only development clouds of phase 32 have such servers.
+- Cost of change: low
+
+## 2026-12-12 Storage VM keeps UEFI on Linux hosts
+
+- Type: assumption
+- Phase: phase 39
+- What: The storage VM that holds storage boxes keeps UEFI like the appliance; only servers start with BIOS.
+- Why: It is not a server that users see, and LNX-09 speaks of servers.
+- Cost of change: low
+
+## 2026-12-12 No startup check for SeaBIOS
+
+- Type: assumption
+- Phase: phase 39
+- What: hlab does not check for the SeaBIOS firmware at start; a missing one fails the server start with QEMU's own error.
+- Why: SeaBIOS ships with the QEMU packages every supported distribution installs.
+- Cost of change: low
+
+## 2026-12-12 LNX-09 checked by the existing Linux suite rows
+
+- Type: assumption
+- Phase: phase 39
+- What: Phase 39 adds no end-to-end row; the existing LNX-02 rows (server, image, ISO, rescue, snapshot, backup, volume, save and resume) rerun on the Linux host prove it.
+- Why: Those rows already exercise every server operation the boot mode touches.
+- Cost of change: low
+
 ## 2026-12-12 Servers start with legacy BIOS on Linux hosts
 
 - Type: change

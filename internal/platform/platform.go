@@ -16,7 +16,7 @@ type Platform interface {
 	// switch is no error.
 	DeleteSwitch(ctx context.Context, name string) error
 	CreateVM(ctx context.Context, spec VMSpec) error
-	SetVM(ctx context.Context, name string, spec VMSpec) error // cpu, ram (stopped only)
+	SetVM(ctx context.Context, name string, spec VMSpec) error // cpu, ram, LegacyBIOS (stopped only)
 	DeleteVM(ctx context.Context, name string) error
 	// SetStopAction sets only the VM's automatic stop action, the action
 	// the host applies to it when Windows shuts down. Hyper-V refuses a
@@ -64,6 +64,14 @@ type Platform interface {
 	HostResources(ctx context.Context) (Resources, error)
 	// DiskFormat is the format of every disk file: "vhdx" or "qcow2".
 	DiskFormat() string
+}
+
+// BootModer is an optional extension of Platform: hlabd type-asserts it.
+// platform/qemu and platformtest.Fake implement it; Hyper-V does not.
+type BootModer interface {
+	// LegacyBIOS reports whether VM name is recorded to boot with legacy
+	// BIOS. NotFound when the VM does not exist.
+	LegacyBIOS(ctx context.Context, name string) (bool, error)
 }
 
 // Console is an optional extension of Platform: hlabd type-asserts it.

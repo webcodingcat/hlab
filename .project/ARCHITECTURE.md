@@ -277,6 +277,11 @@ Inside `hlabd` (Go packages under `internal/`):
       HostResources(ctx) (Resources, error)              // RAM, logical cores, free disk in data folder
   }
 
+  // optional, detected by type assertion; implemented by platform/qemu (from vm.json) and platformtest.Fake, not by Hyper-V:
+  type BootModer interface {
+      LegacyBIOS(ctx, name string) (bool, error) // the VM's recorded boot mode; servers.Restore switches a server still on UEFI
+  }
+
   type SwitchSpec struct { Name string; PVLANPrimary, PVLANSecondary int } // internal switch; host adapter isolated
   type VMSpec struct {
       Name        string // "hlab-server-<id>", "hlab-appliance", "hlab-storage"
@@ -1473,9 +1478,10 @@ counterpart named here.
   `q35` again when that type is gone, E65), UEFI from the firmware descriptors
   (VMs with `LegacyBIOS` start with SeaBIOS and a VGA device and have no
   variable store, E68; the servers module sets it for every server, also
-  from a snapshot or backup, and a server recorded with UEFI is switched at
-  its next start: a state saved under the old firmware and the variable
-  store are deleted and the server boots fresh), preferring
+  from a snapshot or backup, and a server recorded with UEFI is switched by
+  `servers.Restore` at cloud start: a state saved under the old firmware and
+  the variable store are deleted and the server boots fresh; a stopped one
+  stays off), preferring
   Secure Boot with enrolled keys, then Secure Boot, then plain UEFI (Arch
   ships no firmware with enrolled keys, so Secure Boot is not enforced
   there; a status note says so, the cloud starts, E49), virtio-scsi for disks and DVD drives
