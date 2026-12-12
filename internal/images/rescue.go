@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 )
@@ -37,5 +38,20 @@ func (s *Store) EnsureRescue(ctx context.Context) (string, error) {
 	if err := s.opts.PrepareRescue(ctx, base, dst); err != nil {
 		return "", fmt.Errorf("images: rescue base: %w", err)
 	}
+	s.removeOldRescue(dst)
 	return dst, nil
+}
+
+// removeOldRescue deletes the rescue bases of earlier preparations
+// (rescue-v<n> other than dst); one that cannot be removed stays.
+func (s *Store) removeOldRescue(dst string) {
+	old, _ := filepath.Glob(filepath.Join(s.opts.Dir, "rescue-v*."+s.format()))
+	for _, f := range old {
+		if f == dst {
+			continue
+		}
+		if err := os.Remove(f); err != nil {
+			slog.Warn("remove an old rescue base", "path", f, "err", err)
+		}
+	}
 }

@@ -44,6 +44,9 @@ type QMP struct {
 	qonce  sync.Once
 }
 
+// errQMPClosed is wrapped by the errors of calls on a closed connection.
+var errQMPClosed = errors.New("qmp connection closed")
+
 type qmpReply struct {
 	ret json.RawMessage
 	err error
@@ -159,7 +162,7 @@ func (q *QMP) read(r *bufio.Reader) {
 	}
 	q.closed = true
 	for id, ch := range q.pending {
-		ch <- qmpReply{err: fmt.Errorf("qmp connection closed: %w", q.err)}
+		ch <- qmpReply{err: fmt.Errorf("%w: %w", errQMPClosed, q.err)}
 		delete(q.pending, id)
 	}
 	q.mu.Unlock()
@@ -210,7 +213,7 @@ func (q *QMP) Execute(ctx context.Context, command string, args, reply any) erro
 	if q.closed {
 		err := q.err
 		q.mu.Unlock()
-		return fmt.Errorf("qmp connection closed: %w", err)
+		return fmt.Errorf("%w: %w", errQMPClosed, err)
 	}
 	q.nextID++
 	id := strconv.Itoa(q.nextID)
