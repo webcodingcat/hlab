@@ -32,6 +32,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-12 EL8 images start with legacy BIOS on QEMU hosts
+
+- Type: decision
+- Phase: phase 32
+- What: On QEMU hosts servers of an image with os_flavor rocky or alma and os_version 8 (also snapshots and backups of such servers) start with SeaBIOS and a VGA device instead of OVMF; every other image stays on UEFI with Secure Boot; Hyper-V is unchanged; the choice sits in one function so it can be widened.
+- Why: the user's answer to Q30: EL8's shim and kernel crash under current OVMF builds (E67) and boot under SeaBIOS (E68).
+- Cost of change: low
+
 ## 2026-12-11 LNX-02 checked by the existing suite rows on Linux
 
 - Type: decision

@@ -2159,3 +2159,25 @@ EFIShell, legacy loader, setup, network, storage, CPU hotplug, NX-for-stack
 and PCI MMIO ones). With `-cpu host,-nx` shim starts GRUB, then the EL8
 kernel's EFI stub fails with a write fault (ExceptionData 0x3). The other
 fourteen system images boot.
+
+## E68 EL8 images boot with legacy BIOS (SeaBIOS) on hlab's QEMU command line
+
+- Result: confirmed for rocky-8 and alma-8: boot, cloud-init seed, SSH, ISO boot by bootindex, rescue at SCSI target 1 LUN 0, save and resume, hot-added disk with wwn and block_resize; a display device is needed for the Debian 13 rescue image
+- Checked on: 2026-12-12, CachyOS, QEMU 11.1.4, seabios 1.17.0-2 (`/usr/share/qemu/bios-256k.bin`, loaded when no pflash is given), Rocky 8.10 and Alma 8.10 GenericCloud, Debian 13 generic as rescue base, no root
+- By: experiment
+- Status: valid
+
+Command line = hlab's UEFI one minus `pflash0=…,pflash1=…` and `smm=on` in
+`-machine`, minus `-global driver=cfi.pflash01,property=secure,value=on` and
+the four firmware `-blockdev` lines (no vars file), plus `-device VGA`
+(`bochs-display` works too). Without a display device the Debian 13 image
+resets in a loop after GRUB's "Booting" under SeaBIOS; EL8 boots without one.
+SSH after 17–22 s; `/sys/firmware/efi` absent. ISO: `blockdev-change-medium`,
+disk bootindex 1 first, cd bootindex 0, `system_reset` boots the ISO
+(`query-blockstats` read counters; this SeaBIOS prints nothing on serial or
+0x402); `eject` and reset boots the disk again. Rescue: qcow2 child of the
+Debian base, `device_add scsi-hd scsi-id=1 lun=0 bootindex=0` after the disk
+moved to 1, reset: rescue up after 16 s, also with 16 volumes at LUN 1–16;
+the server disk is `/dev/sda` only without volumes (Linux names disks in the
+order its parallel scan finishes). Save/resume as E64, `-device VGA` on both
+sides: `uptime -s` unchanged. Hot-add `wwn` must be a JSON number in QMP.
