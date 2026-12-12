@@ -84,7 +84,9 @@ Linux host (milestone 2; versions as of 2026-12-11, sources in
   over a Unix socket, written in the project: `digitalocean/go-qemu` has
   no release); no libvirt. Machine type `q35`, UEFI firmware (OVMF with
   Secure Boot) found through the firmware descriptors in
-  `/usr/share/qemu/firmware/`, disks in qcow2 made with `qemu-img`.
+  `/usr/share/qemu/firmware/`; servers of the EL8 images (rocky-8,
+  alma-8 and snapshots of them) start with legacy BIOS (SeaBIOS) because
+  their boot chain fails under current OVMF builds (E67, E68), disks in qcow2 made with `qemu-img`.
   Minimum QEMU version: 6.2 (E49: every QMP command hlab needs works
   on 6.2 and 7.2); `qemu-img` is a package of its own on Arch.
 - Go modules added on Linux: `github.com/godbus/dbus/v5` v5.2.4

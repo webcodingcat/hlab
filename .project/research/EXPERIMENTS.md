@@ -2141,3 +2141,51 @@ a save from 6.2 can never resume on 11.1 and needs a cold start.
 guest runs, `DEVICE_DELETED` follows within about 1 s. So: wait for the
 event matched on `data.device`, resend every few seconds up to a deadline
 that covers a boot, and call `netdev_del` only after the event.
+
+## E67 EL8 images do not boot under edk2-ovmf 202611
+
+- Result: refuted that rocky-8 and alma-8 boot on the development machine's firmware; no firmware switch or CPU flag fixes it
+- Checked on: 2026-12-11, CachyOS, QEMU 11.1.4, edk2-ovmf 202611 (`OVMF_CODE.secboot.4m.fd` and plain `OVMF_CODE.4m.fd`), Rocky 8.10 and Alma 8 GenericCloud images (shim 15.8, kernel 4.18), hlab's command line (q35, smm=on, virtio-scsi behind a root port), no root
+- By: experiment
+- Status: valid
+
+Serial output: `!!!! X64 Exception Type - 0E(#PF - Page-Fault)`, ExceptionData
+0x11 (instruction fetch), RIP at the loaded grubx64.efi base + 0x400: shim
+15.8 without NX_COMPAT jumps into GRUB, whose `.text` starts at 0x400, not on
+a page boundary, so the firmware keeps that page not executable.
+`-fw_cfg name=opt/org.tianocore/UninstallMemAttrProtocol,string=y` changes
+nothing: this x64 build has no such switch (its `opt/` switches are the
+EFIShell, legacy loader, setup, network, storage, CPU hotplug, NX-for-stack
+and PCI MMIO ones). With `-cpu host,-nx` shim starts GRUB, then the EL8
+kernel's EFI stub fails with a write fault (ExceptionData 0x3). The other
+fourteen system images boot.
+
+## E68 EL8 images boot with legacy BIOS (SeaBIOS) on hlab's QEMU command line
+
+- Result: confirmed for rocky-8 and alma-8: boot, cloud-init seed, SSH, ISO boot by bootindex, rescue at SCSI target 1 LUN 0, save and resume, hot-added disk with wwn and block_resize; a display device is needed for the Debian 13 rescue image
+- Checked on: 2026-12-12, CachyOS, QEMU 11.1.4, seabios 1.17.0-2 (`/usr/share/qemu/bios-256k.bin`, loaded when no pflash is given), Rocky 8.10 and Alma 8.10 GenericCloud, Debian 13 generic as rescue base, no root
+- By: experiment
+- Status: valid
+
+Command line = hlab's UEFI one minus `pflash0=…,pflash1=…` and `smm=on` in
+`-machine`, minus `-global driver=cfi.pflash01,property=secure,value=on` and
+the four firmware `-blockdev` lines (no vars file), plus `-device VGA`
+(`bochs-display` works too). Without a display device the Debian 13 image
+resets in a loop after GRUB's "Booting" under SeaBIOS; EL8 boots without one.
+SSH after 17–22 s; `/sys/firmware/efi` absent. ISO: `blockdev-change-medium`,
+disk bootindex 1 first, cd bootindex 0, `system_reset` boots the ISO
+(`query-blockstats` read counters; this SeaBIOS prints nothing on serial or
+0x402); `eject` and reset boots the disk again. Rescue: qcow2 child of the
+Debian base, `device_add scsi-hd scsi-id=1 lun=0 bootindex=0` after the disk
+moved to 1, reset: rescue up after 16 s, also with 16 volumes at LUN 1–16;
+the server disk is `/dev/sda` only without volumes (Linux names disks in the
+order its parallel scan finishes). Save/resume as E64, `-device VGA` on both
+sides: `uptime -s` unchanged. Hot-add `wwn` must be a JSON number in QMP.
+
+All other catalog images boot with the same SeaBIOS command line plus
+`-device VGA` (checked 2026-12-12, checksums verified, cloud-init seed
+applied, SSH, `/sys/firmware/efi` absent; seconds from QEMU start to SSH):
+debian-12 20, debian-13 18, ubuntu-22.04 21, ubuntu-24.04 19, ubuntu-26.04 22,
+centos-stream-9 21, centos-stream-10 21, alma-9 18, alma-10 17, rocky-9 21,
+rocky-10 26, opensuse-16 33, fedora-43 20, fedora-44 17. So every system image
+of the catalog boots with legacy BIOS on QEMU.

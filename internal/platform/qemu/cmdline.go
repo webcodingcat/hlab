@@ -44,11 +44,14 @@ func (p *Platform) cmdline(d *VMDef, taps []string, incoming string) ([]string, 
 	if fw.RequiresSMM {
 		machine = mt + ",smm=on,accel=kvm,pflash0=fwc,pflash1=fwv"
 	}
+	if d.LegacyBIOS {
+		machine = mt + ",accel=kvm"
+	}
 	a := []string{
 		"-name", d.Name,
 		"-machine", machine,
 	}
-	if fw.RequiresSMM {
+	if fw.RequiresSMM && !d.LegacyBIOS {
 		a = append(a, "-global", "driver=cfi.pflash01,property=secure,value=on")
 	}
 	a = append(a,
@@ -57,11 +60,19 @@ func (p *Platform) cmdline(d *VMDef, taps []string, incoming string) ([]string, 
 		"-smp", strconv.Itoa(d.CPUs),
 		"-nodefaults",
 		"-display", "none",
-		"-blockdev", "driver=file,filename="+fw.Code+",node-name=fwc-f,read-only=on",
-		"-blockdev", "driver="+fw.CodeFormat+",file=fwc-f,node-name=fwc,read-only=on",
-		"-blockdev", "driver=file,filename="+d.VarsFile+",node-name=fwv-f",
-		"-blockdev", "driver="+fw.VarsFormat+",file=fwv-f,node-name=fwv",
 	)
+	if d.LegacyBIOS {
+		// SeaBIOS is built in; the display device keeps Debian 13 images
+		// from resetting in a loop (E68).
+		a = append(a, "-device", "VGA")
+	} else {
+		a = append(a,
+			"-blockdev", "driver=file,filename="+fw.Code+",node-name=fwc-f,read-only=on",
+			"-blockdev", "driver="+fw.CodeFormat+",file=fwc-f,node-name=fwc,read-only=on",
+			"-blockdev", "driver=file,filename="+d.VarsFile+",node-name=fwv-f",
+			"-blockdev", "driver="+fw.VarsFormat+",file=fwv-f,node-name=fwv",
+		)
+	}
 	for i := 1; i <= rootPorts; i++ {
 		a = append(a, "-device", fmt.Sprintf("pcie-root-port,id=rp%d,bus=pcie.0,chassis=%d,slot=%d", i, i, i))
 	}
