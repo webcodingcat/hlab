@@ -614,7 +614,7 @@ What the target vision in IDEA.md will need, not built yet.
 | REL-04 | 31 | x |
 | LNX-02 | 32 | x |
 | LLIFE-04 | 32 | x |
-| LNX-09 | 39 | |
+| LNX-09 | 39 | x |
 | LNX-03 | 33 | |
 | LFW-01 | 33 | |
 | LFW-02 | 33 | |
