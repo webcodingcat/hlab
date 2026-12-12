@@ -684,6 +684,69 @@ func TestServers(t *testing.T) {
 		}
 	})
 
+	t.Run("LNX-09/spec", func(t *testing.T) {
+		// setup prepares what act uses (a server or an image ID); act makes
+		// the VM whose spec is checked.
+		for _, c := range []struct {
+			name  string
+			setup func(t *testing.T, env *apitest.Env) int64
+			act   func(t *testing.T, env *apitest.Env, ref int64)
+		}{
+			{"debian-13", nil, func(t *testing.T, env *apitest.Env, _ int64) {
+				createdServer(t, env, "deb", map[string]any{"image": "debian-13"})
+			}},
+			{"rocky-8", nil, func(t *testing.T, env *apitest.Env, _ int64) {
+				createdServer(t, env, "rocky", map[string]any{"image": "rocky-8"})
+			}},
+			{"snapshot", func(t *testing.T, env *apitest.Env) int64 {
+				src := createdServer(t, env, "snap-src", map[string]any{"image": "debian-13"})
+				return createImage(t, env, src, map[string]any{"type": "snapshot"})
+			}, func(t *testing.T, env *apitest.Env, img int64) {
+				createdServer(t, env, "from-snap", map[string]any{"image": fmt.Sprint(img)})
+			}},
+			{"backup", func(t *testing.T, env *apitest.Env) int64 {
+				src := createdServer(t, env, "backup-src", map[string]any{"image": "debian-13"})
+				runAction(t, env, src, "enable_backup", nil)
+				return createImage(t, env, src, map[string]any{"type": "backup"})
+			}, func(t *testing.T, env *apitest.Env, img int64) {
+				createdServer(t, env, "from-backup", map[string]any{"image": fmt.Sprint(img)})
+			}},
+			{"rebuild", func(t *testing.T, env *apitest.Env) int64 {
+				return createdServer(t, env, "rebuilt", map[string]any{"image": "debian-13"})
+			}, func(t *testing.T, env *apitest.Env, id int64) {
+				runAction(t, env, id, "rebuild", map[string]any{"image": "debian-13"})
+			}},
+			{"change_type", func(t *testing.T, env *apitest.Env) int64 {
+				id := createdServer(t, env, "migrated", map[string]any{"image": "debian-13"})
+				runAction(t, env, id, "poweroff", nil)
+				return id
+			}, func(t *testing.T, env *apitest.Env, id int64) {
+				runAction(t, env, id, "change_type", map[string]any{"server_type": "cx33", "upgrade_disk": false})
+			}},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				p := newRecPlatform()
+				env, _, _ := newImageEnv(t, p, nil)
+				var ref int64
+				if c.setup != nil {
+					ref = c.setup(t, env)
+				}
+				n := len(p.Fake.Calls())
+				c.act(t, env, ref)
+				calls := p.Fake.Calls()[n:]
+				specs := append(callsIn(calls, "CreateVM"), callsIn(calls, "SetVM")...)
+				if len(specs) == 0 {
+					t.Fatalf("%s made no CreateVM or SetVM call", c.name)
+				}
+				for _, s := range specs {
+					if !vmSpec(t, s).LegacyBIOS {
+						t.Errorf("%s: %s spec %+v, want LegacyBIOS true", c.name, s.Op, vmSpec(t, s))
+					}
+				}
+			})
+		}
+	})
+
 	t.Run("SRV-18/actions", func(t *testing.T) {
 		fake := platformtest.NewFake()
 		env, _, _ := newFakeEnv(t, fake, nil)

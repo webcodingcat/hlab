@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -262,8 +263,134 @@ func testLifecycle(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("LNX-09/restore", func(t *testing.T) {
+		p := &uefiPlatform{Fake: platformtest.NewFake(), uefi: map[string]bool{}}
+		env, mod, _ := newFakeEnv(t, p, shortHalt)
+		lc := lifecycleOf(t, mod)
+
+		saved := createdServer(t, env, "saved-uefi", nil)
+		savedVM := vmName(t, p.Fake)
+		stopped := createdServer(t, env, "stopped-uefi", nil)
+		stoppedVM := vmName(t, p.Fake)
+		runAction(t, env, stopped, "poweroff", nil)
+		bios := createdServer(t, env, "saved-bios", nil)
+		biosVM := vmName(t, p.Fake)
+		p.setUEFI(savedVM, stoppedVM)
+
+		if err := lc.Halt(lifeCtx(t), "save", false); err != nil {
+			t.Fatalf("Halt save: %v", err)
+		}
+		wantVMState(t, p.Fake, savedVM, platform.StateSaved)
+
+		n := len(p.Calls())
+		if err := lc.Restore(lifeCtx(t), "save"); err != nil {
+			t.Fatalf("Restore save: %v", err)
+		}
+		calls := p.Calls()[n:]
+
+		// The saved UEFI server: state dropped, switched, then booted.
+		stopAt, setAt, startAt := -1, -1, -1
+		for i, c := range calls {
+			switch {
+			case c.Op == "Power" && c.VM == savedVM && c.Arg == platform.PowerStop && stopAt < 0:
+				stopAt = i
+			case c.Op == "SetVM" && callVM(t, c) == savedVM:
+				setAt = i
+				if !vmSpec(t, c).LegacyBIOS {
+					t.Errorf("SetVM of the saved UEFI server: %+v, want LegacyBIOS true", vmSpec(t, c))
+				}
+			case c.Op == "Power" && c.VM == savedVM && c.Arg == platform.PowerStart:
+				startAt = i
+			}
+		}
+		if stopAt < 0 || setAt < stopAt || startAt < setAt {
+			t.Errorf("saved UEFI server: stop at %d, SetVM at %d, start at %d; want stop, SetVM, start in this order in %+v", stopAt, setAt, startAt, calls)
+		}
+		wantVMState(t, p.Fake, savedVM, platform.StateRunning)
+
+		// The stopped UEFI server: switched, stays off.
+		sets := 0
+		for _, c := range callsIn(calls, "SetVM") {
+			if callVM(t, c) == stoppedVM {
+				sets++
+				if !vmSpec(t, c).LegacyBIOS {
+					t.Errorf("SetVM of the stopped UEFI server: %+v, want LegacyBIOS true", vmSpec(t, c))
+				}
+			}
+		}
+		if sets == 0 {
+			t.Errorf("stopped UEFI server got no SetVM during Restore")
+		}
+		for _, op := range powerOps(calls, stoppedVM) {
+			if op == platform.PowerStart {
+				t.Errorf("stopped UEFI server was started during Restore: %v", powerOps(calls, stoppedVM))
+			}
+		}
+		wantVMState(t, p.Fake, stoppedVM, platform.StateOff)
+
+		// The server already on BIOS: no switch.
+		for _, c := range callsIn(calls, "SetVM") {
+			if callVM(t, c) == biosVM {
+				t.Errorf("server already on BIOS got SetVM %+v during Restore", vmSpec(t, c))
+			}
+		}
+		wantVMState(t, p.Fake, biosVM, platform.StateRunning)
+
+		tickWatch(t, mod)
+		for id, want := range map[int64]string{saved: "running", stopped: "off", bios: "running"} {
+			if got := getServer(t, env, id).Status; got != want {
+				t.Errorf("server %d status after Restore: %q, want %q", id, got, want)
+			}
+		}
+	})
 }
 
+// uefiPlatform is the fake platform on which the VMs named in uefi report
+// UEFI firmware until a SetVM with LegacyBIOS switches them.
+type uefiPlatform struct {
+	*platformtest.Fake
+	mu   sync.Mutex
+	uefi map[string]bool
+}
+
+func (u *uefiPlatform) setUEFI(vms ...string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for _, vm := range vms {
+		u.uefi[vm] = true
+	}
+}
+
+func (u *uefiPlatform) LegacyBIOS(ctx context.Context, name string) (bool, error) {
+	if _, err := u.Fake.State(ctx, name); err != nil {
+		return false, err
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return !u.uefi[name], nil
+}
+
+func (u *uefiPlatform) SetVM(ctx context.Context, name string, spec platform.VMSpec) error {
+	if err := u.Fake.SetVM(ctx, name, spec); err != nil {
+		return err
+	}
+	if spec.LegacyBIOS {
+		u.mu.Lock()
+		delete(u.uefi, name)
+		u.mu.Unlock()
+	}
+	return nil
+}
+
+// callVM is the VM of a call that carries a VM spec.
+func callVM(t *testing.T, c platformtest.Call) string {
+	t.Helper()
+	if c.VM != "" {
+		return c.VM
+	}
+	return vmSpec(t, c).Name
+}
 
 func shortHalt(d *servers.Deps) { d.HaltTimeout = haltTimeout }
 
