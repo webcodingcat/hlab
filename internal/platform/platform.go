@@ -114,6 +114,9 @@ type VMSpec struct {
 	DynamicMemory bool   // dynamic memory, minimum DynamicMemoryMinMB; false: static
 	Folder        string // VM configuration folder in the data folder
 	StopAction    StopAction
+	// LegacyBIOS: boot with legacy BIOS where the platform offers it;
+	// Hyper-V ignores it. SetVM may change it on a stopped VM.
+	LegacyBIOS bool
 }
 
 // DynamicMemoryMinMB is the minimum memory of a VM with dynamic memory.
