@@ -277,6 +277,11 @@ Inside `hlabd` (Go packages under `internal/`):
       HostResources(ctx) (Resources, error)              // RAM, logical cores, free disk in data folder
   }
 
+  // optional, detected by type assertion; implemented by platform/qemu (from vm.json) and platformtest.Fake, not by Hyper-V:
+  type BootModer interface {
+      LegacyBIOS(ctx, name string) (bool, error) // the VM's recorded boot mode; servers.Restore switches a server still on UEFI
+  }
+
   type SwitchSpec struct { Name string; PVLANPrimary, PVLANSecondary int } // internal switch; host adapter isolated
   type VMSpec struct {
       Name        string // "hlab-server-<id>", "hlab-appliance", "hlab-storage"
