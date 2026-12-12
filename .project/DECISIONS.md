@@ -32,6 +32,38 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-12 Volume link also from a QEMU NAA identifier
+
+- Type: decision
+- Phase: phase 32
+- What: The guest helper `hlab-volume-id` also accepts an 8-byte NAA designator with prefix 0x5000, so hot-attached volumes on QEMU get /dev/disk/by-id/scsi-0HC_Volume_<id>; Hyper-V volumes keep the MSFT designator check.
+- Why: QEMU's NAA identifier has no room for the Hyper-V mark.
+- Cost of change: low
+
+## 2026-12-12 Rescue base carries BIOS boot code, version 3
+
+- Type: decision
+- Phase: phase 32
+- What: The rescue base preparation runs grub-install --target=i386-pc in the image when it has /usr/lib/grub/i386-pc, the base is cached as rescue-v3 so existing installs prepare it again, and older bases stay because rescue disks may still use them; the disk-order script finds the rescue disk at LUN 63 or at target 1 LUN 0.
+- Why: EL8 servers start with BIOS and hung at GRUB's rescue prompt with the old base.
+- Cost of change: low
+
+## 2026-12-12 A QEMU process that is ending counts as off
+
+- Type: decision
+- Phase: phase 32
+- What: When QEMU closed its control connection, the platform waits up to 5 s for the process to end; then shutdown, reboot, resume and save succeed, and reset and pause report that the VM is not running.
+- Why: a reboot of a server in rescue sometimes failed with a closed connection (SRV-11).
+- Cost of change: low
+
+## 2026-12-12 Attaching an already attached disk is a no-op on QEMU
+
+- Type: decision
+- Phase: phase 32
+- What: AttachDisk succeeds without a change when the same path is already at that LUN, also on a saved VM, as on Hyper-V.
+- Why: the volume module attaches every volume again at cloud start.
+- Cost of change: low
+
 ## 2026-12-12 EL8 images start with legacy BIOS on QEMU hosts
 
 - Type: decision
