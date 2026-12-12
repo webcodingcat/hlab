@@ -105,6 +105,10 @@ about 11 to 25 seconds. A server created with an earlier HLab version
 keeps its own netplan settings for a private network through such a cut
 only after a rebuild.
 
+On a Linux host, a saved server whose saved state cannot be resumed (for
+example after a QEMU update that dropped its machine type, or an unreadable
+state file) boots fresh instead; the log says why.
+
 Primary and floating IPv4 addresses come from the local public range. A
 floating IPv4 reaches its server through the server's public IPv4; as at
 Hetzner, you configure it in the guest yourself. IPv6 primary and
