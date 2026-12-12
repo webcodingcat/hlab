@@ -172,7 +172,7 @@ func (m *Module) rebuildMachine(ctx context.Context, stor *store.Store, project 
 	if err != nil {
 		return err
 	}
-	if err := p.SetVM(ctx, name, m.vmSpec(name, id, typ.Cores, int64(typ.Memory*1024), rec.Image)); err != nil {
+	if err := p.SetVM(ctx, name, m.vmSpec(name, id, typ.Cores, int64(typ.Memory*1024))); err != nil {
 		return err
 	}
 	for _, f := range []string{m.diskPath(id), m.seedPath(id)} {
