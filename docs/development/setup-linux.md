@@ -2,9 +2,15 @@
 
 How to build HLab from source on a Linux host and register its development
 service. The Windows setup is in [Developer setup](setup.md). On Linux
-hlabd runs virtual machines with QEMU and KVM; the server console on QEMU,
-the CA trust (`hlab ca trust`) and the tray program are not available there
-yet.
+hlabd runs virtual machines with QEMU and KVM. Servers, images, ISOs,
+rescue, snapshots, backups, volumes and save and resume work there. Not
+available yet: internet access from servers, the server console, disk
+compaction, the CA trust (`hlab ca trust`) and the tray program.
+
+Servers of rocky-8 and alma-8 (and snapshots and backups of them) start
+with legacy BIOS (SeaBIOS) on QEMU, because their boot loader and kernel
+crash under current OVMF builds. All other images start with UEFI and
+Secure Boot.
 
 ## Tools
 

@@ -55,6 +55,8 @@ showing `running`.
 The system images are Hetzner's except debian-11; each is downloaded
 the first time a server uses it, which takes a while. Rocky Linux 10,
 AlmaLinux 10 and CentOS Stream 10 need a host CPU with x86-64-v3 (AVX2).
+On a Linux host, rocky-8 and alma-8 start with legacy BIOS instead of UEFI;
+the same holds for their snapshots and backups.
 No image creates a default user such as `ubuntu`, so only root and the
 users from your user data can log in. fedora-43 stays usable after its
 removal date, 2027-02-09, until an HLab release drops it. A snapshot is taken while the server keeps running and is

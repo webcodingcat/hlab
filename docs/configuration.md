@@ -460,3 +460,4 @@ volumes, snapshots and backups, appliance and storage disks) keep the `.vhdx`
 names of [Data folder](#data-folder) on Linux, but they hold qcow2 images.
 On Linux the definition of a QEMU VM (`vm.json`, with its firmware variable
 store) is in `/var/lib/hlab-dev/vms/<name>/`, not in the data folder.
+Local users can read the data folder.
