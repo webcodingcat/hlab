@@ -1544,8 +1544,10 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   the OVMF code file in the data folder, made once per version of the
   firmware descriptor, and one VARS file per VM), one
   `virtio-scsi-pci` controller, QMP on a Unix socket in the VM's
-  folder, VNC on a Unix socket there (`password=on`). hlabd starts the
-  guest with `cont`. The firmware files are read from the descriptors
+  folder (`-object monitor-qmp`, since `-mon` is deprecated), VNC on a
+  Unix socket there (`password=on`). hlabd starts the guest with `cont`.
+  Guests run without Secure Boot on Linux, as Hetzner's servers do: Arch
+  ships no firmware variables with enrolled keys (E55). The firmware files are read from the descriptors
   in `/usr/share/qemu/firmware/`.
 - A small QMP client of our own (`platform/qemu/qmp`): greeting,
   `qmp_capabilities`, commands by `id`, events demultiplexed by a reader
@@ -1561,7 +1563,11 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 - Devices: disks are `scsi-hd` on `scsi0.0` with `scsi-id=0,lun=<lun>`
   and `-blockdev` nodes (qcow2 over file, `discard=unmap`); the DVD slots
   are `scsi-cd` at LUN 100 (cidata) and 101 (user ISO), kept apart from
-  disk LUNs; NICs are `virtio-net-pci` on pre-created `pcie-root-port`s
+  disk LUNs; the rescue disk is not a SCSI disk on Linux: the firmware
+  boots only LUNs 0-7 (E52), so `AttachDisk` with the rescue LUN 63
+  attaches it as `virtio-blk` on a reserved root port with
+  `bootindex=0` (the guest sees `/dev/vda`, the server disk stays the
+  first SCSI disk); NICs are `virtio-net-pci` on pre-created `pcie-root-port`s
   (hot-plug needs them), each on a TAP device the platform creates.
   Hot-add and hot-remove are `blockdev-add`/`device_add` and
   `device_del` (wait for `DEVICE_DELETED`) then `blockdev-del`/`netdev_del`.
@@ -1581,11 +1587,13 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 - Power: `PowerStop` is `quit`, `PowerShutdown` `system_powerdown`,
   `PowerReset` `system_reset`, `PowerPause`/`PowerResume` `stop`/`cont`.
   `PowerSave` is `stop`, `migrate` to `<vm folder>/state` (file channel,
-  `multifd` and `mapped-ram`), `quit`; `PowerStart` of a Saved VM starts
+  `multifd` and `mapped-ram`, written as `state.tmp` and renamed when
+  complete), `quit`; `PowerStart` of a Saved VM starts
   QEMU with `-incoming defer`, runs `migrate-incoming` and `cont` and
   deletes the state file. A state whose recorded accelerator, CPU model
-  or machine type no longer fits, or whose load fails, is deleted and the
-  VM boots from its disk; `Power` returns `platform.ErrStateDiscarded`
+  or machine type no longer fits, or whose load fails (a `failed` migration status, or the
+  QEMU process ending, which a damaged file causes, E54), is deleted and
+  the VM boots from its disk; `Power` returns `platform.ErrStateDiscarded`
   next to success, which the servers module writes to the log and the
   status message (LLIFE-04). `SetStopAction` is a no-op: at a host
   shutdown hlabd gets SIGTERM and runs the same stop as `hlab cloud stop`.
@@ -1600,8 +1608,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   default VLAN, the appliance's public port not isolated, private ports
   `isolated on` with `pvid <vlan> untagged`, the appliance's trunk port
   not isolated with VLANs 2-4092 tagged. Isolation holds per port across
-  VLANs, so `DenyMACs` is not needed. A table `bridge <tag>` in nftables
-  drops frames from a guest port whose source MAC is not the port's.
+  VLANs, so `DenyMACs` is not needed (E50). A table `bridge <tag>` in
+  nftables drops, in the prerouting hook, frames from a guest port whose
+  source MAC is not the port's.
   All through `vishvananda/netlink` and `google/nftables`.
 
 ### hostnet/linux
@@ -1619,7 +1628,12 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   therefore listens on `127.0.0.1:8780` and `:8781`, and
   `transit.Addrs.APIListen` for the agent is `10.0.2.2:8780`. The NIC is
   part of the appliance's `VMSpec` (`UserNet bool`, Linux only); the
-  agent takes uplink and proxy target from its seed as before.
+  agent takes uplink and proxy target from its seed as before. With an
+  uplink of this kind the agent masquerades the guests' traffic on it
+  and drops every forwarded packet to the user network itself
+  (`10.0.2.0/24`), so no guest reaches a service on the host's loopback,
+  hlabd's listeners included (E49); only the agent's own proxy connects
+  there.
 - `Check`: range collision as on Windows; the other profile running;
   missing prerequisites (`qemu_missing`, `qemu_img_missing`,
   `firmware_missing`, `kernel_feature_missing` for bridge VLAN filtering
@@ -1643,9 +1657,11 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
      `Down` or the next start restores it exactly. All names go through
      the appliance, which forwards what is not hlab's.
   `DNSServers` reads the real upstream servers before anything is
-  changed (resolved's `/run/systemd/resolve/resolv.conf`, else
-  `/etc/resolv.conf`), leaves out the stub and hlab itself, and maps a
-  loopback server to `10.0.2.2`.
+  changed. In mode `resolved` it returns `10.0.2.3`, the user network's
+  own forwarder to the host's resolver. In the other modes, where the
+  host's resolver file points to hlab while the cloud runs, it returns
+  the servers that file named before, a server on `127.0.0.1` as
+  `10.0.2.2`.
   The package ships `/usr/lib/NetworkManager/conf.d/90-hlab.conf` that
   makes NetworkManager leave hlab's links alone.
 - `TrustCA`: writes or removes
@@ -1721,7 +1737,10 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `/usr/lib/tmpfiles.d/hlab.conf` (the folders with their modes), the
   NetworkManager file, `/usr/share/applications/hlab-tray.desktop` and
   the icon. `settings.toml` is created by hlabd when missing, not shipped.
-- `post_install` prints how to join the group; `pre_remove` runs `hlabd
+- `post_install` prints how to join the group (the group itself is
+  created by the sysusers hook after it, E58); a failing `pre_remove`
+  does not stop pacman, so the cleanup reports what it could not remove
+  and the printed command covers it; `pre_remove` runs `hlabd
   uninstall-cleanup` (data kept); `post_remove` prints `sudo rm -rf
   /etc/hlab /var/lib/hlab /var/log/hlab`. An upgrade runs neither; the
   running cloud keeps its old binary until it is stopped.

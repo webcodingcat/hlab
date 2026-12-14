@@ -31,6 +31,22 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
+
+- Type: decision
+- Phase: spec
+- What: on Linux guests boot UEFI without Secure Boot; the rescue disk is a virtio-blk device with `bootindex=0` (`/dev/vda`) instead of a SCSI disk at LUN 63; the agent masquerades guest traffic on the user-mode uplink and drops forwarded packets to `10.0.2.0/24`; a saved state is written to `state.tmp` and renamed, and a QEMU process that ends while loading counts as a failed load.
+- Why: the feasibility check found that Arch ships no firmware variables with enrolled keys (E55), that OVMF boots only LUNs 0-7 (E52), that guests could otherwise reach the host's loopback services through the appliance (E49), and that a truncated state file crashes QEMU (E54); Hetzner's servers run without Secure Boot as well.
+- Cost of change: medium
+
+## 2026-12-14 Windows end-to-end tests run twice in milestone 2
+
+- Type: decision
+- Phase: spec
+- What: the user runs the full Windows end-to-end tests after phase 31 and again in phase 38; `/wcc:project` stops Build after phase 31 for the first run.
+- Why: the user approved the draft that recommended two runs, so a break from the restructuring shows before seven more phases build on it.
+- Cost of change: low
+
 ## 2026-12-14 Linux stack draft: QMP client of our own, qemu-img, QEMU's VNC, bridge and TAP
 
 - Type: decision
