@@ -7,7 +7,8 @@ Goals and non-goals are in IDEA.md, the requirements in REQUIREMENTS.md.
 Versions as of 2026-11-18 (reasoning and sources in DECISIONS.md, "Stack").
 
 - Go 1.27.4 (`go.mod`: `go 1.27`, toolchain pinned) for hlabd, hlab,
-  hlab-tray (Windows/amd64) and hlab-agent (Linux/amd64).
+  hlab-tray (Windows/amd64 and, from milestone 2, Linux/amd64) and
+  hlab-agent (Linux/amd64).
 - Module or package name: Go module path `github.com/webcodingcat/hlab`;
   repository `https://github.com/webcodingcat/hlab`.
 - Go modules: `golang.org/x/sys` v0.50.0 (service, SCM, ACLs, virtdisk),
@@ -75,6 +76,28 @@ Fixed API answers:
   `vswitch subnets are not supported by HLab`.
 - `/datacenters`: as at Hetzner since 2026-10-01 (410 Gone, per the frozen
   description).
+
+### Linux host (milestone 2)
+
+Versions as of 2026-12-14 (`research/linux-host.md`, DECISIONS.md
+"Linux stack").
+
+- QEMU 11.1.4 (`qemu-system-x86` and `qemu-img` of Arch Linux and
+  CachyOS; `edk2-ovmf` 202611 comes with it), driven over QMP by a
+  client of our own; no libvirt. KVM of the running kernel when
+  available.
+- Go modules added for the Linux host: `github.com/godbus/dbus/v5`
+  v5.2.4 (systemd-resolved, systemd, logind); `vishvananda/netlink`
+  v1.3.1 and `google/nftables` v0.3.0, already used by hlab-agent, now
+  also in hlabd on Linux.
+- Tray: the same Wails v3.1.0, on Linux with GTK4 4.24 and WebKitGTK 6.0
+  2.54 (cgo, so the Linux tray is built on Linux).
+- Service integration of the package: systemd 262 unit, polkit 128 rule,
+  sysusers and tmpfiles entries; hlabd itself needs none of them.
+- Package: `PKGBUILD` with `makepkg` (pacman 7.1); in CI in the
+  `archlinux:base-devel` container on a GitHub-hosted Ubuntu runner.
+- Package test VM: the official Arch Linux cloud image
+  (`Arch-Linux-x86_64-cloudimg.qcow2`), downloaded and cached by the test.
 
 ## Server console
 
@@ -221,6 +244,20 @@ appear here, only names.
 - Go, Node.js, Task, WiX (as dotnet tool), hcloud, OpenTofu on the host;
   `uv`, ansible-core and the collection in WSL2 — versions as in "Stack".
 - Internet access for image, ISO, package and OpenAPI downloads.
+- Linux development machine (milestone 2): CachyOS or Arch Linux, x86-64,
+  KDE Plasma 6 under Wayland, `/dev/kvm` usable and nested virtualization
+  on (for the package test VM), at least 16 GB RAM and 100 GB free disk;
+  packages `qemu-system-x86`, `qemu-img`, `gtk4`, `webkitgtk-6.0`,
+  `polkit`, `base-devel`, `go`, `nodejs`, `npm`, `go-task`,
+  `golangci-lint`, `github-cli`, `hcloud`, `opentofu`, `ansible-core`
+  with the collection, `rsync`, `borg`, `smbclient`, `cifs-utils`,
+  `lftp`, and Playwright's Chromium; versions as in "Stack" where pinned.
+  Build targets on Linux: `bin/hlabd`, `bin/hlab`, `bin/hlab-tray`,
+  `bin/hlab-agent`; the Windows programs are cross-compiled for the
+  build check only (the Windows tray needs no cgo).
+- Windows machine with Hyper-V (as above) for the user's two runs of the
+  Windows end-to-end tests in milestone 2 (after phase 31 and in phase
+  38); phases never run there.
 - Elevated rights (administrator):
   - Operation: hlabd runs as `LocalSystem`; it creates virtual switches,
     host routes, forwarding, NAT and NRPT rules, which Windows allows only
@@ -242,6 +279,15 @@ appear here, only names.
   - A dev service that runs a binary from a user-writable folder as SYSTEM
     is acceptable only on a development machine; the developer guide says
     so.
+  - Linux: hlabd runs as root (bridge, TAP devices, routes, resolver,
+    trust store, QEMU). Once per machine the user runs
+    `sudo scripts/dev-setup.sh` (ARCHITECTURE.md "sysint/linux"), which
+    registers `hlabd-dev.service` and the group `hlab-dev` with the user
+    as member; the user logs in again so the group takes effect. After
+    that, phases build, start and stop the dev service and run all tests
+    without root rights. The package tests run as root only inside their
+    own test VM. A blocking host firewall is the user's to open with the
+    command hlab names.
 - The dev service (profile `dev`) and an installed hlab (profile `release`)
   may be installed on the same machine; their names, folders and host
   objects differ (ARCHITECTURE.md "Profiles"). Only one of their clouds runs
@@ -279,6 +325,12 @@ appear here, only names.
 
 - Repository `https://github.com/webcodingcat/hlab`, public, Apache-2.0
   (`LICENSE` in the root).
+- From phase 31: the same workflow also runs build, Go unit tests,
+  linter and frontend unit tests on a GitHub-hosted `ubuntu-latest`
+  runner for Linux (with the GTK4 and WebKitGTK development packages for
+  the tray), and from phase 37 the package build in the
+  `archlinux:base-devel` container; `release.yml` then also publishes
+  `hlab-X.Y.Z-1-x86_64.pkg.tar.zst`, listed in `SHA256SUMS.txt`.
 - CI: GitHub Actions on GitHub-hosted `windows-latest` runners, workflow
   `.github/workflows/ci.yml`, on every push to `main` and to a milestone
   branch `wcc/milestone-*` and every pull request against `main`: build (`task build`), Go unit tests (`task test`), linter
@@ -312,7 +364,10 @@ appear here, only names.
 - Notes: the message of the annotated tag, which `/wcc:project` writes;
   `release.yml` publishes it with `gh release create --notes-from-tag`
 - Done when: `gh release view vX.Y.Z` lists `hlab-X.Y.Z.msi`,
-  `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`
+  `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`, and from v0.2.0
+  `hlab-X.Y.Z-1-x86_64.pkg.tar.zst`
+- Before the tag of a version from v0.2.0 on: the user's full `task e2e`
+  on Windows and the full `task e2e` on Linux are green for the commit.
 
 ## Documentation
 
@@ -357,3 +412,10 @@ secrets").
   `api-coverage.md` (every endpoint hlab serves, every endpoint or
   behaviour that differs from Hetzner with its route, and every
   `unsupported_error`).
+- From milestone 2 every document covers both hosts (DOC-09): D1 gains
+  installation on Arch/CachyOS, the group `hlab`, removal and the delete
+  command; D3 the Linux paths; D4 a topic "Linux host" (no WSL2, names
+  without systemd-resolved, browsers and the trust switch, saved state
+  after a QEMU update, speed without KVM); D6 `setup.md` the Linux
+  machine and `dev-setup.sh`, `build-and-test.md` the end-to-end tests
+  against QEMU and the package tests, `releasing.md` the package.
