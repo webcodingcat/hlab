@@ -313,11 +313,81 @@ of IDEA.md rather than a numbered goal.
 - DOC-07 README and guides are understandable for their audience, and the help texts name only views and buttons that exist [manual]
 - DOC-08 `docs/development/release-checks.md` describes how to set up the two test VMs of the release checks with the repository's scripts, which the developer runs (Hyper-V, fresh Windows, nested virtualization; one with the development tools for the elevated installer suite, one without them for the user's flow), and what runs in which [manual]
 
+## Milestone 2
+
+The Linux host (Arch Linux and CachyOS, KDE Plasma, QEMU). "The end-to-end
+requirements of milestone 1 for X hold on a Linux host" means: the
+end-to-end tests of those categories pass unchanged in what they check
+against a cloud on Linux; requirements about WSL2, NRPT, `net use`, the
+Windows installer and Windows itself are left out, their Linux
+counterparts are listed here.
+
+### Two platforms (`PLAT`)
+
+- PLAT-01 the service, the management command and the tray build for Windows and for Linux from one code base, and the fast tests pass on both (goal 3) [none]
+- PLAT-02 after the restructuring for two platforms every end-to-end test of milestone 1 still passes on Windows with Hyper-V; the user runs them on a Windows machine (goal 2) [manual]
+- PLAT-03 a state written by v0.1.0 on Windows is read unchanged by the new version, without a migration (goal 3) [unit]
+
+### Linux host (`LHOST`)
+
+- LHOST-01 on Linux the cloud starts with QEMU alone, without libvirt, and uses KVM when `/dev/kvm` is usable (goal 2) [e2e]
+- LHOST-02 without KVM the cloud starts with emulation, `hlab cloud status` and the tray say that it runs slower, and a server boots and is reachable (goal 2) [e2e]
+- LHOST-03 on Linux the cloud refuses to start and names exactly what is missing when QEMU, `qemu-img`, the UEFI firmware or a needed kernel feature is not available (goal 3) [unit]
+- LHOST-04 the Linux host reaches the API at `http://api.hetzner.internal/v1` and a server via SSH, and a guest cannot reach another guest directly even with a hand-made route (goal 2) [e2e]
+- LHOST-05 on Linux servers reach the internet outbound while hlab changes neither the host's forwarding settings nor the configuration of the user's firewall (goal 2) [e2e]
+- LHOST-06 the end-to-end requirements of milestone 1 for catalog, servers, SSH keys, metadata and volumes hold on a Linux host (goal 2) [e2e]
+- LHOST-07 the end-to-end requirements of milestone 1 for private networks, primary and floating IPs, reverse DNS, firewalls, load balancers, certificates and DNS zones hold on a Linux host, with the host in place of host and WSL2 (goal 2) [e2e]
+- LHOST-08 the end-to-end requirements of milestone 1 for the server console, fault injection, Storage Boxes and the MCP server hold on a Linux host (goals 2, 5, 6) [e2e]
+- LHOST-09 when a firewall of the host (ufw, firewalld) blocks hlab, cloud start names the firewall and the command that allows hlab, and changes nothing itself (goal 3) [unit]
+- LHOST-10 the Linux host mounts a box's share `backup` and a subaccount's share over SMB and reads and writes them (goal 2) [e2e]
+
+### Linux names and trust (`LDNS`)
+
+- LDNS-01 with systemd-resolved, names of hlab zones and `*.hetzner.internal` resolve on the host while the cloud runs, all other names keep their resolver, and stop removes the entries (goals 2, 4) [e2e]
+- LDNS-02 hlab detects how the host resolves names in the order systemd-resolved, NetworkManager, resolvconf, plain `/etc/resolv.conf`, and uses the first that applies (goal 3) [unit]
+- LDNS-03 where the host cannot split by domain, `/etc/resolv.conf` points to hlab while the cloud runs, hlab forwards all other names, and stop (or the next start after a crash) restores the file exactly (goal 4) [unit]
+- LDNS-04 the trust switch adds the hlab CA to the trust store of the Linux system and removes it again (goal 2) [e2e]
+
+### Linux lifecycle and rights (`LLIFE`)
+
+- LLIFE-01 a member of the group `hlab` starts and stops the cloud and uses `hlab` and the tray without a password (goal 3) [e2e]
+- LLIFE-02 for a user outside the group `hlab`, `hlab` and the tray name the group and the command to join it, and `sudo hlab` works (goal 3) [unit]
+- LLIFE-03 on Linux stop with "save" saves the state of running servers and start resumes them, stop with "shutdown" shuts them down and start powers them on, and afterwards all resources still work (goal 3) [e2e]
+- LLIFE-04 a saved server state that cannot be loaded, for example after an update of QEMU, makes the server boot from its disk, and the action and the log say so (goal 3) [unit]
+- LLIFE-05 shutting the Linux machine down with a running cloud follows the stop behaviour; after the reboot the cloud is stopped (goal 3) [manual]
+- LLIFE-06 the cloud never starts with the Linux machine (goal 3) [none]
+- LLIFE-07 on Linux stopping the cloud removes the network interfaces, routes, DNS entries and firewall rules it added; starting adds them again (goal 4) [e2e]
+
+### Tray on Linux (`LUI`)
+
+- LUI-01 on KDE Plasma under Wayland the tray program starts, shows its icon with the cloud status in the system tray and opens its window (goal 3) [e2e]
+- LUI-02 every view of the tray console works against the service on Linux, checked through the same bridge the tray window uses (goal 3) [e2e]
+- LUI-03 the console window of the tray shows a server's screen on Linux and takes keyboard and mouse input (goal 2) [e2e]
+- LUI-04 tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland (goal 3) [manual]
+
+### Linux package (`LPKG`)
+
+- LPKG-01 `pacman -U` of the package file installs hlab with its dependencies on a fresh Arch Linux, creates the group `hlab` without members, adds a menu entry for the tray and prints how to join the group (goal 3) [e2e]
+- LPKG-02 installing a newer package over an older one keeps settings and state (goal 3) [e2e]
+- LPKG-03 `pacman -R` stops the cloud and removes VMs, network interfaces, routes, DNS entries, firewall rules, the service and the CA from the trust store; it keeps the user data and prints the one command that deletes them (goal 4) [e2e]
+- LPKG-04 after `pacman -R` and the printed command no file of hlab remains on the machine; only the group `hlab` stays, as is usual on Arch (goal 4) [e2e]
+- LPKG-05 a pushed tag `vX.Y.Z` also builds `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` in the hosted CI and publishes it with the Windows files and its checksum in the GitHub release (goal 3) [none]
+- LPKG-06 every push to `main` and to a milestone branch and every pull request against `main` runs build, fast tests and linter for Linux as well as for Windows, and from phase 37 the package build (goal 3) [none]
+
+### Clients on Linux (`LCLI`)
+
+- LCLI-01 on a Linux host each client passes the same per-resource runs as on Windows with only its endpoint changed, Ansible running natively (goal 1) [e2e]
+- LCLI-02 on a Linux host each client builds the example environment of the success criterion, it is reachable via SSH from the host, and the client deletes it completely (goal 1) [e2e]
+
+### Documentation (`DOC`)
+
+- DOC-09 README, guides and help texts say for every step that differs between Windows and Linux what to do on each: installation, the group `hlab`, removal, the known differences, and end-to-end tests against QEMU in the developer guide [manual]
+
 ## Later
 
 What the target vision in IDEA.md will need, not built yet.
 
-- LINUX-01 run hlab with the tray on Linux with KVM/libvirt
+- LINUX-02 run hlab on Linux distributions beyond Arch/CachyOS and on desktops beyond KDE Plasma
 
 ## Out of scope
 
@@ -531,3 +601,40 @@ What the target vision in IDEA.md will need, not built yet.
 | DOC-06 | all | x |
 | DOC-07 | all | x |
 | DOC-08 | 16 | x |
+| PLAT-01 | 31 |  |
+| PLAT-02 | 38 |  |
+| PLAT-03 | 31 |  |
+| LHOST-01 | 32 |  |
+| LHOST-02 | 33 |  |
+| LHOST-03 | 32 |  |
+| LHOST-04 | 32 |  |
+| LHOST-05 | 32 |  |
+| LHOST-06 | 33 |  |
+| LHOST-07 | 34 |  |
+| LHOST-08 | 35 |  |
+| LHOST-09 | 34 |  |
+| LHOST-10 | 35 |  |
+| LDNS-01 | 32 |  |
+| LDNS-02 | 34 |  |
+| LDNS-03 | 34 |  |
+| LDNS-04 | 34 |  |
+| LLIFE-01 | 37 |  |
+| LLIFE-02 | 37 |  |
+| LLIFE-03 | 33 |  |
+| LLIFE-04 | 33 |  |
+| LLIFE-05 | 37 |  |
+| LLIFE-06 | 37 |  |
+| LLIFE-07 | 32 |  |
+| LUI-01 | 36 |  |
+| LUI-02 | 36 |  |
+| LUI-03 | 36 |  |
+| LUI-04 | 36 |  |
+| LPKG-01 | 37 |  |
+| LPKG-02 | 37 |  |
+| LPKG-03 | 37 |  |
+| LPKG-04 | 37 |  |
+| LPKG-05 | 37 |  |
+| LPKG-06 | 31 |  |
+| LCLI-01 | 38 |  |
+| LCLI-02 | 38 |  |
+| DOC-09 | all |  |

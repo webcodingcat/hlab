@@ -26,7 +26,8 @@ official clients.
 2. Every resource behaves for real: VMs boot, networks connect, firewalls
    filter, load balancers distribute, floating IPs move, DNS resolves.
 3. Running hlab is as easy as Docker Desktop: a tray program starts and
-   stops the cloud without admin prompts, and stop/start keeps everything.
+   stops the cloud without admin prompts (on Linux for members of the group
+   `hlab`), and stop/start keeps everything.
 4. Leaving no trace: uninstalling removes all VMs, networks, routes and DNS
    rules.
 5. AI agents control hlab: an MCP server offers the functions of the
@@ -141,8 +142,9 @@ official clients.
   Windows has no counterpart: everything about WSL2 and mapping a share
   with `net use`. The Linux host reaches servers and Storage Boxes
   directly.
-- On Linux hlab starts QEMU itself, without libvirt; it needs only the
-  QEMU package. KVM is used when the host offers it; without KVM
+- On Linux hlab starts QEMU itself, without libvirt or another
+  virtualization layer; the package pulls in QEMU and the few standard
+  Arch packages hlab needs (for example the web view of the tray). KVM is used when the host offers it; without KVM
   everything works, only much slower, and hlab says so.
 - Windows and Linux are supported equally: every later feature is built
   for both, and the end-to-end tests of both run before a release (the
@@ -154,7 +156,8 @@ official clients.
   state. No AUR entry for now.
 - `pacman -R` removes VMs, networks, routes, DNS and firewall entries and
   the service. Unlike on Windows the user data stay, because pacman cannot
-  ask; pacman prints the one command that deletes them.
+  ask; pacman prints the one command that deletes them. After both,
+  nothing of hlab remains except the group `hlab`.
 - hlab does not depend on systemd alone: like Tailscale, it finds out at
   cloud start how the host resolves names (systemd-resolved,
   NetworkManager, resolvconf, at last `/etc/resolv.conf` itself, restored
@@ -183,8 +186,8 @@ official clients.
 
 ## Target vision (final scope)
 
-The architecture is designed for this target vision; only the first version
-is built for now.
+The architecture is designed for this target vision; the first and the
+second version are what is built for now.
 
 - Linux hosts beyond Arch/CachyOS and desktops beyond KDE Plasma
 
@@ -264,7 +267,9 @@ after `pacman -U` and joining the group `hlab`, the same holds on Linux:
 the three clients build the example environment, it is reachable via SSH
 from the host, the tray creates and deletes it by hand, stopping and
 starting via the tray keeps everything, and after `pacman -R` and the
-printed delete command nothing of hlab remains. The per-resource client
+printed delete command nothing of hlab remains except the group. This
+is checked on CachyOS with systemd-resolved; the other ways of resolving
+names and the run without KVM are checked as REQUIREMENTS.md says. The per-resource client
 tests pass on Linux, and all end-to-end tests still pass on Windows.
 
 ## In clarification

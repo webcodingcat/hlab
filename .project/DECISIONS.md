@@ -31,6 +31,38 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-14 Linux stack draft: QMP client of our own, qemu-img, QEMU's VNC, bridge and TAP
+
+- Type: decision
+- Phase: spec
+- What: draft for milestone 2, not yet approved: hlabd drives QEMU 11.1 through a small QMP client of its own, disks are qcow2 made with `qemu-img`, the console relays QEMU's built-in VNC, guests sit on a Linux bridge with isolated TAP ports and VLAN filtering set through netlink, saved state is a migration to a file, the tray uses Wails v3.1.0 with GTK4 and WebKitGTK 6.0, the package is a PKGBUILD built in an Arch container in the hosted CI; details and sources in `research/linux-host.md`.
+- Why: the researcher found the Go QMP libraries dormant, `qemu-img` a separate small Arch package, and QEMU's VNC simpler than the polling console Hyper-V needs.
+- Cost of change: medium
+
+## 2026-12-14 Linux: servers reach the internet through the appliance's user-mode uplink
+
+- Type: decision
+- Phase: spec
+- What: draft, to be confirmed by the feasibility check: on Linux the appliance gets its way out through QEMU's user-mode network, so hlab turns on no host forwarding and adds no NAT; the fallback is forwarding and NAT with the firewall command printed for the user.
+- Why: a separate nftables table cannot override ufw's forward drop, and hlab must not change the user's firewall; throughput matters little on a developer's machine.
+- Cost of change: medium
+
+## 2026-12-14 Linux requirements reuse the end-to-end tests of milestone 1
+
+- Type: decision
+- Phase: spec
+- What: milestone 2 does not repeat the requirements of milestone 1 per platform: LHOST-06 to LHOST-08 and LCLI-01 promise that the existing end-to-end tests pass against a cloud on Linux, and only what differs on Linux has requirements of its own; the Windows end-to-end run (PLAT-02) is `manual`, because phases are built on the Linux machine.
+- Why: one promise per behaviour, tested once per platform by the same tests; nobody but the user can run Hyper-V.
+- Cost of change: low
+
+## 2026-12-14 Linux: unloadable saved state boots from disk; tray outside the group shows a hint
+
+- Type: decision
+- Phase: spec
+- What: a saved server state that QEMU cannot load makes the server boot from its disk with a notice; for a user outside the group `hlab` the tray shows the command to join instead of a password dialog, and `sudo hlab` works in a terminal; name resolution without systemd-resolved is tested by unit tests only.
+- Why: Arch updates QEMU continuously and a refused start would block the user; a password dialog in the tray would need a second way into the root service for one rare case; switching the resolver of the developer's machine for a test is too invasive.
+- Cost of change: low
+
 ## 2026-12-14 Linux: no dependency on systemd alone, DNS like Tailscale
 
 - Type: decision
