@@ -130,12 +130,37 @@ official clients.
 - The state has a version number from the start; until a 1.0 the user
   declares, an update may discard the state with a warning.
 
+## Scope of the second version: Linux host
+
+Draft; the points under "In clarification" are still open.
+
+- hlab runs on Linux as a full host next to Windows, first on Arch Linux
+  and CachyOS with KDE Plasma, including the tray program.
+- On Linux hlab starts QEMU itself, without libvirt; it needs only the
+  QEMU package. KVM is used when the host offers it; without KVM
+  everything works, only slower.
+- Windows and Linux are supported equally: every later feature is built
+  for both, and the end-to-end tests of both run before a release (the
+  Windows ones on a Windows machine with Hyper-V, started by the user).
+- Installation on Arch/CachyOS from a package file in the GitHub release
+  (`pacman -U`), removed with `pacman -R`. No AUR entry for now.
+- hlab does not depend on systemd alone: like Tailscale, it finds out at
+  cloud start how the host resolves names and how its service is run, and
+  adapts to it, so hosts without systemd or systemd-resolved are not
+  ruled out.
+- Rights on Linux follow what other programs that need root do there
+  (Docker, libvirt, Tailscale), not the Windows rule that every
+  interactive user may start and stop the cloud: members of a group
+  `hlab` use hlab without a password, everyone else is asked for one.
+  hlab is meant for a developer's machine, so nothing is hardened
+  further against the members of that group.
+
 ## Target vision (final scope)
 
 The architecture is designed for this target vision; only the first version
 is built for now.
 
-- Linux as a full host with KVM/libvirt, including the UI
+- Linux hosts beyond Arch/CachyOS and desktops beyond KDE Plasma
 
 ## Non-goals
 
@@ -153,6 +178,8 @@ is built for now.
 - Separate network segments per location or network zone
 - German UI (translation)
 - Automatic update check
+- An AUR entry for the Linux package
+- Running the VMs through libvirt
 
 ## Constraints
 
@@ -199,7 +226,10 @@ the per-resource client tests.
 
 ## In clarification
 
-(none)
+- Linux host (second version): the list of assumptions shown to the user
+  on 2026-12-14 (feature parity with Windows, what replaces the
+  Windows-only parts, prerequisites, start/stop rights, host firewall,
+  uninstall and user data, tests) waits for the user's confirmation.
 
 ## Open for the SPEC
 

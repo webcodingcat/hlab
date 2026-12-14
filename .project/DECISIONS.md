@@ -31,6 +31,30 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-14 Milestone 2: Linux host on Arch/CachyOS with KDE Plasma
+
+- Type: change
+- Phase: change
+- What: milestone 2 brings the target vision item "Linux as a full host" forward, first for Arch Linux and CachyOS with KDE Plasma including the tray; Windows and Linux stay supported equally, every later feature is built for both and the end-to-end tests of both run before a release; the work runs on `wcc/milestone-2`.
+- Why: the user wants to start Linux support now ("first for Arch/CachyOS and KDE Plasma") and chose "both equal" over freezing or dropping Windows.
+- Cost of change: high
+
+## 2026-12-14 Linux runs QEMU directly, without libvirt
+
+- Type: change
+- Phase: change
+- What: on Linux hlab starts and controls QEMU processes itself and needs only the QEMU package; KVM is used when available and is not required; libvirt (the earlier wording "KVM/libvirt") is not used and stays under "Possible later".
+- Why: the user asked for QEMU, said that with or without KVM does not matter, and chose QEMU directly over libvirt (fewer dependencies; VMs cannot be changed behind hlab's back in virt-manager).
+- Cost of change: high
+
+## 2026-12-14 Linux package as a file in the GitHub release
+
+- Type: change
+- Phase: change
+- What: each version publishes an Arch package file next to the MSI and the setup EXE, installed with `pacman -U` and removed with `pacman -R`; no AUR entry for now (under "Possible later").
+- Why: the user chose the package file in the release; it needs no further account and matches how Windows users update.
+- Cost of change: low
+
 ## 2026-12-10 Phases push the milestone branch, releases through /wcc:project
 
 - Type: change

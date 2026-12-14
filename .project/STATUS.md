@@ -8,10 +8,10 @@ STATUS: DONE
 
 - Milestone: 1
 - Phase: milestone 1 complete; all phases done, tag `wcc-milestone-1` set locally; phase folders 01-29 and B1-B4 removed, the tag keeps them (folder 30 stays for REL-03)
-- Base branch: main
+- Base branch: wcc/milestone-2
 - Last done: phase 30 merged into main (2026-11-26): private repository `webcodingcat/hlab` created and `main` pushed, CI green on f19f01a (second run, after the WiX EULA step and an SBOX-18 test fix), release workflow in place; full `task e2e` green apart from the known CLI-02/load_balancers flake (three reruns green)
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: REL-03 fits (2026-11-26), no manual checks open; /wcc:project plans milestone 2
+- Next: milestone 2 (Linux host on Arch/CachyOS with KDE Plasma, QEMU without libvirt) is in Problem mode: the user confirms the list of assumptions in "In clarification" of IDEA.md, then Design writes requirements and phases
 
 ## Open manual checks
 
