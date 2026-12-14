@@ -2,7 +2,8 @@
 
 ## Idea
 
-hlab is a local fake Hetzner Cloud on Hyper-V under Windows. Unmodified
+hlab is a local fake Hetzner Cloud on Hyper-V under Windows and on QEMU
+under Linux. Unmodified
 Hetzner clients (hcloud CLI, OpenTofu provider hetznercloud/hcloud, Ansible
 collection hetzner.hcloud) work against it, so cluster setups, OpenTofu and
 Ansible scripts can be tested realistically: no costs, no Hetzner account, no
@@ -132,28 +133,53 @@ official clients.
 
 ## Scope of the second version: Linux host
 
-Draft; the points under "In clarification" are still open.
-
 - hlab runs on Linux as a full host next to Windows, first on Arch Linux
-  and CachyOS with KDE Plasma, including the tray program.
+  and CachyOS (x86-64) with KDE Plasma 6 under Wayland, including the tray
+  program. X11 is not checked.
+- Same scope as on Windows: all resources, the tray with the full console,
+  fault injection, the MCP server, Storage Boxes. What exists only on
+  Windows has no counterpart: everything about WSL2 and mapping a share
+  with `net use`. The Linux host reaches servers and Storage Boxes
+  directly.
 - On Linux hlab starts QEMU itself, without libvirt; it needs only the
   QEMU package. KVM is used when the host offers it; without KVM
-  everything works, only slower.
+  everything works, only much slower, and hlab says so.
 - Windows and Linux are supported equally: every later feature is built
   for both, and the end-to-end tests of both run before a release (the
-  Windows ones on a Windows machine with Hyper-V, started by the user).
+  Windows ones on a Windows machine with Hyper-V, started by the user; the
+  Linux ones on the developer's Linux machine). The hosted CI builds both
+  and runs the fast tests of both.
 - Installation on Arch/CachyOS from a package file in the GitHub release
-  (`pacman -U`), removed with `pacman -R`. No AUR entry for now.
+  (`pacman -U`). A newer package over an older one keeps settings and
+  state. No AUR entry for now.
+- `pacman -R` removes VMs, networks, routes, DNS and firewall entries and
+  the service. Unlike on Windows the user data stay, because pacman cannot
+  ask; pacman prints the one command that deletes them.
 - hlab does not depend on systemd alone: like Tailscale, it finds out at
-  cloud start how the host resolves names and how its service is run, and
-  adapts to it, so hosts without systemd or systemd-resolved are not
-  ruled out.
+  cloud start how the host resolves names (systemd-resolved,
+  NetworkManager, resolvconf, at last `/etc/resolv.conf` itself, restored
+  at stop) and uses that. The program needs no systemd; the Arch package
+  brings the systemd integration, other init systems get theirs with
+  their distribution. Checked in this version: systemd-resolved,
+  NetworkManager without resolved, a plain `/etc/resolv.conf`.
 - Rights on Linux follow what other programs that need root do there
-  (Docker, libvirt, Tailscale), not the Windows rule that every
-  interactive user may start and stop the cloud: members of a group
-  `hlab` use hlab without a password, everyone else is asked for one.
-  hlab is meant for a developer's machine, so nothing is hardened
-  further against the members of that group.
+  (Docker, libvirt), not the Windows rule that every interactive user may
+  start and stop the cloud: the package creates a group `hlab` and adds
+  nobody; pacman prints the command to join. Members use tray and `hlab`
+  without a password, everyone else is asked for one (Plasma's password
+  dialog in the tray, `sudo` in a terminal). hlab is meant for a
+  developer's machine, so nothing is hardened further against the members
+  of that group.
+- The cloud never starts with the machine. Stop saves the state of the
+  servers or shuts them down (the same setting as on Windows); shutting
+  the machine down follows that setting.
+- hlab never changes the user's firewall configuration (for example ufw).
+  It keeps its own rules apart and removes them at stop; when the user's
+  firewall blocks hlab, hlab names what has to be allowed.
+- The trust switch adds the hlab CA to the trust store of the Linux
+  system and removes it again.
+- State cannot be moved between Windows and Linux.
+- The version is v0.2.0.
 
 ## Target vision (final scope)
 
@@ -179,27 +205,34 @@ is built for now.
 - German UI (translation)
 - Automatic update check
 - An AUR entry for the Linux package
+- Containers on the Linux host (Docker, Podman) reaching the servers
 - Running the VMs through libvirt
 
 ## Constraints
 
 - Go; the API service runs as a Windows service with admin rights on the
-  host, only while the cloud runs; the tray window uses Wails v3. No further
+  host (on Linux as root), only while the cloud runs; the tray window uses Wails v3. No further
   stack requirements; the rest is chosen in the spec.
-- Everything platform-specific behind interfaces (later KVM/libvirt).
+- Everything platform-specific behind interfaces (Hyper-V on Windows, QEMU
+  on Linux).
 - Any Windows edition with Hyper-V and desktop, x64: Windows 10/11
   Pro/Enterprise/Education, Windows Server with Desktop Experience.
-- Clients are installed by the user (Ansible in WSL2); no telemetry; hlab
+- Linux: Arch Linux and CachyOS, x86-64, KDE Plasma 6 under Wayland, QEMU
+  from the distribution's package.
+- Clients are installed by the user (Ansible in WSL2 on Windows, natively
+  on Linux); no telemetry; hlab
   needs no outside service except image and ISO downloads and the optional
   server type update from the real Hetzner API.
 - Open source on GitHub under Apache-2.0; outside contributions possible.
-  End-to-end tests against Hyper-V run locally, not in hosted CI.
+  End-to-end tests against Hyper-V and against QEMU run locally, not in
+  hosted CI.
 
 ## Repository and publication
 
 - Repository: public on GitHub (`webcodingcat/hlab`) under Apache-2.0
 - Publication: release artifacts: a GitHub release per version with the
-  MSI, the setup EXE and `SHA256SUMS.txt`
+  MSI, the setup EXE, from the second version the Arch package file, and
+  `SHA256SUMS.txt`
 
 ## Documentation
 
@@ -210,6 +243,8 @@ is built for now.
 - Developers: outside contributors; developer guide under `docs/development/` with
   setup, build/test, E2E against Hyper-V, components, and how to add a
   resource.
+- From the second version both cover Linux as well: installation, the
+  group, removal, the differences to Windows, and E2E against QEMU.
 
 ## Success criterion
 
@@ -224,12 +259,17 @@ environment does not use (primary IPs, placement groups, certificates,
 reverse DNS, snapshots, backups, rescue, ISOs, Storage Boxes) are covered by
 the per-resource client tests.
 
+Second version: on a fresh CachyOS with KDE Plasma and the QEMU package,
+after `pacman -U` and joining the group `hlab`, the same holds on Linux:
+the three clients build the example environment, it is reachable via SSH
+from the host, the tray creates and deletes it by hand, stopping and
+starting via the tray keeps everything, and after `pacman -R` and the
+printed delete command nothing of hlab remains. The per-resource client
+tests pass on Linux, and all end-to-end tests still pass on Windows.
+
 ## In clarification
 
-- Linux host (second version): the list of assumptions shown to the user
-  on 2026-12-14 (feature parity with Windows, what replaces the
-  Windows-only parts, prerequisites, start/stop rights, host firewall,
-  uninstall and user data, tests) waits for the user's confirmation.
+(none)
 
 ## Open for the SPEC
 
@@ -241,3 +281,6 @@ the per-resource client tests.
   the feasibility experiment listed in `decisions/wsl2-networking.md`)
 - Frontend framework for Wails, installer tool, rescue image, ISO catalog
 - Backup schedule details and storage layout
+- Linux: how QEMU provides what Hyper-V features do today (guest
+  isolation on the shared segment, saved state, disk throttling, console),
+  the disk format, and how the tray is tested under Wayland

@@ -31,6 +31,54 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-14 Linux: no dependency on systemd alone, DNS like Tailscale
+
+- Type: decision
+- Phase: idea
+- What: hlab finds out at cloud start how the Linux host resolves names (systemd-resolved, NetworkManager, resolvconf, at last `/etc/resolv.conf` itself, restored at stop) and uses that; the program needs no systemd, the Arch package brings the systemd integration; checked are systemd-resolved, NetworkManager without resolved and a plain `/etc/resolv.conf`.
+- Why: the user objected to requiring systemd-resolved: "there are enough other systems, take Tailscale as the example".
+- Cost of change: medium
+
+## 2026-12-14 Linux: group hlab without a password, no further hardening
+
+- Type: decision
+- Phase: idea
+- What: the package creates a group `hlab` and adds nobody; members use tray and `hlab` fully without a password, everyone else is asked for one (Plasma's dialog, `sudo`); nothing is hardened against members of the group.
+- Why: the user rejected the Windows rule (every interactive user) for Linux and asked to follow other programs that need root (Docker, libvirt), and stressed that hlab is for a developer's machine, not for production.
+- Cost of change: medium
+
+## 2026-12-14 Linux: same scope as Windows, WSL2 and net use have no counterpart
+
+- Type: assumption
+- Phase: idea
+- What: the Linux host offers everything the Windows host does (all resources, tray console, faults, MCP, Storage Boxes) except what concerns WSL2 and `net use`; supported are Arch and CachyOS on x86-64 with KDE Plasma 6 under Wayland, X11 is not checked; other distributions and desktops are target vision; containers on the host reaching servers are possible later.
+- Why: confirmed by the user with the list of assumptions on 2026-12-14.
+- Cost of change: medium
+
+## 2026-12-14 Linux: lifecycle, firewall, trust and KVM behave as on Windows
+
+- Type: assumption
+- Phase: idea
+- What: the cloud never starts with the machine and stop or a machine shutdown saves or shuts down by the setting; hlab keeps its own firewall rules apart, never changes the user's firewall and names what a blocking firewall has to allow; the trust switch uses the system trust store; without KVM hlab runs slower and says so.
+- Why: confirmed by the user with the list of assumptions on 2026-12-14.
+- Cost of change: low
+
+## 2026-12-14 Linux: pacman -R keeps user data, state is per platform
+
+- Type: assumption
+- Phase: idea
+- What: `pacman -R` removes VMs, networks, rules and the service and keeps the user data, printing the one command that deletes them; a newer package keeps settings and state; state cannot be moved between Windows and Linux; the version is v0.2.0.
+- Why: confirmed by the user with the list of assumptions on 2026-12-14; pacman cannot ask and silent deletion is too risky.
+- Cost of change: medium
+
+## 2026-12-14 Tests and CI for two platforms
+
+- Type: assumption
+- Phase: idea
+- What: the Linux end-to-end tests run on the developer's CachyOS machine, the Windows ones on a Windows machine started by the user; the hosted CI builds both platforms and runs the fast tests of both; README and guides gain the Linux parts.
+- Why: confirmed by the user with the list of assumptions on 2026-12-14.
+- Cost of change: low
+
 ## 2026-12-14 Milestone 2: Linux host on Arch/CachyOS with KDE Plasma
 
 - Type: change
