@@ -189,9 +189,6 @@ func (m *Module) Restore(ctx context.Context, behaviour string) error {
 // recordDiscarded records the start of server r whose saved state was
 // discarded as a finished start_server action in error.
 func (m *Module) recordDiscarded(r Record, ae *actions.Error) {
-	if m.acts == nil {
-		return
-	}
 	err := m.d.Store.Tx(func(tx store.Tx) error {
 		a, err := m.acts.Start(tx, r.Hlab.ProjectID, actPowerOn.command, []actions.Ref{{ID: r.ID, Type: refType}})
 		if err != nil {
