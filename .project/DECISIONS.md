@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Re-pin the OpenAPI descriptions to Hetzner's current ones (Q29)
+
+- Type: approval
+- Phase: 31
+- What: phase 31 re-pins `api/openapi.lock` to the descriptions Hetzner publishes now, in a commit of its own by the steps in `docs/development/releasing.md`, and fixes what the new descriptions break in the conformance tests. Covers this one re-pin.
+- Why: the pinned copy can no longer be downloaded, so a fresh CI runner and the Linux machine cannot run the conformance tests; the user chose the re-pin over copying the old files from the Windows machine on 2026-12-15.
+- Cost of change: low
+
 ## 2026-12-15 Linux: programs build but refuse to run a cloud until phase 32
 
 - Type: decision

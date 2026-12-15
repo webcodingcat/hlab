@@ -30,11 +30,7 @@ STATUS: BLOCKED
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- Q29 (31): Hetzner has changed its published Cloud API description, so the pinned copy can no longer be downloaded; should HLab be re-pinned to the new description, or should the old copy come from the Windows machine?
-  - Context: `task openapi` on the Linux machine stops with "a deliberate re-pin is needed" for `cloud.spec.json`; the cache there is empty, so the fast tests that check the API against the description cannot run on Linux, and the new Linux CI job (fresh cache) would turn red the same way. The Windows machine still has the old copy in `%LocalAppData%\hlab\openapi\`. Phase 31 did not re-pin on its own, because the pin is a deliberate protection.
-  - Options: 1. Re-pin now by the steps in docs/development/releasing.md, in a commit of its own, and fix what the new description breaks. 2. Copy the two cached files from the Windows machine to `~/.cache/hlab/openapi/` on Linux and keep the old pin until a later re-pin (the Linux CI job stays red until then).
-  - Recommendation: 1, because CI on a fresh runner cannot get the old copy and the Linux job needs the description in every run.
-  - Affects: PLAT-01 (success criterion 1 of phase 31), API conformance tests
+- none
 
 ## If BLOCKED
 
