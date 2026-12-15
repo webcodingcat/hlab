@@ -3,7 +3,13 @@
 // interfaces live here; sysint/windows implements them for Windows.
 package sysint
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrNotPermitted is returned when the host refuses an action to the caller.
+var ErrNotPermitted = errors.New("not permitted")
 
 // Paths are the folders hlab uses on the host.
 type Paths struct {
