@@ -46,6 +46,13 @@ const (
 	ProblemWSLDNSTunnelingOff   = "wsl_dns_tunneling_off"
 	ProblemWSLModeUnsupported   = "wsl_mode_unsupported" // bridged, none
 	ProblemHyperVMissing        = "hyperv_missing"
+
+	// Linux host prerequisites.
+	ProblemQEMUMissing          = "qemu_missing"           // fatal
+	ProblemQEMUImgMissing       = "qemu_img_missing"       // fatal
+	ProblemFirmwareMissing      = "firmware_missing"       // fatal
+	ProblemKernelFeatureMissing = "kernel_feature_missing" // fatal, one per feature
+	ProblemNamesNotResolved     = "names_not_resolved"     // not fatal: no systemd-resolved
 )
 
 // Problem is one finding of Check.
