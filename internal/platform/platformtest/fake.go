@@ -612,12 +612,3 @@ func (f *Fake) onVM(ctx context.Context, op, name string, arg any) error {
 	_, err := f.existing(op, name)
 	return err
 }
-
-// UseKVM sets whether HostResources reports Accelerated.
-func (f *Fake) UseKVM(on bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.res.Accelerated = on
-}
-
-var _ platform.Accelerator = (*Fake)(nil)
