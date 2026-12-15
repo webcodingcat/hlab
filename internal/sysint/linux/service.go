@@ -12,9 +12,6 @@ import (
 	"github.com/webcodingcat/hlab/internal/sysint"
 )
 
-// ErrNoCloud is returned where the cloud would have to run on Linux.
-var ErrNoCloud = errors.New("the cloud cannot run on Linux in this version yet")
-
 const (
 	sdDest    = "org.freedesktop.systemd1"
 	sdPath    = dbus.ObjectPath("/org/freedesktop/systemd1")
