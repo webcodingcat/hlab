@@ -92,8 +92,11 @@ func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 			"-blockdev", "driver=qcow2,node-name="+k.ID+",file=f-"+k.ID+",discard=unmap")
 		a = append(a, "-device", diskDeviceArg(k)+boot("disk", k.LUN))
 	}
-	for _, v := range d.DVDs {
+	for _, v := range dvdDrives(d) {
 		dev := fmt.Sprintf("scsi-cd,id=dev-%s,bus=scsi0.0,scsi-id=0,lun=%d", v.ID, 100+v.Slot)
+		if v.Slot == 1 {
+			dev = "scsi-cd,id=dev-" + v.ID + ",bus=scsi0.0,scsi-id=1,lun=0"
+		}
 		if v.Path != "" {
 			a = append(a,
 				"-blockdev", "driver=file,node-name=f-"+v.ID+",filename="+v.Path+",read-only=on",
@@ -115,4 +118,16 @@ func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 			"-device", "virtio-net-pci,id=dev-up,netdev=up,mac="+UserNetMAC+",bus=rp7")
 	}
 	return a
+}
+
+// dvdDrives are the DVDs of d plus the slot 1 drive, which is always present
+// (empty when vm.json holds no medium for it).
+func dvdDrives(d VMDef) []DVDDev {
+	out := append([]DVDDev(nil), d.DVDs...)
+	for _, v := range out {
+		if v.Slot == 1 {
+			return out
+		}
+	}
+	return append(out, DVDDev{ID: "dvd1", Slot: 1})
 }
