@@ -31,12 +31,12 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
-## 2026-12-15 Tool versions are minimums, CI uses the newest
+## 2026-12-15 Tools are pinned to their major version
 
 - Type: approval
 - Phase: change
-- What: Go, Node.js, Task, golangci-lint, WiX, OpenTofu with the hcloud provider, ansible-core, hcloud-python and the collection are accepted in the version SPEC.md names or newer, and the end-to-end harness checks only the minimum; CI and the release workflow install the newest version (WiX the newest 7, because every major version has a licence to accept). Libraries stay fixed by `go.mod` and the npm lock file, the OpenAPI descriptions by their locks.
-- Why: the user does not want to commit to fixed tool versions, and the harness refused the newer OpenTofu of the Linux machine; the user chose the newest for CI over fixed versions, knowing that an update can turn it red without a change in the project.
+- What: Go, Node.js, Task, golangci-lint, WiX, OpenTofu with the hcloud provider, ansible-core, hcloud-python and the collection are accepted in the version SPEC.md names or a newer one of the same major version; the end-to-end harness checks that, and CI and the release workflow install the newest release of the major version (Go 1, Node.js 24, Task 3, golangci-lint 2, WiX 7). A newer Node.js is fine for development. Libraries stay fixed by `go.mod` and the npm lock file, the OpenAPI descriptions by their locks.
+- Why: the user does not want exact tool versions, which also refused the newer OpenTofu of the Linux machine, and expects no breaks within a major version.
 - Cost of change: low
 
 ## 2026-12-15 Re-pin the OpenAPI descriptions to Hetzner's current ones (Q29)

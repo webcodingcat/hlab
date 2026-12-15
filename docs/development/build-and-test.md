@@ -93,14 +93,14 @@ several minutes. They need:
   (see [Developer setup](setup.md#register-the-development-service)),
 - hcloud on `PATH` and OpenSSH from Windows,
 - OpenTofu 1.13.9 or newer as `tofu` on `PATH`; `tofu init` downloads the newest
-  provider hetznercloud/hcloud into `%LocalAppData%\hlab-e2e\tofu-plugins`,
+  provider hetznercloud/hcloud 1.x into `%LocalAppData%\hlab-e2e\tofu-plugins`,
 - one WSL2 distribution with Ubuntu 24.04 or newer, with `curl` and, as in
   the [tool list](setup.md#tools), ansible-core
   2.22.0 with hcloud-python 2.27.0 and the collection hetzner.hcloud 7.2.0
   (or newer),
 - a normal, not elevated, terminal.
 
-The harness checks these minimum versions and installs nothing. It uses the WSL2
+The harness checks these minimum versions, accepts newer ones of the same major version and installs nothing. It uses the WSL2
 distribution named in `HLAB_E2E_WSL_DISTRO`, or else the only registered
 distribution whose name starts with `Ubuntu`; it never falls back to the
 default distribution. With several Ubuntu distributions, set the variable:

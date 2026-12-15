@@ -10,7 +10,7 @@ or a browser), `none` (wiring or configuration the tests around it cover),
 
 "Client" means the unmodified hcloud CLI, OpenTofu provider
 hetznercloud/hcloud and Ansible collection hetzner.hcloud in the versions
-SPEC.md names or newer. "Hetzner behaviour" means the behaviour described in the
+SPEC.md names, or newer ones of the same major version. "Hetzner behaviour" means the behaviour described in the
 frozen OpenAPI description and Hetzner's API documentation.
 
 ## Milestone 1

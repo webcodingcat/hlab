@@ -20,8 +20,8 @@ import (
 	"time"
 )
 
-// Minimum client versions (SPEC "Stack"); newer ones are accepted. The
-// harness checks them and installs nothing.
+// Minimum client versions (SPEC "Stack"); newer ones of the same major
+// version are accepted. The harness checks them and installs nothing.
 const (
 	tofuVersion       = "1.13.9"
 	providerVersion   = "1.70.2"
@@ -196,8 +196,9 @@ var (
 	collectionRe  = regexp.MustCompile(`(?m)^hetzner\.hcloud\s+(\d+\.\d+\.\d+)\s*$`)
 )
 
-// versionAtLeast reports whether the version x.y.z got is min or newer.
-func versionAtLeast(got, min string) bool {
+// sameMajor reports whether the version x.y.z got is min or a newer one of the
+// same major version.
+func sameMajor(got, min string) bool {
 	var g, m [3]int
 	if _, err := fmt.Sscanf(got, "%d.%d.%d", &g[0], &g[1], &g[2]); err != nil {
 		return false
@@ -205,7 +206,7 @@ func versionAtLeast(got, min string) bool {
 	if _, err := fmt.Sscanf(min, "%d.%d.%d", &m[0], &m[1], &m[2]); err != nil {
 		return false
 	}
-	return slices.Compare(g[:], m[:]) >= 0
+	return g[0] == m[0] && slices.Compare(g[:], m[:]) >= 0
 }
 
 func checkAnsible(w *wslEnv) error {
@@ -214,7 +215,7 @@ func checkAnsible(w *wslEnv) error {
 	if err != nil {
 		return fmt.Errorf("ansible --version (install ansible-core %s or newer with uv): %v\n%s", ansibleVersion, err, r)
 	}
-	if m := ansibleCoreRe.FindStringSubmatch(r.Stdout); m == nil || !versionAtLeast(m[1], ansibleVersion) {
+	if m := ansibleCoreRe.FindStringSubmatch(r.Stdout); m == nil || !sameMajor(m[1], ansibleVersion) {
 		return fmt.Errorf("want ansible-core %s or newer, got:\n%s", ansibleVersion, r.Stdout)
 	}
 	m := pythonPathRe.FindStringSubmatch(r.Stdout)
@@ -224,12 +225,12 @@ func checkAnsible(w *wslEnv) error {
 	python := m[1]
 
 	r, err = w.run(ctx, 2*time.Minute, nil, "ansible-galaxy collection list hetzner.hcloud")
-	if m := collectionRe.FindStringSubmatch(r.Stdout); err != nil || m == nil || !versionAtLeast(m[1], collectionVersion) {
+	if m := collectionRe.FindStringSubmatch(r.Stdout); err != nil || m == nil || !sameMajor(m[1], collectionVersion) {
 		return fmt.Errorf("want collection hetzner.hcloud %s or newer: %v\n%s", collectionVersion, err, r)
 	}
 
 	r, err = w.run(ctx, 2*time.Minute, nil, "'"+python+"' - <<'HLAB_PY_EOF'\nimport importlib.metadata as m\nprint(m.version('hcloud'))\nHLAB_PY_EOF\n")
-	if err != nil || !versionAtLeast(strings.TrimSpace(r.Stdout), hcloudPyVersion) {
+	if err != nil || !sameMajor(strings.TrimSpace(r.Stdout), hcloudPyVersion) {
 		return fmt.Errorf("want hcloud-python %s or newer next to ansible-core (%s): %v\n%s", hcloudPyVersion, python, err, r)
 	}
 	return nil
@@ -287,7 +288,7 @@ func checkTofu() error {
 	var v struct {
 		Version string `json:"terraform_version"`
 	}
-	if err := json.Unmarshal([]byte(r.Stdout), &v); err != nil || !versionAtLeast(v.Version, tofuVersion) {
+	if err := json.Unmarshal([]byte(r.Stdout), &v); err != nil || !sameMajor(v.Version, tofuVersion) {
 		return fmt.Errorf("want OpenTofu %s or newer, got %q (%v)", tofuVersion, v.Version, err)
 	}
 	tofuBin = bin
@@ -311,7 +312,7 @@ const (
 	tofuServerTimeout = 45 * time.Minute
 )
 
-// newTofuDir creates a working directory with the newest provider and no
+// newTofuDir creates a working directory with the newest provider 1.x and no
 // provider arguments: the endpoints and token come from HCLOUD_ENDPOINT,
 // HETZNER_ENDPOINT (storage boxes, never endpoint_hetzner) and HCLOUD_TOKEN
 // only.
@@ -325,7 +326,7 @@ func (e *env) newTofuDir(t *testing.T, name string) *tofuDir {
   required_providers {
     hcloud = {
       source  = "hetznercloud/hcloud"
-      version = ">= ` + providerVersion + `"
+      version = "~> 1.70, >= ` + providerVersion + `"
     }
   }
 }

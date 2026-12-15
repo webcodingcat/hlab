@@ -3,10 +3,9 @@
 HLab lives at <https://github.com/webcodingcat/hlab>. GitHub Actions
 checks every change to `main` and publishes a release for every version
 tag. Both workflows run on GitHub-hosted `windows-latest` runners and use
-the newest versions of the tools in [Developer setup](setup.md#tools), WiX
-the newest 7 (a new major version has a licence of its own). A run can
-therefore fail after a tool update without a change in the repository;
-adapt the code, or fix the version in the workflow until that is done.
+the tools of [Developer setup](setup.md#tools), each in the newest release
+of its major version (Go 1, Node.js 24, Task 3, golangci-lint 2, WiX 7).
+Raising a major version is a change to the workflows.
 
 ## CI
 
@@ -19,7 +18,7 @@ five jobs run in parallel:
 | --- | --- |
 | `build` | `task build` |
 | `test` | `task openapi`, then `task test` |
-| `lint` | `task lint` with the newest golangci-lint |
+| `lint` | `task lint` with the newest golangci-lint 2 |
 | `frontend` | `task test:frontend` |
 | `installer` | `task installer VERSION=0.0.0` with WiX 7, its licence (the Open Source Maintenance Fee EULA) accepted, and its util and bootstrapper extensions |
 

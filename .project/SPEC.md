@@ -6,8 +6,9 @@ Goals and non-goals are in IDEA.md, the requirements in REQUIREMENTS.md.
 
 Versions as of 2026-11-18 (reasoning and sources in DECISIONS.md, "Stack").
 Tool versions (Go, Node.js, Task, golangci-lint, WiX, the e2e clients) are
-minimums: newer ones are accepted on every machine, and CI uses the newest
-(WiX: the newest 7). Libraries stay fixed by `go.mod` and the npm lock file.
+pinned to the major version: the version named is the minimum, newer ones of
+the same major are accepted, and CI uses the newest of that major (Go 1,
+Node.js 24, Task 3, golangci-lint 2, WiX 7). Libraries stay fixed by `go.mod` and the npm lock file.
 
 - Go 1.27.4 (`go.mod`: `go 1.27`, toolchain line as minimum) for hlabd, hlab,
   hlab-tray (Windows/amd64 and, from milestone 2, Linux/amd64) and
@@ -347,7 +348,7 @@ appear here, only names.
   `.github/workflows/ci.yml`, on every push to `main` and to a milestone
   branch `wcc/milestone-*` and every pull request against `main`: build (`task build`), Go unit tests (`task test`), linter
   (`task lint`), frontend unit tests and the installer build, with the newest
-  versions of the tools and caches for Go modules, the Go
+  release of each tool's major version and caches for Go modules, the Go
   build and npm; independent jobs run in parallel. End-to-end tests and the
   elevated installer suite stay local (IDEA.md constraints).
 - Workflow `.github/workflows/release.yml` on a pushed tag `vX.Y.Z`:

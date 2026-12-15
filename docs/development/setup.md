@@ -12,8 +12,9 @@ CI, the OpenAPI pins and publishing a release are described in
 
 ## Tools
 
-The versions here are minimums; newer ones work too, and CI always uses
-the newest. The tools only have to be on the `PATH`: unpacked archives in a
+The versions here are minimums; newer ones of the same major version work
+too, and CI uses the newest of that major version. A newer Node.js also
+works for development. The tools only have to be on the `PATH`: unpacked archives in a
 folder of your own do as well as an installation.
 
 On the Windows host:
@@ -39,8 +40,8 @@ On the Windows host:
   host, at least 16 GB RAM and 100 GB free disk.
 
 In WSL2 (Ubuntu 24.04 or newer, NAT mode, `dnsTunneling` on): `uv`, then
-`uv tool install "ansible-core>=2.22.0" --with "hcloud>=2.27.0"` and
-`ansible-galaxy collection install "hetzner.hcloud:>=7.2.0"`. For the
+`uv tool install "ansible-core>=2.22.0,<3" --with "hcloud>=2.27.0,<3"` and
+`ansible-galaxy collection install "hetzner.hcloud:>=7.2.0,<8.0.0"`. For the
 storage box tests also `rsync`, `borgbackup`, `smbclient` and `lftp`
 (`sudo apt install rsync borgbackup smbclient lftp`).
 

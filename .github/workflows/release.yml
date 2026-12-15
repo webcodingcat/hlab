@@ -42,17 +42,18 @@ jobs:
         run: git fetch --force --no-tags origin "refs/tags/$($env:GITHUB_REF_NAME):refs/tags/$($env:GITHUB_REF_NAME)"
       - uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version: '1.x'
+          check-latest: true
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 24
+          check-latest: true
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
           version: 3.x
-      # The newest WiX 7; a new major version has a licence of its own.
       - name: Install WiX 7
         run: |
           dotnet tool install --global wix --version '7.*'
