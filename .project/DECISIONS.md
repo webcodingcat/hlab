@@ -31,6 +31,22 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Linux: 32-bit UEFI builds are recognised by name
+
+- Type: decision
+- Phase: phase 32
+- What: the firmware search skips descriptors whose description or executable path names "ia32", because the descriptor format marks a 32-bit UEFI build for x86_64 no other way.
+- Why: Arch ships `81-edk2-ovmf-ia32-on-x86_64-4m.json` with the same target and features as the x64 build, and cloud images need x64 UEFI.
+- Cost of change: low
+
+## 2026-12-15 Linux: Down deletes only routes on the profile's own links
+
+- Type: decision
+- Phase: phase 32
+- What: route protocol 98 marks hlab routes of every profile, so `hostnet.Down` on Linux deletes only protocol-98 routes whose link carries the profile's tag.
+- Why: stopping the dev profile must not remove a route of the installed profile.
+- Cost of change: low
+
 ## 2026-12-15 Linux: hlabd runs the cloud as a systemd service
 
 - Type: decision
