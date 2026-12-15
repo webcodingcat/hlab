@@ -1588,9 +1588,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   the boot order, changed on a running VM with `qom-set` and applied at
   the next reset (E72); the rescue disk is not a SCSI disk on Linux: the firmware
   boots only LUNs 0-7 (E52), so `AttachDisk` with the rescue LUN 63
-  attaches it as `virtio-blk` on a reserved root port with
-  `bootindex=0` (the guest sees `/dev/vda`, the server disk stays the
-  first SCSI disk); NICs are `virtio-net-pci` on pre-created `pcie-root-port`s
+  attaches it as `virtio-blk` on a reserved root port (the guest sees `/dev/vda`, the server disk stays the
+  first SCSI disk); every disk, DVD and the rescue disk gets
+  `bootindex` = its position in the boot order plus 1; NICs are `virtio-net-pci` on pre-created `pcie-root-port`s
   (hot-plug needs them), each on a TAP device the platform creates.
   Hot-add and hot-remove are `blockdev-add`/`device_add` and
   `device_del` (wait for `DEVICE_DELETED`) then `blockdev-del`/`netdev_del`.
