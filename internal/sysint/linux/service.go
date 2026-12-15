@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/godbus/dbus/v5"
 
@@ -20,7 +19,6 @@ const (
 	sdDest    = "org.freedesktop.systemd1"
 	sdPath    = dbus.ObjectPath("/org/freedesktop/systemd1")
 	sdManager = "org.freedesktop.systemd1.Manager"
-	jobWait   = 90 * time.Second
 )
 
 type serviceControl struct{ unit string }
@@ -103,8 +101,6 @@ func (c serviceControl) job(ctx context.Context, method string) error {
 	if err := mgr.CallWithContext(ctx, sdManager+"."+method, 0, c.unit, "replace").Store(&job); err != nil {
 		return mapErr(err)
 	}
-	timer := time.NewTimer(jobWait)
-	defer timer.Stop()
 	for {
 		select {
 		case sig := <-ch:
@@ -118,8 +114,6 @@ func (c serviceControl) job(ctx context.Context, method string) error {
 				return fmt.Errorf("%s of %s: job result %q", method, c.unit, res)
 			}
 			return nil
-		case <-timer.C:
-			return fmt.Errorf("%s of %s: job did not finish in %s", method, c.unit, jobWait)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
