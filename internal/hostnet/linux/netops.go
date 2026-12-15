@@ -31,7 +31,7 @@ type NetOps interface {
 	Links() ([]Link, error)
 	DeleteLink(name string) error
 	SetAddr(link string, p netip.Prefix) error
-	// Routes returns the routes of protocol; 0 returns all.
+	// Routes returns the routes of protocol.
 	Routes(protocol int) ([]Route, error)
 	AddRoute(r Route) error
 	// DeleteRoute deletes the route with r's destination and protocol on r.Link.
@@ -86,13 +86,9 @@ func (netlinkOps) Routes(protocol int) ([]Route, error) {
 	}
 	var rs []netlink.Route
 	for range 3 { // a dump can be interrupted
-		if protocol == 0 {
-			rs, err = netlink.RouteListFiltered(netlink.FAMILY_V4, &netlink.Route{Table: 0}, netlink.RT_FILTER_TABLE)
-		} else {
-			rs, err = netlink.RouteListFiltered(netlink.FAMILY_V4,
-				&netlink.Route{Protocol: netlink.RouteProtocol(protocol), Table: 0},
-				netlink.RT_FILTER_PROTOCOL|netlink.RT_FILTER_TABLE)
-		}
+		rs, err = netlink.RouteListFiltered(netlink.FAMILY_V4,
+			&netlink.Route{Protocol: netlink.RouteProtocol(protocol), Table: 0},
+			netlink.RT_FILTER_PROTOCOL|netlink.RT_FILTER_TABLE)
 		if !errors.Is(err, netlink.ErrDumpInterrupted) {
 			break
 		}

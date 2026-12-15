@@ -223,7 +223,7 @@ func (h *HostNet) Down(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	for _, r := range routes {
-		if r.Protocol == routeProtocol && h.isOwn(r.Link) {
+		if h.isOwn(r.Link) {
 			if err := h.opts.Net.DeleteRoute(r); err != nil {
 				errs = append(errs, err)
 			}
