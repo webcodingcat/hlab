@@ -284,14 +284,23 @@ func (m *Module) powerVM(ctx context.Context, id int64, op platform.PowerOp, boo
 	lock.Lock()
 	defer lock.Unlock()
 	if boot {
-		m.mu.Lock()
-		if m.boots == nil {
-			m.boots = map[int64]time.Time{}
-		}
-		m.boots[id] = m.d.Clock.Now()
-		m.mu.Unlock()
+		m.noteBoot(id)
 	}
 	return m.d.Platform.Power(ctx, m.vmName(id), op)
+}
+
+// errSavedStateDiscarded is the action error code of a start whose saved
+// state could not be loaded.
+const errSavedStateDiscarded = "saved_state_discarded"
+
+// noteBoot notes the time as a boot of server id that hlab started.
+func (m *Module) noteBoot(id int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.boots == nil {
+		m.boots = map[int64]time.Time{}
+	}
+	m.boots[id] = m.d.Clock.Now()
 }
 
 // holdLeft is how long the seed hold of server id still lasts.

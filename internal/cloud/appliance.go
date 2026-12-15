@@ -129,7 +129,9 @@ func (c *Cloud) startAppliance(ctx context.Context, secret string) error {
 		return err
 	}
 	c.applianceOn = true
-	if err := c.plat.Power(ctx, name, platform.PowerStart); err != nil {
+	if err := c.plat.Power(ctx, name, platform.PowerStart); errors.Is(err, platform.ErrStateDiscarded) {
+		slog.Warn("saved state discarded, booted from its disk", "vm", name, "err", err)
+	} else if err != nil {
 		return err
 	}
 	slog.Info("appliance started", "vm", name)
