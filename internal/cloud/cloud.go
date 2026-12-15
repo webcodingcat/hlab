@@ -307,16 +307,11 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		c.cat.ReloadOwn(customFile)
 	}
 	c.cat.ReloadOwnStorageBoxTypes(filepath.Join(c.d.Paths.Config, catalog.OwnStorageBoxTypesFile))
-	conv, ok := c.plat.(interface {
-		ConvertToDynamic(ctx context.Context, src, dst string) error
-	})
-	if !ok {
-		return errors.New("platform cannot convert images")
-	}
 	c.images = images.New(images.Options{
 		Dir:           filepath.Join(set.Storage.DataFolder, "images"),
 		Catalog:       c.cat.ImageSources(),
-		Convert:       conv.ConvertToDynamic,
+		Import:        c.plat.ImportImage,
+		Ext:           c.plat.DiskExt(),
 		ISOs:          c.cat.ISOSources(),
 		ISOSource:     c.cat.ISOSourceByCacheName,
 		ISODir:        filepath.Join(set.Storage.DataFolder, "isos"),
