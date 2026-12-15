@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/nftables"
+	"github.com/webcodingcat/hlab/internal/disks"
 	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/platform/qemu/qmp"
 )
@@ -193,14 +195,12 @@ func (p *Platform) SetNICDeny(ctx context.Context, vm, mac string, deny []net.Ha
 	return nil
 }
 
-// AttachDisk adds a disk to vm.json of a stopped VM.
+// AttachDisk adds a disk to vm.json; on a running VM it is plugged in first.
+// A disk of a volume (volume-<id>.<ext>) gets the volume identity.
 func (p *Platform) AttachDisk(ctx context.Context, vm, path string, lun int) error {
 	d, err := p.readDef("AttachDisk", vm)
 	if err != nil {
 		return err
-	}
-	if p.running(vm) != nil {
-		return perr(platform.Failed, "AttachDisk", errors.New("attaching a disk to a running VM is "+errNotSupported.Error()))
 	}
 	for _, k := range d.Disks {
 		if k.Path == path {
@@ -210,24 +210,102 @@ func (p *Platform) AttachDisk(ctx context.Context, vm, path string, lun int) err
 			return perr(platform.Failed, "AttachDisk", fmt.Errorf("LUN %d is in use", lun))
 		}
 	}
-	d.Disks = append(d.Disks, DiskDev{ID: fmt.Sprintf("disk%d", lun), Path: path, LUN: lun})
+	k := DiskDev{ID: fmt.Sprintf("disk%d", lun), Path: path, LUN: lun}
+	if id, ok := disks.VolumeID(path); ok {
+		k.Page83 = page83(id)
+	}
+	if r := p.running(vm); r != nil {
+		if err := p.plugDisk(ctx, r, k, d.Boot); err != nil {
+			return perr(platform.Failed, "AttachDisk", err)
+		}
+	}
+	d.Disks = append(d.Disks, k)
 	if err := WriteVMDef(p.vmDir(vm), d); err != nil {
+		if r := p.running(vm); r != nil {
+			_ = p.unplugDisk(ctx, r, k)
+		}
 		return perr(platform.Failed, "AttachDisk", err)
 	}
 	return nil
 }
 
-// DetachDisk removes a disk from vm.json of a stopped VM; a missing disk is no error.
+// plugDisk adds the blockdevs and the device of k to a running VM; a failure
+// removes what was added.
+func (p *Platform) plugDisk(ctx context.Context, r *vmRun, k DiskDev, order []platform.BootDevice) error {
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := r.conn.Execute(cctx, "blockdev-add", map[string]any{
+		"driver": "file", "node-name": "f-" + k.ID, "filename": k.Path, "discard": "unmap"}, nil); err != nil {
+		return err
+	}
+	delNodes := func() {
+		_ = r.conn.Execute(cctx, "blockdev-del", map[string]any{"node-name": k.ID}, nil)
+		_ = r.conn.Execute(cctx, "blockdev-del", map[string]any{"node-name": "f-" + k.ID}, nil)
+	}
+	if err := r.conn.Execute(cctx, "blockdev-add", map[string]any{
+		"driver": "qcow2", "node-name": k.ID, "file": "f-" + k.ID, "discard": "unmap"}, nil); err != nil {
+		delNodes()
+		return err
+	}
+	dev := map[string]any{"id": "dev-" + k.ID, "drive": k.ID}
+	if k.LUN == RescueLUN {
+		dev["driver"], dev["bus"] = "virtio-blk-pci", "rp8"
+	} else {
+		dev["driver"], dev["bus"], dev["scsi-id"], dev["lun"] = "scsi-hd", "scsi0.0", 0, k.LUN
+		if k.Page83 != [16]byte{} {
+			dev["vendor"], dev["product"], dev["device_id"] = "HC", "Volume", strconv.FormatUint(volumeID(k.Page83), 10)
+		}
+	}
+	for i, b := range order {
+		if b.Kind == "disk" && b.Slot == k.LUN {
+			dev["bootindex"] = i + 1
+		}
+	}
+	if err := r.conn.Execute(cctx, "device_add", dev, nil); err != nil {
+		delNodes()
+		return err
+	}
+	return nil
+}
+
+// unplugDisk does device_del, waits for DEVICE_DELETED and deletes the blockdevs.
+func (p *Platform) unplugDisk(ctx context.Context, r *vmRun, k DiskDev) error {
+	id := "dev-" + k.ID
+	w := r.conn.Watch("DEVICE_DELETED", func(e qmp.Event) bool {
+		var data struct {
+			Device string `json:"device"`
+		}
+		return json.Unmarshal(e.Data, &data) == nil && data.Device == id
+	})
+	defer w.Cancel()
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := r.conn.Execute(cctx, "device_del", map[string]any{"id": id}, nil); err != nil {
+		return err
+	}
+	if _, err := w.Wait(cctx); err != nil {
+		return fmt.Errorf("waiting for %s to be unplugged: %w", id, err)
+	}
+	if err := r.conn.Execute(cctx, "blockdev-del", map[string]any{"node-name": k.ID}, nil); err != nil {
+		return err
+	}
+	return r.conn.Execute(cctx, "blockdev-del", map[string]any{"node-name": "f-" + k.ID}, nil)
+}
+
+// DetachDisk removes a disk from vm.json, on a running VM after unplugging
+// it; a missing disk is no error.
 func (p *Platform) DetachDisk(ctx context.Context, vm, path string) error {
 	d, err := p.readDef("DetachDisk", vm)
 	if err != nil {
 		return err
 	}
-	if p.running(vm) != nil {
-		return perr(platform.Failed, "DetachDisk", errors.New("detaching a disk from a running VM is "+errNotSupported.Error()))
-	}
 	for i, k := range d.Disks {
 		if k.Path == path {
+			if r := p.running(vm); r != nil {
+				if err := p.unplugDisk(ctx, r, k); err != nil {
+					return perr(platform.Failed, "DetachDisk", err)
+				}
+			}
 			d.Disks = append(d.Disks[:i], d.Disks[i+1:]...)
 			if err := WriteVMDef(p.vmDir(vm), d); err != nil {
 				return perr(platform.Failed, "DetachDisk", err)

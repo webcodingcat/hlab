@@ -27,6 +27,30 @@ func volumeID(p [16]byte) uint64 {
 	return binary.BigEndian.Uint64(append([]byte{0, 0}, p[10:]...))
 }
 
+// RescueLUN is the LUN of the rescue disk; it is a virtio-blk disk on rp8.
+const RescueLUN = 63
+
+// diskDeviceArg is the -device value of disk k without a boot index.
+func diskDeviceArg(k DiskDev) string {
+	if k.LUN == RescueLUN {
+		return fmt.Sprintf("virtio-blk-pci,id=dev-%s,drive=%s,bus=rp8", k.ID, k.ID)
+	}
+	dev := fmt.Sprintf("scsi-hd,id=dev-%s,drive=%s,bus=scsi0.0,scsi-id=0,lun=%d", k.ID, k.ID, k.LUN)
+	if k.Page83 != [16]byte{} {
+		dev += fmt.Sprintf(",vendor=HC,product=Volume,device_id=%d", volumeID(k.Page83))
+	}
+	return dev
+}
+
+// page83 is the identity of volume id (the layout of volumes.Page83).
+func page83(id int64) [16]byte {
+	b := [16]byte{0x48, 0x4C, 0x41, 0x42, 0x00, 0x00, 0x40, 0x00, 0x80, 0x00}
+	for i := range 6 {
+		b[15-i] = byte(id >> (8 * i))
+	}
+	return b
+}
+
 // CommandLine builds the QEMU arguments (without the binary) from d: -machine
 // <Machine>,accel=<Accel> -cpu <CPU> -nodefaults -display none -S, two pflash
 // drives (code copy, per-VM VARS), QMP over -object monitor-qmp on <dir>/qmp.sock,
@@ -66,11 +90,7 @@ func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 		a = append(a,
 			"-blockdev", "driver=file,node-name=f-"+k.ID+",filename="+k.Path+",discard=unmap",
 			"-blockdev", "driver=qcow2,node-name="+k.ID+",file=f-"+k.ID+",discard=unmap")
-		dev := fmt.Sprintf("scsi-hd,id=dev-%s,drive=%s,bus=scsi0.0,scsi-id=0,lun=%d", k.ID, k.ID, k.LUN)
-		if k.Page83 != [16]byte{} {
-			dev += fmt.Sprintf(",vendor=HC,product=Volume,device_id=%d", volumeID(k.Page83))
-		}
-		a = append(a, "-device", dev+boot("disk", k.LUN))
+		a = append(a, "-device", diskDeviceArg(k)+boot("disk", k.LUN))
 	}
 	for _, v := range d.DVDs {
 		dev := fmt.Sprintf("scsi-cd,id=dev-%s,bus=scsi0.0,scsi-id=0,lun=%d", v.ID, 100+v.Slot)
