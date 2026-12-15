@@ -12,15 +12,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 
 ## Milestone 2: Linux host
 
-- [ ] 31 One code base for two platforms: the service core no longer
-      knows Windows or Hyper-V directly, and disk format and file names
-      come from the platform.
-      Requirements: PLAT-01, PLAT-03, LPKG-06.
-      Success criteria:
-      1. `task build` and `task test` pass on the Linux machine and in the hosted CI for Windows and Linux
-      2. a state written by v0.1.0 on Windows is still read
-      3. the Windows programs build, and their fast tests and linter pass in the hosted CI; the user's Windows end-to-end run after this phase shows that nothing they see has changed
-      4. `scripts/dev-setup.sh` is in the repository, ready for the user to run with `sudo` before phase 32
+- [x] 31 One code base for two platforms (PLAT-01, PLAT-03, LPKG-06)
 - [ ] 32 Linux skeleton: cloud start and stop with QEMU and the
       end-to-end harness on Linux. Requirements: LHOST-01, LHOST-03,
       LHOST-04, LHOST-05, LDNS-01, LLIFE-07. Depends on: 31.

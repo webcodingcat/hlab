@@ -9,9 +9,9 @@ STATUS: IN_PROGRESS
 - Milestone: 2
 - Phase: 31 done and merged into `wcc/milestone-2` (2026-12-15); OpenAPI descriptions re-pinned (Q29); `task build`, `task test` and `task lint` green on Linux; the new Linux CI jobs get their first run with this push
 - Base branch: wcc/milestone-2
-- Last done: phase 30 merged into main (2026-11-26): private repository `webcodingcat/hlab` created and `main` pushed, CI green on f19f01a (second run, after the WiX EULA step and an SBOX-18 test fix), release workflow in place; full `task e2e` green apart from the known CLI-02/load_balancers flake (three reruns green)
+- Last done: 31 The service, command line and tray now build on Linux as well as Windows from one code base, with the disk format and file names coming from the platform; scripts/dev-setup.sh prepares the Linux machine, and CI builds, lints and tests on Linux too.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: milestone 2 (Linux host) approved 2026-12-15 and set up; Build runs phase by phase. `/wcc:project` stops after phase 31: the user runs the full Windows end-to-end tests on the Windows machine (branch `wcc/milestone-2`) and `sudo scripts/dev-setup.sh` on the Linux machine, then logs in again, before phase 32 starts
+- Next: 32 Linux skeleton. Before it starts, the user runs the full Windows end-to-end tests on the Windows machine (branch `wcc/milestone-2`) and `sudo scripts/dev-setup.sh` on the Linux machine, then logs in again
 
 ## Open manual checks
 
