@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -63,7 +62,7 @@ func Defaults() Settings {
 	return Settings{
 		Cloud:     Cloud{StopBehaviour: "save"},
 		Network:   Network{PublicRange: netip.MustParsePrefix("198.19.0.0/16")},
-		Storage:   Storage{DataFolder: filepath.Join(programData(), profile.Current().DataDirName, "data")},
+		Storage:   Storage{DataFolder: profile.DefaultDataFolder()},
 		Resources: Resources{ReserveRAMMB: 4096, ReserveDiskGB: 50},
 		Logging:   Logging{Level: "info"},
 	}
@@ -207,11 +206,4 @@ func validateRange(r netip.Prefix) error {
 		}
 	}
 	return nil
-}
-
-func programData() string {
-	if d := os.Getenv("ProgramData"); d != "" {
-		return d
-	}
-	return `C:\ProgramData`
 }
