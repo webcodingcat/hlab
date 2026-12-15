@@ -31,6 +31,159 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Linux: hlabd runs the cloud as a systemd service
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux hlabd runs the cloud with QEMU and the Linux host networking, and `hlab cloud start`/`stop` and the tray control it through systemd over D-Bus; sysint on Linux holds Paths, the socket dialer and listener, a signal loop with sd_notify and the systemd service control.
+- Why: Phase 32 brings the Linux skeleton (LHOST-01, LLIFE-07).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: programs build but refuse to run a cloud until phase 32; 2026-12-15 Linux: sysint/linux starts with paths, socket dialer and a refusing service control
+
+## 2026-12-15 Linux: start parameters pass through a file
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux `hlab` and the tray write start parameters (such as the confirmation to discard state) to a group-writable file `start-params` in the config folder, which hlabd reads and deletes at start.
+- Why: systemd's StartUnit cannot pass arguments to a service.
+- Cost of change: low
+
+## 2026-12-15 Linux: cloud stop removes everything with the profile's tag
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux `hostnet.Down` removes the bridge, the host veth pair, leftover TAPs, protocol-98 routes, resolver link settings and the profile's bridge nftables table, found by tag without a state file; cloud stop calls only `hostnet.Down`.
+- Why: Calling DeleteSwitch at stop would delete the Hyper-V switch on Windows.
+- Cost of change: low
+
+## 2026-12-15 Linux: appliance uplink through QEMU's user network
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux the appliance gets a third NIC on QEMU's user network (DHCP via `cidata.Interface.DHCP4`), `cloud.Host.Uplink` carries the listen and backend addresses, resolved mode uses 10.0.2.3:53 as upstream, and the agent masquerades out of that NIC in its own table `ip hlab_uplink` when `agentapi.Config.Uplink` is set.
+- Why: E49 and E65 confirm the user-network uplink; an empty Uplink leaves Windows unchanged.
+- Cost of change: low
+
+## 2026-12-15 Linux: host-touching calls go through small interfaces
+
+- Type: decision
+- Phase: phase 32
+- What: The bridge nftables table, the netlink calls and the resolver calls go through small interfaces (`qemu.NFT`, `hostnet/linux.NetOps`, `Resolver`) so unit tests prove hlab touches only its own table and Down works without a state file.
+- Why: A normal user cannot list nftables rules, so the end-to-end tests cannot see them.
+- Cost of change: low
+
+## 2026-12-15 Linux: QEMU machine layout
+
+- Type: decision
+- Phase: phase 32
+- What: QEMU VMs use machine `pc-q35-11.1`, 8 PCIe root ports (the last kept for the rescue disk of phase 33), OVMF code copied per descriptor content hash to `<data>/firmware/`, and `vm.json` written atomically.
+- Why: E67 lists the machine types; a fixed layout keeps hot plug and rescue predictable.
+- Cost of change: low
+
+## 2026-12-15 Linux: which platform methods refuse in phase 32
+
+- Type: decision
+- Phase: phase 32
+- What: In phase 32 only hot disk attach, DVD slot 1, PowerSave, ResizeDisk, Snapshot and SetDiskIOPS return "not supported on Linux yet"; cold disk attach is built because appliance and servers boot from it.
+- Why: The rest belongs to phases 33 to 35.
+- Cost of change: low
+
+## 2026-12-15 Linux: e2e harness refuses root and checks the group
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux the end-to-end harness refuses to run as root, checks membership of `hlab-dev`, snapshots forwarding settings and firewall file times before starting the cloud, and skips milestone 1 rows not yet ported with "not on Linux yet (phase 33-38)" from one list.
+- Why: LHOST-04 requires running without root; later phases port the remaining rows.
+- Cost of change: low
+
+## 2026-12-15 On Linux the cloud start waits for the cloud and may take minutes
+
+- Type: assumption
+- Phase: phase 32
+- What: On Linux `hlab cloud start` waits until the cloud runs or has failed, as on Windows; the first start downloads the Debian image and can take several minutes.
+- Why: Same behaviour as on Windows; the first boot of the appliance is slow by nature.
+- Cost of change: low
+
+## 2026-12-15 Linux: missing prerequisites refuse the start one line each
+
+- Type: assumption
+- Phase: phase 32
+- What: A start with missing QEMU, qemu-img, UEFI firmware, TAP, bridge VLAN filtering or nftables for bridges is refused with one line per item naming the Arch package or kernel option.
+- Why: LHOST-03 asks for named missing prerequisites; Arch is the target.
+- Cost of change: low
+
+## 2026-12-15 Linux: without KVM the cloud starts emulated, the status message follows in phase 33
+
+- Type: assumption
+- Phase: phase 32
+- What: Without KVM the cloud starts with slower emulation in phase 32; the status message saying so comes with LHOST-02 in phase 33.
+- Why: LHOST-02 belongs to phase 33.
+- Cost of change: low
+
+## 2026-12-15 Linux: server features of phases 33 to 35 refuse until then
+
+- Type: assumption
+- Phase: phase 32
+- What: Saving state, snapshots, backups, resize, volumes, rescue, the user ISO, disk speed limits and the console refuse with "not available on Linux yet" until phases 33 to 35; with stop behaviour "save" the servers are shut down cleanly and the log says why.
+- Why: The roadmap brings them in phases 33 to 35; the existing fallbacks handle the refusal.
+- Cost of change: low
+
+## 2026-12-15 Linux: trust switch reports not available until phase 34
+
+- Type: assumption
+- Phase: phase 32
+- What: On Linux the trust switch reports "not available on Linux yet" as a status problem until phase 34; the cloud still starts.
+- Why: LDNS-04 belongs to phase 34.
+- Cost of change: low
+
+## 2026-12-15 Linux: only systemd-resolved name resolution in phase 32
+
+- Type: assumption
+- Phase: phase 32
+- What: Host name resolution on Linux works only through systemd-resolved in phase 32 (a resolv.conf pointing to 127.0.0.53, also when written by NetworkManager, counts); without it the cloud starts and status says names do not resolve on the host yet.
+- Why: LDNS-02 and LDNS-03 bring the other modes in phase 34; the target machine uses resolved behind NetworkManager.
+- Cost of change: low
+
+## 2026-12-15 Linux: no host firewall check before phase 34
+
+- Type: assumption
+- Phase: phase 32
+- What: hlab does not yet check whether a host firewall blocks its bridge; that comes with LHOST-09 in phase 34.
+- Why: LHOST-09 belongs to phase 34 and the target machine needs no rule.
+- Cost of change: low
+
+## 2026-12-15 Linux: QEMU processes end with hlabd
+
+- Type: assumption
+- Phase: phase 32
+- What: Stopping the cloud ends every QEMU process before hlabd exits, and QEMU processes left over from a crash are ended at the next start.
+- Why: LHOST-01 and a clean stop leave nothing running.
+- Cost of change: low
+
+## 2026-12-15 Linux: task e2e runs only the rows ported to Linux
+
+- Type: assumption
+- Phase: phase 32
+- What: On Linux `task e2e` runs the rows of this phase and shows rows of milestone 1 not yet ported as skipped with the phase that brings them.
+- Why: The harness cannot run Windows rows on Linux; later phases port the rest.
+- Cost of change: low
+
+## 2026-12-15 Linux: end-to-end tests read only what a normal user can
+
+- Type: assumption
+- Phase: phase 32
+- What: The end-to-end tests check interfaces, routes, resolver entries, forwarding settings and the modification times of firewall configuration files; a unit test proves hlab adds and removes only its own nftables table.
+- Why: A normal user cannot list nftables rules and the tests run without root (LHOST-04).
+- Cost of change: low
+
+## 2026-12-15 Linux: the LHOST-05 test needs internet access
+
+- Type: assumption
+- Phase: phase 32
+- What: The end-to-end test of LHOST-05 has a server fetch an HTTPS page from deb.debian.org.
+- Why: Internet reachability can only be shown against a real site.
+- Cost of change: low
+
 ## 2026-12-15 Tools are pinned to their major version
 
 - Type: approval
@@ -45,22 +198,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: 31
 - What: phase 31 re-pins `api/openapi.lock` to the descriptions Hetzner publishes now, in a commit of its own by the steps in `docs/development/releasing.md`, and fixes what the new descriptions break in the conformance tests. Covers this one re-pin.
 - Why: the pinned copy can no longer be downloaded, so a fresh CI runner and the Linux machine cannot run the conformance tests; the user chose the re-pin over copying the old files from the Windows machine on 2026-12-15.
-- Cost of change: low
-
-## 2026-12-15 Linux: programs build but refuse to run a cloud until phase 32
-
-- Type: decision
-- Phase: phase 31
-- What: on Linux hlabd, hlab and hlab-tray build in phase 31; hlabd says the cloud cannot run on Linux yet and exits, and `hlab cloud start` and the tray report the same.
-- Why: QEMU, host networking and systemd service control belong to phase 32.
-- Cost of change: low
-
-## 2026-12-15 Linux: sysint/linux starts with paths, socket dialer and a refusing service control
-
-- Type: decision
-- Phase: phase 31
-- What: sysint on Linux holds only Paths, the socket dialer and a service control that refuses; the systemd/D-Bus control, socket listener and signal loop follow in phase 32.
-- Why: no requirement of phase 31 uses them.
 - Cost of change: low
 
 ## 2026-12-15 cloud.Host holds platform factories

@@ -2137,3 +2137,272 @@ An invalid platform name is a parse error of the whole Taskfile (exit 102).
 Repeat: a Taskfile with `- cmd: echo win` / `platforms: [windows]`,
 `- cmd: echo linux` / `platforms: [linux]` and `- task: sub` / `platforms:
 [windows]`; `task build` on Linux prints `linux` and sub's output.
+
+## E64 QEMU uses a TAP created beforehand through netlink, cold and hot
+
+- Result: confirmed
+- Checked on: 2026-12-15, QEMU 11.1.4 on CachyOS (kernel 7.3.8), netlink v1.3.1, go-diskfs v1.9.4, Debian 13 and Ubuntu 24.04 cloud images
+- By: experiment (unshare -Urnm, no elevated rights)
+- Status: valid
+
+TAP creation (Go, the experiment's `mktap`):
+
+```go
+t := &netlink.Tuntap{LinkAttrs: netlink.LinkAttrs{Name: name}, Mode: netlink.TUNTAP_MODE_TAP,
+    Flags: netlink.TUNTAP_VNET_HDR}            // Queues 0 => one queue, persistent (NonPersist false)
+netlink.LinkAdd(t); l, _ := netlink.LinkByName(name)
+netlink.LinkSetMaster(l, br); netlink.LinkSetUp(l); netlink.LinkSetIsolated(l, true)
+netlink.BridgeVlanDel(l, 1, true, true, false, true); netlink.BridgeVlanAdd(l, 10, true, true, false, true) // private port
+```
+
+`ip -d link show` then: `tun type tap pi on vnet_hdr on persist on user root group root`, `master br0`,
+`isolated on`.
+
+Cold: `-netdev tap,id=pub,ifname=hlab-t1,script=no,downscript=no,vhost=on -device
+virtio-net-pci,netdev=pub,mac=52:54:00:00:00:01,bus=rp1` (rp1 a `pcie-root-port`). Guest
+`198.19.0.1/30` pinged from the namespace's `198.19.0.2` and back, 3/3, Debian 13 and Ubuntu 24.04.
+
+Hot (QMP, free `pcie-root-port` `rp4`, TAP `hlab-t2` isolated, pvid 10):
+
+```
+netdev_add {type:"tap", id:"hot0", ifname:"hlab-t2", script:"no", downscript:"no", vhost:true}
+device_add {driver:"virtio-net-pci", id:"dev-hot0", netdev:"hot0", mac:"52:54:00:00:00:02", bus:"rp4"}
+```
+
+Both returned `{}`; the guest showed `enp4s0` within 0.2 s; with `10.10.0.1/24` set by hand it
+pinged the VLAN-10 peer both ways. `device_del` -> `DEVICE_DELETED` within 0.1 s, then `netdev_del`
+ok. After `netdev_del` and after QEMU exited, both TAPs were still there: `master br0`, `persist on`,
+isolation and `pvid 10` kept (QEMU never removes or re-enslaves a TAP it did not create).
+
+Flag matrix (persistent TAP created with the flags on the left, QEMU started with
+`-netdev tap,ifname=...,script=no,downscript=no<opt>`, -S, 3 s):
+
+| TAP created with | `` | `vnet_hdr=on` | `vnet_hdr=off` | `vhost=on` | `queues=2` |
+|---|---|---|---|---|---|
+| `VNET_HDR` (pi on) | runs | runs | runs | runs | EINVAL |
+| `VNET_HDR\|NO_PI` | runs | runs | runs | runs | EINVAL |
+| `Flags: 0` (library default `TUN_EXCL\|ONE_QUEUE`, pi on, no vnet_hdr) | runs | runs | runs | runs | EINVAL |
+| `MULTI_QUEUE\|NO_PI\|VNET_HDR`, `Queues: 1` | EINVAL | EINVAL | EINVAL | EINVAL | runs |
+
+Error text: `could not configure /dev/net/tun (t-mq): Invalid argument`.
+
+So **only `multi_queue` has to match** (TAP created multi-queue <=> QEMU `queues>1`). `pi`, `vnet_hdr`,
+`one_queue` do not matter: QEMU's TUNSETIFF overwrites them (after a run the TAP shows `pi off`
+and the `vnet_hdr` QEMU chose; after `vnet_hdr=off` it stays `vnet_hdr off` until the next attach).
+Recommendation: create with `Flags: TUNTAP_VNET_HDR | TUNTAP_NO_PI`, `Queues: 0`, and do not set
+`queues=` in QEMU.
+
+Pitfalls:
+
+- netlink's `Tuntap` with `Flags: 0` and `Queues: 0` uses `TUN_EXCL|ONE_QUEUE` (no vnet_hdr); works
+  with QEMU, but set the flags explicitly. With `Queues > 0` the library returns open fds in
+  `t.Fds`; close them.
+- `Owner`/`Group` default to 0 (TUNSETOWNER 0 = root): fine because hlabd runs QEMU as root; a
+  QEMU under another uid would need `Owner` set.
+- `vhost=on` worked (`/dev/vhost-net` is 0666 here); with `vhost=on` QEMU fails hard if vhost is
+  unavailable, so leave it off or probe `/dev/vhost-net` first.
+- `DEVICE_DELETED` arrives **twice** for a NIC: first `{"path": ".../dev-hot0/virtio-backend"}`
+  (no `device` key), then `{"device": "dev-hot0", "path": "/machine/peripheral/dev-hot0"}`. Wait for
+  the one whose `data.device` equals the id before `netdev_del`.
+- A hot-added NIC is not renamed by cloud-init (guest name `enp4s0`); it gets no configuration
+  unless the agent/guest config matches it by MAC.
+- Inside a user namespace `nsenter` resets the cwd to `/` unless `-w` is given.
+
+Setup for repeating (E64, shared with E64-E67): Checked on 2026-12-15, QEMU 11.1.4 on CachyOS (kernel 7.3.8), Go 1.27.5 with
+`vishvananda/netlink v1.3.1` and `diskfs/go-diskfs v1.9.4` (the repository's versions),
+OVMF `/usr/share/edk2/x64/OVMF_CODE.4m.fd` / `OVMF_VARS.4m.fd`, cloud images
+`debian-13-generic-amd64.qcow2` (trixie/latest) and `noble-server-cloudimg-amd64.img` (current).
+No elevated rights, no installs. Everything ran in a user + network + mount namespace held
+by `unshare -Urnm --propagation private sleep infinity`, entered with
+`nsenter -t <pid> -U -n -m --preserve-credentials -w` (E50 style). QEMU, ssh, ping and a
+`python3 -m http.server 18780 --bind 127.0.0.1` ran inside it. Namespace, QEMU and HTTP server
+were ended afterwards; the scratch folder is `.project/research/experiments/qemu-tap/` (git-ignored).
+
+Namespace network: `br0` (`vlan_filtering 1 vlan_default_pvid 1`), veth `hlab-host`
+(198.19.0.2/30) / `hp` (port, `isolated on`), and a veth `pv` (10.10.0.2/24) / `pvp` (port, not
+isolated, `pvid 10 untagged`) as a VLAN-10 peer.
+
+1. `unshare -Urnm --propagation private sleep infinity &`; run all steps through
+   `nsenter -t <pid> -U -n -m --preserve-credentials -w`.
+2. Bridge and veths as above; TAPs with the Go snippet in A1.
+3. Seed with `cidata.BuildFile` (plus `DHCP4`), overlay `qemu-img create -f qcow2 -b <image> -F qcow2`,
+   VARS copy; QEMU line: `-machine pc-q35-11.1,accel=kvm -cpu host -m 1536 -smp 2 -display none -S
+   -nodefaults`, two pflash drives, four `pcie-root-port`s on `pcie.0` (chassis 1-4, addr 0x10.0-3,
+   multifunction on the first), virtio-scsi on rp3, `scsi-hd` LUN 0 `bootindex=1`, `scsi-cd` LUN 100,
+   NICs as in A1/A2, QMP as in A4, `-serial file:serial.log`.
+4. Over QMP: `qmp_capabilities`, `cont`; SSH via `127.0.0.1:2201` with the key from meta-data;
+   checks `cloud-init status --long`, `/run/cloud-init/ds-identify.log`, `ip -br addr`, `ip -4 route`;
+   then hot-add/remove as in A1 and `system_powerdown`.
+
+## E65 A user-mode NIC with DHCP coexists with the static public NIC and carries the default route
+
+- Result: confirmed
+- Checked on: 2026-12-15, QEMU 11.1.4 on CachyOS (kernel 7.3.8), netlink v1.3.1, go-diskfs v1.9.4, Debian 13 and Ubuntu 24.04 cloud images
+- By: experiment (unshare -Urnm, no elevated rights)
+- Status: valid
+
+Same VM: NIC 1 public TAP (bridge port, appliance-style not isolated), NIC 2
+`-netdev user,id=up,hostfwd=tcp:127.0.0.1:2201-:22 -device virtio-net-pci,netdev=up,mac=52:54:00:00:00:03,bus=rp2`,
+plus the hot-plugged NIC of A1. network-config as written by hlab's cidata code:
+
+```json
+{"network":{"version":2,"ethernets":{
+ "eth0":{"match":{"macaddress":"52:54:00:00:00:01"},"set-name":"eth0","addresses":["198.19.0.1/30"]},
+ "eth1":{"match":{"macaddress":"52:54:00:00:00:03"},"set-name":"eth1","dhcp4":true,"optional":true}}}}
+```
+
+Result, identical on Debian 13 and Ubuntu 24.04:
+
+```
+eth0  UP  198.19.0.1/30
+eth1  UP  10.0.2.15/24 metric 100
+default via 10.0.2.2 dev eth1 proto dhcp src 10.0.2.15 metric 100
+198.19.0.0/30 dev eth0 proto kernel scope link src 198.19.0.1
+ip route get 1.1.1.1 -> via 10.0.2.2 dev eth1
+curl http://10.0.2.2:18780/hello.txt -> served by the namespace's 127.0.0.1:18780
+```
+
+`systemd-networkd-wait-online` active; SSH ready 17 s (Debian) / 29 s (Ubuntu) after `cont`.
+Internet through slirp could not be shown here (the namespace has no uplink); E49 covers that.
+
+**Gap in hlab's code:** `internal/cidata` has no way to write `dhcp4: true` (`Interface` has no such
+field; an interface without addresses becomes only `optional: true`, which leaves it unconfigured).
+The experiment used a copy of `cidata.go` with `DHCP4 bool` on `Interface` and
+`dhcp4,omitempty` on the `ethernet` struct. Proposal: add `DHCP4 bool` to `cidata.Interface`
+(extending, not breaking) and set it for the appliance's user-network NIC.
+
+Setup for repeating (E65, shared with E64-E67): Checked on 2026-12-15, QEMU 11.1.4 on CachyOS (kernel 7.3.8), Go 1.27.5 with
+`vishvananda/netlink v1.3.1` and `diskfs/go-diskfs v1.9.4` (the repository's versions),
+OVMF `/usr/share/edk2/x64/OVMF_CODE.4m.fd` / `OVMF_VARS.4m.fd`, cloud images
+`debian-13-generic-amd64.qcow2` (trixie/latest) and `noble-server-cloudimg-amd64.img` (current).
+No elevated rights, no installs. Everything ran in a user + network + mount namespace held
+by `unshare -Urnm --propagation private sleep infinity`, entered with
+`nsenter -t <pid> -U -n -m --preserve-credentials -w` (E50 style). QEMU, ssh, ping and a
+`python3 -m http.server 18780 --bind 127.0.0.1` ran inside it. Namespace, QEMU and HTTP server
+were ended afterwards; the scratch folder is `.project/research/experiments/qemu-tap/` (git-ignored).
+
+Namespace network: `br0` (`vlan_filtering 1 vlan_default_pvid 1`), veth `hlab-host`
+(198.19.0.2/30) / `hp` (port, `isolated on`), and a veth `pv` (10.10.0.2/24) / `pvp` (port, not
+isolated, `pvid 10 untagged`) as a VLAN-10 peer.
+
+1. `unshare -Urnm --propagation private sleep infinity &`; run all steps through
+   `nsenter -t <pid> -U -n -m --preserve-credentials -w`.
+2. Bridge and veths as above; TAPs with the Go snippet in A1.
+3. Seed with `cidata.BuildFile` (plus `DHCP4`), overlay `qemu-img create -f qcow2 -b <image> -F qcow2`,
+   VARS copy; QEMU line: `-machine pc-q35-11.1,accel=kvm -cpu host -m 1536 -smp 2 -display none -S
+   -nodefaults`, two pflash drives, four `pcie-root-port`s on `pcie.0` (chassis 1-4, addr 0x10.0-3,
+   multifunction on the first), virtio-scsi on rp3, `scsi-hd` LUN 0 `bootindex=1`, `scsi-cd` LUN 100,
+   NICs as in A1/A2, QMP as in A4, `-serial file:serial.log`.
+4. Over QMP: `qmp_capabilities`, `cont`; SSH via `127.0.0.1:2201` with the key from meta-data;
+   checks `cloud-init status --long`, `/run/cloud-init/ds-identify.log`, `ip -br addr`, `ip -4 route`;
+   then hot-add/remove as in A1 and `system_powerdown`.
+
+## E66 The cidata ISO from go-diskfs on scsi-cd LUN 100 is found by cloud-init
+
+- Result: confirmed
+- Checked on: 2026-12-15, QEMU 11.1.4 on CachyOS (kernel 7.3.8), netlink v1.3.1, go-diskfs v1.9.4, Debian 13 and Ubuntu 24.04 cloud images
+- By: experiment (unshare -Urnm, no elevated rights)
+- Status: valid
+
+ISO built by hlab's `cidata.BuildFile` (copied verbatim except the DHCP4 field): 1 056 768 bytes,
+`file`: `ISO 9660 CD-ROM filesystem data 'cidata'`. Attached as
+
+```
+-device virtio-scsi-pci,id=scsi0,bus=rp3
+-blockdev driver=raw,node-name=cidata,read-only=on,file.driver=file,file.filename=seed.iso
+-device scsi-cd,drive=cidata,bus=scsi0.0,scsi-id=0,lun=100
+```
+
+Both guests: `ds-identify`: `ISO9660_DEVS=/dev/sr0=cidata`; `cloud-init status --wait --long`:
+`status: done`, `detail: DataSourceNoCloud [seed=/dev/sr0]`, `errors: []`; `lsblk`: `sr0 0:0:0:100
+cidata iso9660`, system disk `sda 0:0:0:0`; SSH key from meta-data and network-config applied.
+
+Setup for repeating (E66, shared with E64-E67): Checked on 2026-12-15, QEMU 11.1.4 on CachyOS (kernel 7.3.8), Go 1.27.5 with
+`vishvananda/netlink v1.3.1` and `diskfs/go-diskfs v1.9.4` (the repository's versions),
+OVMF `/usr/share/edk2/x64/OVMF_CODE.4m.fd` / `OVMF_VARS.4m.fd`, cloud images
+`debian-13-generic-amd64.qcow2` (trixie/latest) and `noble-server-cloudimg-amd64.img` (current).
+No elevated rights, no installs. Everything ran in a user + network + mount namespace held
+by `unshare -Urnm --propagation private sleep infinity`, entered with
+`nsenter -t <pid> -U -n -m --preserve-credentials -w` (E50 style). QEMU, ssh, ping and a
+`python3 -m http.server 18780 --bind 127.0.0.1` ran inside it. Namespace, QEMU and HTTP server
+were ended afterwards; the scratch folder is `.project/research/experiments/qemu-tap/` (git-ignored).
+
+Namespace network: `br0` (`vlan_filtering 1 vlan_default_pvid 1`), veth `hlab-host`
+(198.19.0.2/30) / `hp` (port, `isolated on`), and a veth `pv` (10.10.0.2/24) / `pvp` (port, not
+isolated, `pvid 10 untagged`) as a VLAN-10 peer.
+
+1. `unshare -Urnm --propagation private sleep infinity &`; run all steps through
+   `nsenter -t <pid> -U -n -m --preserve-credentials -w`.
+2. Bridge and veths as above; TAPs with the Go snippet in A1.
+3. Seed with `cidata.BuildFile` (plus `DHCP4`), overlay `qemu-img create -f qcow2 -b <image> -F qcow2`,
+   VARS copy; QEMU line: `-machine pc-q35-11.1,accel=kvm -cpu host -m 1536 -smp 2 -display none -S
+   -nodefaults`, two pflash drives, four `pcie-root-port`s on `pcie.0` (chassis 1-4, addr 0x10.0-3,
+   multifunction on the first), virtio-scsi on rp3, `scsi-hd` LUN 0 `bootindex=1`, `scsi-cd` LUN 100,
+   NICs as in A1/A2, QMP as in A4, `-serial file:serial.log`.
+4. Over QMP: `qmp_capabilities`, `cont`; SSH via `127.0.0.1:2201` with the key from meta-data;
+   checks `cloud-init status --long`, `/run/cloud-init/ds-identify.log`, `ip -br addr`, `ip -4 route`;
+   then hot-add/remove as in A1 and `system_powerdown`.
+
+## E67 QEMU 11.1 machine type names and QMP lifecycle events
+
+- Result: confirmed
+- Checked on: 2026-12-15, QEMU 11.1.4 on CachyOS (kernel 7.3.8), netlink v1.3.1, go-diskfs v1.9.4, Debian 13 and Ubuntu 24.04 cloud images
+- By: experiment (unshare -Urnm, no elevated rights)
+- Status: valid
+
+`qemu-system-x86_64 -machine help` (11.1.4): `q35 (alias of pc-q35-11.1)`, `pc-q35-11.1`,
+`pc-q35-11.0`, `pc-q35-10.2`, `10.1`, `10.0`, `9.2`, `9.1`, `9.0`, `8.2`; `8.1` down to `5.2` are marked
+`(deprecated)`. Pin `pc-q35-11.1` (used successfully with `accel=kvm`); `query-machines` lists the
+same with a `deprecated` flag, usable to check a pinned type still exists after a QEMU upgrade.
+
+QMP: `-chardev socket,id=qmp0,path=<vm>/qmp.sock,server=on,wait=off -object monitor-qmp,id=mon0,chardev=qmp0`
+works (`-object monitor-qmp,help`: `chardev`, `close-action`, `pretty`). Greeting
+`{"QMP":{"version":{"qemu":{"micro":4,"minor":1,"major":11}},"capabilities":["oob"]}}`.
+Observed sequence:
+
+```
+query-status (after -S)  -> {"status":"prelaunch","running":false}
+cont                     -> EVENT RESUME {}   (arrives BEFORE the {"return":{}} of cont)
+query-status             -> {"status":"running","running":true}
+stop                     -> EVENT STOP, then return
+system_powerdown         -> EVENT POWERDOWN, return; guest shuts down ->
+                            EVENT SHUTDOWN {"guest":true,"reason":"guest-shutdown"}; socket EOF; exit 0
+quit                     -> EVENT SHUTDOWN {"guest":false,"reason":"host-qmp-quit"}, return, then
+                            the connection is reset (ECONNRESET, not a clean EOF)
+```
+
+Pitfalls for the QMP client:
+
+- There is no `RUNNING` event: "running" is `RESUME` (or `query-status` `running: true`).
+- Events can arrive before the command's own return (RESUME before cont's return, SHUTDOWN before
+  quit's return); the reader must not treat an event as the reply, and must have seen events that
+  arrived during the command.
+- After `quit` (and after a guest shutdown) the socket closes; a read error ECONNRESET is normal
+  end of the process, not a failure.
+- Without `-no-shutdown` QEMU exits by itself after `SHUTDOWN` (exit code 0).
+
+Setup for repeating (E67, shared with E64-E67): Checked on 2026-12-15, QEMU 11.1.4 on CachyOS (kernel 7.3.8), Go 1.27.5 with
+`vishvananda/netlink v1.3.1` and `diskfs/go-diskfs v1.9.4` (the repository's versions),
+OVMF `/usr/share/edk2/x64/OVMF_CODE.4m.fd` / `OVMF_VARS.4m.fd`, cloud images
+`debian-13-generic-amd64.qcow2` (trixie/latest) and `noble-server-cloudimg-amd64.img` (current).
+No elevated rights, no installs. Everything ran in a user + network + mount namespace held
+by `unshare -Urnm --propagation private sleep infinity`, entered with
+`nsenter -t <pid> -U -n -m --preserve-credentials -w` (E50 style). QEMU, ssh, ping and a
+`python3 -m http.server 18780 --bind 127.0.0.1` ran inside it. Namespace, QEMU and HTTP server
+were ended afterwards; the scratch folder is `.project/research/experiments/qemu-tap/` (git-ignored).
+
+Namespace network: `br0` (`vlan_filtering 1 vlan_default_pvid 1`), veth `hlab-host`
+(198.19.0.2/30) / `hp` (port, `isolated on`), and a veth `pv` (10.10.0.2/24) / `pvp` (port, not
+isolated, `pvid 10 untagged`) as a VLAN-10 peer.
+
+1. `unshare -Urnm --propagation private sleep infinity &`; run all steps through
+   `nsenter -t <pid> -U -n -m --preserve-credentials -w`.
+2. Bridge and veths as above; TAPs with the Go snippet in A1.
+3. Seed with `cidata.BuildFile` (plus `DHCP4`), overlay `qemu-img create -f qcow2 -b <image> -F qcow2`,
+   VARS copy; QEMU line: `-machine pc-q35-11.1,accel=kvm -cpu host -m 1536 -smp 2 -display none -S
+   -nodefaults`, two pflash drives, four `pcie-root-port`s on `pcie.0` (chassis 1-4, addr 0x10.0-3,
+   multifunction on the first), virtio-scsi on rp3, `scsi-hd` LUN 0 `bootindex=1`, `scsi-cd` LUN 100,
+   NICs as in A1/A2, QMP as in A4, `-serial file:serial.log`.
+4. Over QMP: `qmp_capabilities`, `cont`; SSH via `127.0.0.1:2201` with the key from meta-data;
+   checks `cloud-init status --long`, `/run/cloud-init/ds-identify.log`, `ip -br addr`, `ip -4 route`;
+   then hot-add/remove as in A1 and `system_powerdown`.
