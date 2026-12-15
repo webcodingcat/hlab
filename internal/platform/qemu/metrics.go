@@ -124,7 +124,8 @@ func procCPU(pid int) (time.Duration, error) {
 // HostResources reads memory from /proc/meminfo, the CPU count and the free
 // space of the data folder.
 func (p *Platform) HostResources(ctx context.Context) (platform.Resources, error) {
-	r := platform.Resources{LogicalCPUs: runtime.NumCPU()}
+	acc, _ := p.accel()
+	r := platform.Resources{LogicalCPUs: runtime.NumCPU(), Accelerated: acc == "kvm"}
 	b, err := os.ReadFile("/proc/meminfo")
 	if err != nil {
 		return r, perr(platform.Failed, "HostResources", err)

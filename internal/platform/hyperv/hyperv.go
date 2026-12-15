@@ -425,5 +425,6 @@ if ($dir) { $free = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot([Sy
 		FreeMemoryMB:  v.FreeMemoryKB / 1024,
 		LogicalCPUs:   v.CPUs,
 		FreeDiskBytes: v.FreeDisk,
+		Accelerated:   true,
 	}, nil
 }

@@ -62,7 +62,7 @@ func NewFake() *Fake {
 		disks: map[string]int64{},
 		res: platform.Resources{
 			MemoryMB: 64 * 1024, FreeMemoryMB: 64 * 1024,
-			LogicalCPUs: 16, FreeDiskBytes: 1 << 40,
+			LogicalCPUs: 16, FreeDiskBytes: 1 << 40, Accelerated: true,
 		},
 		failNext: map[string][]error{},
 		blocks:   map[string][]chan struct{}{},
@@ -612,3 +612,12 @@ func (f *Fake) onVM(ctx context.Context, op, name string, arg any) error {
 	_, err := f.existing(op, name)
 	return err
 }
+
+// UseKVM sets whether HostResources reports Accelerated.
+func (f *Fake) UseKVM(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.res.Accelerated = on
+}
+
+var _ platform.Accelerator = (*Fake)(nil)

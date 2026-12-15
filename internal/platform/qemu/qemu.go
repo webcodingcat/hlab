@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/platform/qemu/qmp"
@@ -40,6 +41,8 @@ type Platform struct {
 	mu  sync.Mutex
 	run map[string]*vmRun // by VM name
 	cpu map[string]cpuMark
+
+	noKVM atomic.Bool // UseKVM(false)
 
 	tableMu sync.Mutex // one rebuild of the bridge table at a time
 }

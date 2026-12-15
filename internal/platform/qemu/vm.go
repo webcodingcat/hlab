@@ -50,7 +50,7 @@ func (p *Platform) qemuVersion() string {
 }
 
 // CreateVM makes the VM's folder with its own copy of the firmware
-// variables and vm.json; KVM is used when /dev/kvm opens.
+// variables and vm.json; the accelerator is chosen at each start.
 func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 	dir := p.vmDir(spec.Name)
 	if _, err := os.Stat(dir); err == nil {
@@ -67,11 +67,8 @@ func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 		return fail(err)
 	}
 	d := VMDef{
-		Name: spec.Name, Machine: MachineType, Accel: "tcg", CPU: "max",
+		Name: spec.Name, Machine: MachineType,
 		QEMUVersion: p.qemuVersion(), CPUs: spec.CPUs, MemoryMB: spec.MemoryMB, UserNet: spec.UserNet,
-	}
-	if KVMUsable() {
-		d.Accel, d.CPU = "kvm", "host"
 	}
 	if err := WriteVMDef(dir, d); err != nil {
 		return fail(err)
