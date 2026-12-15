@@ -166,6 +166,9 @@ func (p *Platform) State(ctx context.Context, name string) (platform.VMState, er
 	}
 	r := p.running(name)
 	if r == nil {
+		if hasSavedState(p.vmDir(name)) {
+			return platform.StateSaved, nil
+		}
 		return platform.StateOff, nil
 	}
 	st, err := queryStatus(ctx, r)
