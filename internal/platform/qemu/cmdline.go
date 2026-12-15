@@ -1,0 +1,98 @@
+//go:build linux
+
+package qemu
+
+import (
+	"encoding/binary"
+	"fmt"
+	"path/filepath"
+	"strconv"
+)
+
+const (
+	rootPorts = 8
+	// scsiPort carries the virtio-scsi controller; NICs use rp2..rp6, the user-network NIC rp7 and the
+	// last port, rp8, is kept for the rescue disk.
+	scsiPort = "rp1"
+	// UserNetMAC is the MAC of the NIC on QEMU's user-mode network; the
+	// agent finds the NIC by it.
+	UserNetMAC = "02:48:4c:00:00:03"
+)
+
+// VarsPath is the VM's own copy of the firmware variables.
+func VarsPath(dir string) string { return filepath.Join(dir, "OVMF_VARS.fd") }
+
+// volumeID is the volume ID in the last 6 bytes of a page83 identity.
+func volumeID(p [16]byte) uint64 {
+	return binary.BigEndian.Uint64(append([]byte{0, 0}, p[10:]...))
+}
+
+// CommandLine builds the QEMU arguments (without the binary) from d: -machine
+// <Machine>,accel=<Accel> -cpu <CPU> -nodefaults -display none -S, two pflash
+// drives (code copy, per-VM VARS), QMP over -object monitor-qmp on <dir>/qmp.sock,
+// root ports, virtio-scsi, devices of d, -netdev user for UserNet, pid file.
+func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
+	a := []string{
+		"-name", d.Name,
+		"-machine", d.Machine + ",accel=" + d.Accel + ",smm=off",
+		"-cpu", d.CPU,
+		"-m", strconv.FormatInt(d.MemoryMB, 10),
+		"-smp", strconv.Itoa(d.CPUs),
+		"-nodefaults", "-display", "none", "-S",
+		"-pidfile", filepath.Join(dir, "qemu.pid"),
+		"-drive", "if=pflash,unit=0,format=raw,readonly=on,file=" + fw.Code,
+		"-drive", "if=pflash,unit=1,format=raw,file=" + VarsPath(dir),
+		"-chardev", "socket,id=qmp0,path=" + filepath.Join(dir, "qmp.sock") + ",server=on,wait=off",
+		"-object", "monitor-qmp,id=mon0,chardev=qmp0",
+	}
+	for i := 1; i <= rootPorts; i++ {
+		p := fmt.Sprintf("pcie-root-port,id=rp%d,chassis=%d,slot=%d,bus=pcie.0,addr=0x10.%d", i, i+1, i+1, i-1)
+		if i == 1 {
+			p += ",multifunction=on"
+		}
+		a = append(a, "-device", p)
+	}
+	a = append(a, "-device", "virtio-scsi-pci,id=scsi0,bus="+scsiPort)
+
+	boot := func(kind string, slot int) string {
+		for i, b := range d.Boot {
+			if b.Kind == kind && b.Slot == slot {
+				return ",bootindex=" + strconv.Itoa(i+1)
+			}
+		}
+		return ""
+	}
+	for _, k := range d.Disks {
+		a = append(a,
+			"-blockdev", "driver=file,node-name=f-"+k.ID+",filename="+k.Path+",discard=unmap",
+			"-blockdev", "driver=qcow2,node-name="+k.ID+",file=f-"+k.ID+",discard=unmap")
+		dev := fmt.Sprintf("scsi-hd,id=dev-%s,drive=%s,bus=scsi0.0,scsi-id=0,lun=%d", k.ID, k.ID, k.LUN)
+		if k.Page83 != [16]byte{} {
+			dev += fmt.Sprintf(",vendor=HC,product=Volume,device_id=%d", volumeID(k.Page83))
+		}
+		a = append(a, "-device", dev+boot("disk", k.LUN))
+	}
+	for _, v := range d.DVDs {
+		dev := fmt.Sprintf("scsi-cd,id=dev-%s,bus=scsi0.0,scsi-id=0,lun=%d", v.ID, 100+v.Slot)
+		if v.Path != "" {
+			a = append(a,
+				"-blockdev", "driver=file,node-name=f-"+v.ID+",filename="+v.Path+",read-only=on",
+				"-blockdev", "driver=raw,node-name="+v.ID+",file=f-"+v.ID+",read-only=on")
+			dev += ",drive=" + v.ID
+		}
+		a = append(a, "-device", dev+boot("dvd", v.Slot))
+	}
+	for _, n := range d.NICs {
+		nd := "tap,id=" + n.ID + ",ifname=" + n.TAP + ",script=no,downscript=no"
+		if vhost {
+			nd += ",vhost=on"
+		}
+		a = append(a, "-netdev", nd,
+			"-device", "virtio-net-pci,id=dev-"+n.ID+",netdev="+n.ID+",mac="+n.MAC+",bus="+n.Port)
+	}
+	if d.UserNet {
+		a = append(a, "-netdev", "user,id=up",
+			"-device", "virtio-net-pci,id=dev-up,netdev=up,mac="+UserNetMAC+",bus=rp7")
+	}
+	return a
+}
