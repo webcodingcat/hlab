@@ -125,6 +125,9 @@ type VMSpec struct {
 	DynamicMemory bool   // dynamic memory, minimum DynamicMemoryMinMB; false: static
 	Folder        string // VM configuration folder in the data folder
 	StopAction    StopAction
+	// UserNet adds one more NIC on QEMU's user-mode network (Linux only,
+	// the appliance's uplink); Hyper-V ignores it.
+	UserNet bool
 }
 
 // DynamicMemoryMinMB is the minimum memory of a VM with dynamic memory.
