@@ -317,11 +317,13 @@ only links the `.syso` files.
 
 Platform seams: `internal/cloud` has no build tag and imports no platform
 package. `cmd/hlabd` (in `main_windows.go`) passes it a `cloud.Host`, an
-interface with four methods that make the host network and the platform,
-open the management listener and report free disk space. On Linux,
+interface with five methods that make the host network and the platform,
+open the management listener, report free disk space and describe the
+appliance's uplink (where hlabd listens and how the appliance reaches it). On Linux,
 `main_linux.go` builds the Linux host from `platform/qemu`, `hostnet/linux` and
 `sysint/linux`; it runs the cloud without the console, which the Linux
-platform does not offer yet, and listens on `127.0.0.1:8780` and `8781`. `platform.Platform`
+platform does not offer yet, and listens on `127.0.0.1:8780` (the console
+port `8781` follows with the console). `platform.Platform`
 has `DiskExt()`, the extension of its disk files, and
 `ImportImage(ctx, src, format, dst)`, which turns a verified download
 (`raw` or `qcow2`) into a base disk; Hyper-V converts it to a dynamic VHDX.

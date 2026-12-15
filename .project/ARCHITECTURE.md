@@ -948,6 +948,7 @@ locks a resource of type `project`.
       API          APIProxy              // listen 198.19.0.1:80, backend 198.19.0.2:8780
       Console      ConsoleForward        // TCP 198.19.0.1:443 -> 198.19.0.2:8781, TLS passes through; the agent DNS answers console.hetzner.internal with 198.19.0.1 (phase 23, additive)
       Upstream     []netip.AddrPort      // DNS forwarders: the host's DNS servers, else 1.1.1.1:53, 9.9.9.9:53
+      Uplink       string                // phase 32, additive: MAC of the appliance's user-network NIC (Linux); empty: no uplink rules
       Storage      StorageVM             // the storage VM; Addr invalid while it does not exist
       StorageBoxes []StorageBoxRoute     // routed /32 to Storage.Addr, DNS names, host/WSL2 filter, allowed ports
       Faults       []NetFault            // phase 27, additive: network, latency and storage box faults
@@ -1464,8 +1465,15 @@ Sources and versions: `research/linux-host.md`.
       NewPlatform(dataDir, switchName string) (platform.Platform, error)
       Listen() (net.Listener, error)   // management API
       FreeDisk(dir string) (uint64, error)
+      Uplink(a transit.Addrs) Uplink   // phase 32, additive
   }
   ```
+
+  `Uplink` says where hlabd listens (`APIListen`, `ConsoleListen`), the
+  backends the agent proxies to (`APIBackend`, `ConsoleBackend`) and
+  whether the appliance gets a user-network NIC (`UserNet`). On Windows it
+  returns the transit addresses as before; on Linux `127.0.0.1:8780`/`8781`,
+  backends at `10.0.2.2` and `UserNet` true.
 
   It is `cloud.Deps.Host`, next to `Deps.Paths`; the platform and host
   network are created at every start, because the data folder comes from
@@ -1637,10 +1645,14 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   internet through the appliance and QEMU's own sockets; and the agent
   proxies the API and console ports to the user network's host address
   (`10.0.2.2`), which QEMU delivers to `127.0.0.1`. On Linux hlabd
-  therefore listens on `127.0.0.1:8780` and `:8781`, and
-  `transit.Addrs.APIListen` for the agent is `10.0.2.2:8780`. The NIC is
-  part of the appliance's `VMSpec` (`UserNet bool`, Linux only); the
-  agent takes uplink and proxy target from its seed as before. With an
+  therefore listens on `127.0.0.1:8780` and `:8781`, and the agent's
+  backends are `10.0.2.2:8780`/`:8781`, both from `cloud.Host.Uplink`
+  (`transit.Addrs` is unchanged). The NIC is part of the appliance's
+  `VMSpec` (`UserNet bool`, Linux only, MAC `02:48:4c:00:00:03`), written
+  to the seed through `cidata.Interface.DHCP4` (`dhcp4` and `optional`),
+  and `agentapi.Config.Uplink` carries its MAC; the agent takes the proxy
+  target from its seed as before. Until the console comes (phase 35)
+  hlabd opens no console listener on Linux. With an
   uplink of this kind the agent masquerades the guests' traffic on it
   and drops every forwarded packet to the user network itself
   (`10.0.2.0/24`), so no guest reaches a service on the host's loopback,
@@ -1648,8 +1660,10 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   there.
 - `Check`: range collision as on Windows; the other profile running;
   missing prerequisites (`qemu_missing`, `qemu_img_missing`,
-  `firmware_missing`, `kernel_feature_missing` for bridge VLAN filtering
-  or TAP), all fatal; `kvm_missing` not fatal; `firewall_blocks`: when
+  `firmware_missing`, `kernel_feature_missing` for bridge VLAN filtering,
+  TAP or nftables for bridges), all fatal, several reported together in
+  one refusal, one line each; `names_not_resolved` not fatal while only
+  the `resolved` mode exists (phase 32); `kvm_missing` not fatal; `firewall_blocks`: when
   `br_netfilter` passes bridged frames to a forward chain that drops
   (ufw, firewalld, Docker), the message names the firewall and the
   command that allows traffic on the bridge (for ufw `sudo ufw route
@@ -1714,6 +1728,11 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   brings its own implementation behind the same interface.
 - `ListenManagement`/`DialManagement`: the Unix socket above; a refused
   dial is `ErrNotPermitted` too.
+- Start parameters (such as the confirmation to discard state): systemd's
+  `StartUnit` passes no arguments, so `ServiceControl.Start` writes them
+  to `<Config>/start-params` (group-writable, 0660; the config folder is
+  `root:<group>` with setgid), and hlabd reads and deletes the file at
+  start; an empty list removes it.
 - No `Installer` on Linux: the package installs the release files, and
   for the dev profile `scripts/dev-setup.sh`, run once with `sudo`,
   writes everything itself and needs no built program:
