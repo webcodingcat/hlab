@@ -1582,8 +1582,11 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   ended at cloud start.
 - Devices: disks are `scsi-hd` on `scsi0.0` with `scsi-id=0,lun=<lun>`
   and `-blockdev` nodes (qcow2 over file, `discard=unmap`); the DVD slots
-  are `scsi-cd` at LUN 100 (cidata) and 101 (user ISO), kept apart from
-  disk LUNs; the rescue disk is not a SCSI disk on Linux: the firmware
+  are `scsi-cd`: slot 0 (cidata) at `scsi-id=0,lun=100`, slot 1 (user
+  ISO) at `scsi-id=1,lun=0`, always present and empty until a medium is
+  inserted (the firmware never boots LUN 101, E71); its boot index follows
+  the boot order, changed on a running VM with `qom-set` and applied at
+  the next reset (E72); the rescue disk is not a SCSI disk on Linux: the firmware
   boots only LUNs 0-7 (E52), so `AttachDisk` with the rescue LUN 63
   attaches it as `virtio-blk` on a reserved root port with
   `bootindex=0` (the guest sees `/dev/vda`, the server disk stays the

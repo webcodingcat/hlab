@@ -31,6 +31,86 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Linux: user ISO drive at scsi-id=1, lun 0
+
+- Type: decision
+- Phase: phase 33
+- What: DVD slot 1 is a `scsi-cd` at `scsi-id=1,lun=0`, always on the command line and empty until a medium goes in, with its boot index following the server's boot order (applied on a running VM by `qom-set` and the next reset).
+- Why: The firmware never boots LUN 101, LUN 1-7 collides with volume LUNs and `ide-cd` cannot be hot-plugged (E71, E72); vm.json keeps its format.
+- Cost of change: low
+
+## 2026-12-15 Linux: settings key [cloud] kvm
+
+- Type: decision
+- Phase: phase 33
+- What: `settings.toml` gets an optional `[cloud] kvm` key, default true and ignored on Windows; false runs every VM emulated.
+- Why: LHOST-02 must be shown end to end without root on a machine whose `/dev/kvm` works, and settings.toml is group-writable while the service unit is not.
+- Cost of change: medium
+
+## 2026-12-15 Linux: KVM or emulation chosen at every VM start
+
+- Type: decision
+- Phase: phase 33
+- What: The accelerator is chosen at every VM start, not at creation, and written to vm.json so the saved-state check can compare it.
+- Why: The appliance and existing servers were created under KVM and must follow a host whose KVM changed.
+- Cost of change: low
+
+## 2026-12-15 Linux: a discarded saved state is reported on the start action
+
+- Type: decision
+- Phase: phase 33
+- What: A discarded saved state leaves the server running as a boot, logs a warning and records a finished `start_server` action with error code `saved_state_discarded` and a message that it booted from its disk; the appliance and storage VM only log it.
+- Why: LLIFE-04 asks for the action and the log, and Hetzner actions carry a message only as an error.
+- Cost of change: low
+
+## 2026-12-15 Linux: volume identity from the disk file name
+
+- Type: decision
+- Phase: phase 33
+- What: The QEMU platform derives a volume's identity from its disk file name through `disks.VolumeID(path)` instead of a sidecar file.
+- Why: No extra file state and no orphans after a volume is deleted.
+- Cost of change: low
+
+## 2026-12-15 Linux: no workaround for the rare firmware stall after reset
+
+- Type: decision
+- Phase: phase 33
+- What: hlab does not work around the unexplained OVMF stall after `system_reset` (E73); the end-to-end tests wait for boots with deadlines.
+- Why: It is rare and was not reproduced in a dedicated repeat.
+- Cost of change: low
+
+## 2026-12-15 Linux: SetDiskIOPS with 0 is a no-op until phase 35
+
+- Type: decision
+- Phase: phase 33
+- What: On Linux `SetDiskIOPS` with 0 does nothing until disk limits arrive in phase 35.
+- Why: Otherwise every cloud start would log one warning per server.
+- Cost of change: low
+
+## 2026-12-15 Linux: LIFE end-to-end rows without Windows host checks
+
+- Type: decision
+- Phase: phase 33
+- What: LIFE-02, LIFE-03, LIFE-04 and LIFE-04/netplan_private run on Linux with the full fixture except SBOX-07 (phase 35) and skip their Windows host checks; LIFE-07 stays Windows-only.
+- Why: The Linux LLIFE-07 row already covers the host checks there.
+- Cost of change: low
+
+## 2026-12-15 Linux: tray KVM warning checked by unit tests until phase 36
+
+- Type: decision
+- Phase: phase 33
+- What: The tray's KVM warning is checked by unit tests of the menu text and the window's warning pill until the Linux tray end-to-end tests arrive.
+- Why: There is no Linux tray end-to-end harness before phase 36.
+- Cost of change: low
+
+## 2026-12-15 Linux: CAT-03 runs as part of LHOST-06
+
+- Type: decision
+- Phase: phase 33
+- What: The end-to-end row of CAT-03 is ported as the catalog part of LHOST-06.
+- Why: LHOST-06 promises images and ISOs work as on Windows.
+- Cost of change: low
+
 ## 2026-12-15 Linux: the cloud runs without a console until phase 35
 
 - Type: decision

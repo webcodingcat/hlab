@@ -2406,3 +2406,111 @@ isolated, `pvid 10 untagged`) as a VLAN-10 peer.
 4. Over QMP: `qmp_capabilities`, `cont`; SSH via `127.0.0.1:2201` with the key from meta-data;
    checks `cloud-init status --long`, `/run/cloud-init/ds-identify.log`, `ip -br addr`, `ip -4 route`;
    then hot-add/remove as in A1 and `system_powerdown`.
+
+## E68 Snapshot of a running VM with `blockdev-backup sync=full`
+
+- Result: confirmed; the target is a standalone qcow2 with the state at job start (crash-consistent)
+- Checked on: 2026-12-15, QEMU / qemu-img 11.1.4 on CachyOS (kernel 7.3.8), KVM, no root
+- By: experiment
+- Status: valid
+
+Target: `qemu-img create -f qcow2 <t> <exact virtual size of the source>` plus `blockdev-add`
+(qcow2 over file); a different size is refused at once ("Source and target image have different
+sizes"). A pair of `blockdev-create` jobs also works, each needs `job-dismiss`. Run
+`blockdev-backup {job-id, device:<node>, target, sync:"full", auto-dismiss:false}` and poll
+`query-jobs` until `concluded`: success has no `error` field; a failure (EIO/ENOSPC injected with
+`blkdebug` on the target) gives `BLOCK_JOB_ERROR`, `aborting`, `BLOCK_JOB_COMPLETED` with `error`,
+then `concluded` with the same `error`; cancel reads "Operation canceled". A brief `paused` at the
+start is normal. Clean up with `job-dismiss`, then `blockdev-del`. With the default auto-dismiss the
+job vanishes on its end and the error is only in the event. A VM quit during the job leaves a
+partial target: delete the target unless the job concluded without error. 20 GiB virtual with
+4.77 GiB written took 5-10 s (source mostly in page cache). The target has no backing file, passes
+`qemu-img check`, and boots with the data intact (ext4 replays its journal once). Its size on disk is
+about the used space (the base image's compressed clusters are written uncompressed).
+Repeat: Ubuntu 24.04 / Debian 13 cloud images as a qcow2 child, layout of E51/E52/E55, the QMP
+sequence above, verify with `qemu-img info/check/compare` and by booting the target (`md5sum -c`).
+
+## E69 `block_resize` of a running `scsi-hd` behind virtio-scsi reaches the guest at once
+
+- Result: confirmed on Ubuntu 24.04 and Debian 13
+- Checked on: 2026-12-15, QEMU 11.1.4 on CachyOS, KVM
+- By: experiment
+- Status: valid
+
+`block_resize {node-name, size}` returns in 0.02 s; without a rescan `blockdev --getsize64` on
+`/dev/disk/by-id/scsi-0HC_Volume_<id>` shows the new size at the first poll (~0.2 s; kernel logs
+"Capacity data has changed"). Works mounted; online `resize2fs` then grows the filesystem. The system
+disk grows the same way. Repeat: attach a qcow2 volume as `scsi-hd` with the HC serial, resize by node
+name, poll the size over SSH.
+
+## E70 `qemu-img resize` and `qemu-img convert -O qcow2` of a stopped child with a backing file
+
+- Result: confirmed; resize keeps the backing file, convert gives a standalone image; both boot
+- Checked on: 2026-12-15, qemu-img 11.1.4 on CachyOS
+- By: experiment
+- Status: valid
+
+Resize takes 0.03 s; convert 2-4 s, `qemu-img compare` reports identical, right size, no backing
+file. While a QEMU process holds the image both fail with `Failed to get "write" lock`, so "stopped"
+means the QEMU process has exited. Growing the root partition is the guest's: Ubuntu grows it only
+when cloud-init runs with its seed attached, Debian also without (hlab keeps cidata attached).
+Repeat: stop the VM of E68, run both commands, boot the results and check `md5sum -c`.
+
+## E71 OVMF boots a second DVD drive at `scsi-id=1,lun=0`, LUN 7 or AHCI, never at LUN 101
+
+- Result: confirmed for `scsi-cd` at `scsi-id=1,lun=0` (`Scsi(0x1,0x0)`), `scsi-cd` at LUN 7 and
+  `ide-cd` on q35's AHCI; at `scsi-id=0,lun=101` the firmware never boots it and falls back to the disk
+- Checked on: 2026-12-15, QEMU 11.1.4, non-secure `OVMF_CODE.4m.fd`, machine of
+  `internal/platform/qemu/cmdline.go`, Ubuntu 24.04 cloud image, cidata from `cidata.BuildFile`,
+  `ubuntu-22.04.5-live-server-amd64.iso` (sha256 verified)
+- By: experiment
+- Status: valid
+
+In every layout the server disk stays `sda` (root `sda1`) and cloud-init finds cidata at LUN 100 by its
+label. The guest names the ISO drive `sr1`, HCTL `0:0:1:0` at `scsi-id=1`; `sr0` at LUN 7; `sr1` (sata)
+as `ide-cd`. Which CD is `sr0` differs by layout, so cidata is not always `sr0`. LUN 1-7 collides with
+the volume LUNs; `ide.0` refuses hot-plug. The firmware's choice is read from the serial log
+(`BdsDxe: loading BootNNNN "<desc>" from <path>` / `starting`). After its first boot the guest
+registers an "Ubuntu" boot entry in the VM's VARS, so later disk boots show that entry instead of
+"QEMU HARDDISK". Repeat: start the machine with the candidate drive (e.g.
+`-device scsi-cd,id=dev-uiso,bus=scsi0.0,scsi-id=1,lun=0,bootindex=0`), insert the ISO (E73),
+`system_reset`, wait at most 60 s for `BdsDxe: starting` and check its device path.
+
+## E72 A boot order changed on a running VM applies at the next `system_reset`
+
+- Result: confirmed for `qom-set ... bootindex` on `scsi-hd`, `scsi-cd` and `ide-cd`, and for
+  `device_del` plus `device_add` of a `scsi-cd`
+- Checked on: 2026-12-15, as E71
+- By: experiment
+- Status: valid
+
+Two devices cannot share a bootindex value (QEMU refuses). Repeat: start with the ISO drive at
+`bootindex=2`, change it by each way, one `system_reset` each, deadline 20-60 s per firmware line.
+
+## E73 A medium inserted into an empty drive boots after reset; eject plus reset returns to the disk
+
+- Result: confirmed; an empty drive with `bootindex=0` is skipped by the firmware
+- Checked on: 2026-12-15, as E71
+- By: experiment
+- Status: valid
+
+Insert: `blockdev-add` file node (read-only) and raw node, `blockdev-open-tray {id, force:true}`,
+`blockdev-insert-medium {id, node-name}`, `blockdev-close-tray {id}`, `system_reset`. Eject:
+open tray (force), `blockdev-remove-medium`, close tray, `blockdev-del` both nodes, `system_reset`
+(QMP `eject {id, force:true}` gives the same result). Unexplained: 3 of about 25 resets, while 4-6
+VMs ran, left OVMF stuck at its logo with no `BdsDxe` line for 60 s, 1-2 s after the guest's boot
+loader started; once another reset recovered, once it stayed stuck through 5 more (only a new QEMU
+process would help); a repeat of 20 resets with 2 VMs had none. Wait for the boot after every reset
+with a deadline. Repeat: the sequences above on the machine of E71.
+
+## E74 Ubuntu 22.04.5 live server boots under OVMF without Secure Boot
+
+- Result: confirmed; GRUB 2.06 "Try or Install Ubuntu Server" shows (also on the serial console),
+  about 75 s later the live console ("ubuntu-server tty1") is on the screen
+- Checked on: 2026-12-15, as E71
+- By: experiment
+- Status: valid
+
+Kernel output goes to the screen only, so on the serial console the evidence ends at the GRUB menu.
+Not checked: whether the live ISO's cloud-init applies hlab's seed from the cidata drive. Repeat: E71
+with a VGA device added and QMP `screendump` after a few seconds and after ~75 s.
