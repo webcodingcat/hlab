@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Milestone 2 approved for Build
+
+- Type: approval
+- Phase: spec
+- What: the user approved the summary of milestone 2 (Linux host, phases 31 to 38, 22 requirements end-to-end, 7 unit, 4 without a test, 4 manual), including the decisions with high cost of change: names and paths of the Linux host, qcow2, no Secure Boot on Linux, the rescue disk as `/dev/vda`.
+- Why: answer "Freigeben" on 2026-12-15, with three questions (how to run the Windows tests, the rescue disk compared with Hetzner, whether the firewall case with Docker can be checked) that are answered in the conversation; the firewall check is offered as an elevated check.
+- Cost of change: low
+
 ## 2026-12-15 Linux: dev setup script stands alone and allows SMB mounts for the tests
 
 - Type: decision
