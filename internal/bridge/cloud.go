@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -255,6 +256,8 @@ func Tray(s State) TrayModel {
 	switch {
 	case s.State == sysint.StateRunning && s.ConnectionLost:
 		return m("error", "Connection to the cloud service lost", itemStop, actionStop)
+	case s.State == sysint.StateRunning && slices.ContainsFunc(s.Problems, func(p cloudstatus.Problem) bool { return p.Code == "kvm_missing" }):
+		return m("running", "Cloud running without KVM, servers run slower", itemStop, actionStop)
 	case s.State == sysint.StateRunning:
 		return m("running", "Cloud running", itemStop, actionStop)
 	case s.State == sysint.StateStarting:
