@@ -33,9 +33,6 @@ func (p *Platform) qemuImg(ctx context.Context, args ...string) error {
 // ImportImage converts the downloaded image src (format "raw" or "qcow2")
 // to the qcow2 dst, through a temporary file that is renamed at the end.
 func (p *Platform) ImportImage(ctx context.Context, src, format, dst string) error {
-	if format != "raw" && format != "qcow2" {
-		return fmt.Errorf("ImportImage: unknown image format %q", format)
-	}
 	tmp := dst + ".tmp"
 	if err := p.qemuImg(ctx, "convert", "-f", format, "-O", "qcow2", src, tmp); err != nil {
 		_ = os.Remove(tmp)
@@ -52,6 +49,9 @@ func (p *Platform) ImportImage(ctx context.Context, src, format, dst string) err
 // copy-on-write child of that disk and sizeBytes (when above 0) grows it.
 // The disk identity (page83) is given to the guest by the command line.
 func (p *Platform) CreateDisk(ctx context.Context, path string, sizeBytes int64, from string, page83 [16]byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
 	args := []string{"create", "-f", "qcow2"}
 	if from != "" {
 		abs, err := filepath.Abs(from)
