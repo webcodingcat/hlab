@@ -635,6 +635,24 @@ func vmName(id int64) string {
 	return fmt.Sprintf("%s-server-%d", vmPrefix, id)
 }
 
+// diskInfo is a disk of a VM: its file, format and whether it is thin.
+type diskInfo struct {
+	Path   string
+	Format string // "vhdx" | "qcow2"
+	Thin   bool
+}
+
+// dataFolder is storage.data_folder of the dev settings, or the default of
+// the platform.
+func dataFolder() string {
+	if b, err := os.ReadFile(settingsPath()); err == nil {
+		if m := dataFolderRe.FindSubmatch(b); m != nil {
+			return string(m[1])
+		}
+	}
+	return defaultDataFolder()
+}
+
 var dataFolderRe = regexp.MustCompile(`(?m)^\s*data_folder\s*=\s*['"]([^'"]+)['"]`)
 
 // within reports whether path lies inside dir (case-insensitive, Windows).

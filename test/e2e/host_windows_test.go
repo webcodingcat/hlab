@@ -126,13 +126,6 @@ func reloadSettings() error {
 // wantDiskFormat is the format of a server disk on this host.
 const wantDiskFormat = "vhdx"
 
-// diskInfo is a disk of a VM: its file, format and whether it is thin.
-type diskInfo struct {
-	Path   string
-	Format string // "vhdx" | "qcow2"
-	Thin   bool
-}
-
 func vmDisks(name string) ([]diskInfo, error) {
 	var raw []struct {
 		Path    string
@@ -184,15 +177,8 @@ func firstBootDevice(vm string) (string, int, string, error) {
 	return kind, fw.Slot, fw.Path, nil
 }
 
-// dataFolder is storage.data_folder of the dev settings, or its default.
-func dataFolder() string {
-	pd := os.Getenv("ProgramData")
-	if b, err := os.ReadFile(settingsPath()); err == nil {
-		if m := dataFolderRe.FindSubmatch(b); m != nil {
-			return string(m[1])
-		}
-	}
-	return filepath.Join(pd, "hlab-dev", "data")
+func defaultDataFolder() string {
+	return filepath.Join(os.Getenv("ProgramData"), "hlab-dev", "data")
 }
 
 func settingsPath() string {

@@ -76,6 +76,9 @@ func (linuxHost) NewHostNet(stateDir string) hostnet.HostNet {
 }
 
 func (linuxHost) NewPlatform(dataDir, switchName string) (platform.Platform, error) {
+	if err := linux.ShareDataFolder(dataDir); err != nil {
+		return nil, err
+	}
 	return qemu.New(qemu.Options{DataDir: dataDir, Tag: switchName})
 }
 

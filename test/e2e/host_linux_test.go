@@ -361,29 +361,17 @@ func takeHostSnapshot() (hostSnapshot, error) {
 // wantDiskFormat is the format of a server disk on this host.
 const wantDiskFormat = "qcow2"
 
-// diskInfo is a disk of a VM: its file, format and whether it is thin.
-type diskInfo struct {
-	Path   string
-	Format string // "vhdx" | "qcow2"
-	Thin   bool
-}
-
 func settingsPath() string { return "/etc/hlab-dev/settings.toml" }
 
-// dataFolder is storage.data_folder of the dev settings, or its default.
-func dataFolder() string {
-	if b, err := os.ReadFile(settingsPath()); err == nil {
-		if m := dataFolderRe.FindSubmatch(b); m != nil {
-			return string(m[1])
-		}
-	}
-	return "/var/lib/hlab-dev/data"
-}
+func defaultDataFolder() string { return "/var/lib/hlab-dev/data" }
 
 // vmDef is the part of vm.json the harness reads.
 type vmDef struct {
-	Disks []struct{ Path string }
-	DVDs  []struct {
+	Disks []struct {
+		Path string
+		LUN  int
+	}
+	DVDs []struct {
 		Path string
 		Slot int
 	}
@@ -475,8 +463,10 @@ func firstBootDevice(vm string) (string, int, string, error) {
 			}
 		}
 	case "disk":
-		if b.Slot < len(d.Disks) {
-			return b.Kind, b.Slot, d.Disks[b.Slot].Path, nil
+		for _, dk := range d.Disks {
+			if dk.LUN == b.Slot {
+				return b.Kind, b.Slot, dk.Path, nil
+			}
 		}
 	}
 	return b.Kind, b.Slot, "", nil
