@@ -1,7 +1,7 @@
 # CI of hlab on Windows (build, Go unit tests, linter, frontend unit tests,
-# installer build) and on Linux (build, linter, frontend unit tests) on every
-# push to main and to a milestone branch, and on every pull request against
-# main. The Linux Go unit tests are not part of CI yet.
+# installer build) and on Linux (build, Go unit tests, linter, frontend unit
+# tests) on every push to main and to a milestone branch, and on every pull
+# request against main.
 # End-to-end tests and the elevated installer suite stay local.
 name: CI
 
@@ -147,6 +147,33 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
       - run: task build
+
+  test-linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: go-task/setup-task@v2
+        with:
+          version: 3.54.0
+      - name: Install the GTK and WebKitGTK development packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
+      # XDG_CACHE_HOME is not set on the runner, so Go uses ~/.cache.
+      - name: Restore the pinned OpenAPI descriptions
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/hlab/openapi
+          key: openapi-${{ runner.os }}-${{ hashFiles('api/openapi.lock', 'api/hetzner-openapi.lock') }}
+      - run: task openapi
+      - run: task test
 
   lint-linux:
     runs-on: ubuntu-latest
