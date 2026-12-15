@@ -97,7 +97,7 @@ type Protection struct {
 type Internal struct {
 	ProjectID int64  `json:"project_id"`
 	Location  string `json:"location"`
-	Path      string `json:"path"` // <data>\volumes\volume-<id>.vhdx
+	Path      string `json:"path"` // <data>/volumes/volume-<id>.<ext>
 	// LUN is the SCSI LUN of the disk in its server's VM while attached.
 	LUN int `json:"lun,omitempty"`
 	// Automount is set while attached with automount.

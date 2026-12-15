@@ -57,7 +57,7 @@ type Protection struct {
 // Internal holds hlab's fields of a project image.
 type Internal struct {
 	ProjectID int64  `json:"project_id"`
-	Path      string `json:"path"`                // <data>\images\image-<id>.vhdx
+	Path      string `json:"path"`                // <data>/images/image-<id>.<ext>
 	Automatic bool   `json:"automatic,omitempty"` // daily backup
 }
 
