@@ -1,0 +1,359 @@
+//go:build e2e && linux
+
+package e2e
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The harness runs against the dev profile: unit hlabd-dev.service, group
+// hlab-dev, binaries in bin/ of this working copy.
+const (
+	tag            = "hlabdev" // bridge, link and TAP prefix, VM prefix
+	devService     = "hlabd-dev"
+	releaseService = "hlabd"
+	devGroup       = "hlab-dev"
+	vmPrefix       = tag
+	hlabExe        = "hlab"
+	sshExe         = "ssh"
+	sshKeygenExe   = "ssh-keygen"
+	mgmtSocket     = "/run/hlab-dev/hlab.sock"
+)
+
+// portedRows are the milestone 1 rows that run on Linux; every other row
+// skips until the phases 33 to 38 port it. The rows of linux_test.go are
+// not part of it.
+var portedRows = map[string]bool{}
+
+// rowSkipped reports whether the row is skipped on this host, and why.
+func rowSkipped(name string) (string, bool) {
+	if portedRows[name] {
+		return "", false
+	}
+	return "not on Linux yet (phase 33-38)", true
+}
+
+// hostCheckUser refuses to run as root and without the membership of the
+// group that may use the management socket.
+func hostCheckUser() error {
+	if os.Geteuid() == 0 {
+		return errors.New("the end-to-end tests must run without root rights; start them as your own user")
+	}
+	g, err := lookupGroupID(devGroup)
+	if err != nil {
+		return fmt.Errorf("group %q: %w; run the dev setup once and log in again", devGroup, err)
+	}
+	groups, err := os.Getgroups()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(groups, g) {
+		return fmt.Errorf("this session is not a member of group %q; add your user to it and log in again", devGroup)
+	}
+	return nil
+}
+
+func lookupGroupID(name string) (int, error) {
+	b, err := os.ReadFile("/etc/group")
+	if err != nil {
+		return 0, err
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) >= 3 && f[0] == name {
+			return strconv.Atoi(f[2])
+		}
+	}
+	return 0, errors.New("not found")
+}
+
+// unitState is what systemctl show reports of a unit.
+type unitState struct {
+	LoadState   string
+	ActiveState string
+	ExecStart   string // path of the program
+}
+
+func showUnit(name string) (unitState, error) {
+	out, err := exec.Command("systemctl", "show", "-p", "LoadState,ActiveState,ExecStart", name+".service").Output()
+	if err != nil {
+		return unitState{}, fmt.Errorf("systemctl show %s: %w", name, err)
+	}
+	var u unitState
+	for _, line := range strings.Split(string(out), "\n") {
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "LoadState":
+			u.LoadState = v
+		case "ActiveState":
+			u.ActiveState = v
+		case "ExecStart":
+			// { path=/x/hlabd ; argv[]=... ; ... }
+			if _, rest, ok := strings.Cut(v, "path="); ok {
+				u.ExecStart, _, _ = strings.Cut(rest, " ;")
+			}
+		}
+	}
+	return u, nil
+}
+
+// guardProfiles refuses to run while the release cloud is active and
+// checks that the dev unit runs the binary of this working copy.
+func guardProfiles() error {
+	rel, err := showUnit(releaseService)
+	if err != nil {
+		return err
+	}
+	if rel.ActiveState != "inactive" && rel.ActiveState != "failed" && rel.LoadState != "not-found" {
+		return fmt.Errorf("the release cloud (unit %s.service) is %s; stop it before running the end-to-end tests", releaseService, rel.ActiveState)
+	}
+	dev, err := showUnit(devService)
+	if err != nil {
+		return err
+	}
+	if dev.LoadState != "loaded" {
+		return fmt.Errorf("unit %s.service is not installed; run the dev setup once", devService)
+	}
+	want := filepath.Join(harness.root, "bin", "hlabd")
+	if filepath.Clean(dev.ExecStart) != want {
+		return fmt.Errorf("unit %s.service runs %q, not %q of this working copy; run the dev setup from this working copy", devService, dev.ExecStart, want)
+	}
+	return nil
+}
+
+// systemTool finds a tool on PATH.
+func systemTool(name string) string {
+	if p, err := exec.LookPath(name); err == nil {
+		return p
+	}
+	return name
+}
+
+// reloadSettings sends POST /mgmt/v1/settings/reload through the socket.
+func reloadSettings() error {
+	client := &http.Client{
+		Timeout: time.Minute,
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", mgmtSocket)
+		}},
+	}
+	defer client.CloseIdleConnections()
+	resp, err := client.Post("http://hlab/mgmt/v1/settings/reload", "application/json", nil)
+	if err != nil {
+		return fmt.Errorf("POST /mgmt/v1/settings/reload: %w", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("POST /mgmt/v1/settings/reload: status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// qemuProc is a QEMU process of the dev profile.
+type qemuProc struct {
+	PID, PPID int
+	Args      []string // /proc/<pid>/cmdline
+}
+
+// qemuProcesses lists the qemu-system-x86_64 processes whose -name starts
+// with vmPrefix.
+func qemuProcesses() ([]qemuProc, error) {
+	dirs, err := filepath.Glob("/proc/[0-9]*")
+	if err != nil {
+		return nil, err
+	}
+	var procs []qemuProc
+	for _, d := range dirs {
+		pid, err := strconv.Atoi(filepath.Base(d))
+		if err != nil {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(d, "cmdline"))
+		if err != nil || len(b) == 0 {
+			continue // gone, or a kernel thread
+		}
+		args := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
+		if filepath.Base(args[0]) != "qemu-system-x86_64" {
+			continue
+		}
+		name := argAfter(args, "-name")
+		name = strings.TrimPrefix(name, "guest=")
+		name, _, _ = strings.Cut(name, ",")
+		if !strings.HasPrefix(name, vmPrefix) {
+			continue
+		}
+		stat, err := os.ReadFile(filepath.Join(d, "stat"))
+		if err != nil {
+			continue
+		}
+		// pid (comm) state ppid ...; comm may hold spaces and brackets.
+		s := string(stat)
+		fields := strings.Fields(s[strings.LastIndexByte(s, ')')+1:])
+		if len(fields) < 2 {
+			continue
+		}
+		ppid, err := strconv.Atoi(fields[1])
+		if err != nil {
+			continue
+		}
+		procs = append(procs, qemuProc{PID: pid, PPID: ppid, Args: args})
+	}
+	return procs, nil
+}
+
+// hlabdPID is the main process of the dev unit, 0 when it is stopped.
+func hlabdPID() (int, error) {
+	out, err := exec.Command("systemctl", "show", "-p", "MainPID", "--value", devService+".service").Output()
+	if err != nil {
+		return 0, fmt.Errorf("systemctl show %s: %w", devService, err)
+	}
+	return strconv.Atoi(strings.TrimSpace(string(out)))
+}
+
+// hostLinks lists the links whose name starts with prefix.
+func hostLinks(prefix string) ([]string, error) {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, i := range ifs {
+		if strings.HasPrefix(i.Name, prefix) {
+			names = append(names, i.Name)
+		}
+	}
+	return names, nil
+}
+
+// hostRoutes lists the destinations of the routes of one protocol as
+// prefixes.
+func hostRoutes(protocol int) ([]string, error) {
+	out, err := exec.Command("ip", "-j", "route", "show", "proto", strconv.Itoa(protocol)).Output()
+	if err != nil {
+		return nil, fmt.Errorf("ip route show proto %d: %w", protocol, err)
+	}
+	var routes []struct {
+		Dst string `json:"dst"`
+	}
+	if len(strings.TrimSpace(string(out))) > 0 {
+		if err := json.Unmarshal(out, &routes); err != nil {
+			return nil, fmt.Errorf("ip route show proto %d: %w", protocol, err)
+		}
+	}
+	var dsts []string
+	for _, r := range routes {
+		d := r.Dst
+		if d != "default" && !strings.Contains(d, "/") {
+			d += "/32"
+		}
+		dsts = append(dsts, d)
+	}
+	return dsts, nil
+}
+
+// resolveHost resolves a name to its IPv4 addresses through the system
+// resolver (nsswitch), as the programs of the host do.
+func resolveHost(ctx context.Context, name string) ([]string, error) {
+	out, err := exec.CommandContext(ctx, "getent", "ahostsv4", name).Output()
+	if err != nil {
+		return nil, fmt.Errorf("getent ahostsv4 %s: %w", name, err)
+	}
+	var addrs []string
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) > 0 && !slices.Contains(addrs, f[0]) {
+			addrs = append(addrs, f[0])
+		}
+	}
+	return addrs, nil
+}
+
+// resolverLink is what systemd-resolved holds for one link.
+type resolverLink struct {
+	DNS          []string
+	Domains      []string // "~zone" for routing-only
+	DefaultRoute bool
+	Exists       bool
+}
+
+func readResolverLink(link string) (resolverLink, error) {
+	if _, err := net.InterfaceByName(link); err != nil {
+		return resolverLink{}, nil
+	}
+	rl := resolverLink{Exists: true}
+	query := func(what string) ([]string, error) {
+		out, err := exec.Command("resolvectl", what, link).Output()
+		if err != nil {
+			return nil, fmt.Errorf("resolvectl %s %s: %w", what, link, err)
+		}
+		// "Link 5 (name): value value"
+		_, rest, _ := strings.Cut(string(out), "): ")
+		return strings.Fields(rest), nil
+	}
+	var err error
+	if rl.DNS, err = query("dns"); err != nil {
+		return rl, err
+	}
+	if rl.Domains, err = query("domain"); err != nil {
+		return rl, err
+	}
+	dr, err := query("default-route")
+	if err != nil {
+		return rl, err
+	}
+	rl.DefaultRoute = len(dr) > 0 && dr[0] == "yes"
+	return rl, nil
+}
+
+// hostSnapshot is what the cloud must leave on the host as it found it.
+type hostSnapshot struct {
+	Forwarding     map[string]string    // /proc/sys/net/ipv4/ip_forward and conf/*/forwarding of links present before start
+	FirewallMtimes map[string]time.Time // /etc/ufw/*, /etc/nftables.conf, /etc/firewalld, /etc/iptables (those that exist)
+}
+
+func takeHostSnapshot() (hostSnapshot, error) {
+	s := hostSnapshot{Forwarding: map[string]string{}, FirewallMtimes: map[string]time.Time{}}
+	files, err := filepath.Glob("/proc/sys/net/ipv4/conf/*/forwarding")
+	if err != nil {
+		return s, err
+	}
+	files = append(files, "/proc/sys/net/ipv4/ip_forward")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue // the link went away meanwhile
+		}
+		s.Forwarding[f] = strings.TrimSpace(string(b))
+	}
+	roots, _ := filepath.Glob("/etc/ufw/*")
+	roots = append(roots, "/etc/nftables.conf", "/etc/firewalld", "/etc/iptables")
+	for _, r := range roots {
+		_ = filepath.WalkDir(r, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				s.FirewallMtimes[p] = info.ModTime()
+			}
+			return nil
+		})
+	}
+	return s, nil
+}
