@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/platform/qemu/qmp"
 )
 
@@ -38,6 +39,9 @@ type Platform struct {
 
 	mu  sync.Mutex
 	run map[string]*vmRun // by VM name
+	cpu map[string]cpuMark
+
+	tableMu sync.Mutex // one rebuild of the bridge table at a time
 }
 
 // New finds the firmware, stages its code file and returns the Platform.
@@ -63,6 +67,8 @@ func New(opts Options) (*Platform, error) {
 	p.endStale()
 	return p, nil
 }
+
+var _ platform.Platform = (*Platform)(nil)
 
 // KVMUsable reports whether /dev/kvm opens read-write.
 func KVMUsable() bool {

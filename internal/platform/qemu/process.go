@@ -74,6 +74,9 @@ func (p *Platform) start(ctx context.Context, name string) error {
 		if err := WriteVMDef(dir, d); err != nil {
 			return perr(platform.Failed, "Power", err)
 		}
+		if err := p.applyTable(); err != nil {
+			return perr(platform.Failed, "Power", err)
+		}
 	}
 	_, vhostErr := os.Stat("/dev/vhost-net")
 	_ = os.Remove(filepath.Join(dir, "qmp.sock"))
