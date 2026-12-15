@@ -55,6 +55,23 @@ func (p *Platform) start(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	if hasSavedState(dir) {
+		err := p.launch(ctx, name, d, dir, true)
+		removeSavedState(dir)
+		if err == nil {
+			return nil
+		}
+		if berr := p.launch(ctx, name, d, dir, false); berr != nil {
+			return berr
+		}
+		return perr(platform.Failed, "Power", fmt.Errorf("%w: %v", platform.ErrStateDiscarded, err))
+	}
+	return p.launch(ctx, name, d, dir, false)
+}
+
+// launch creates the missing TAPs and starts QEMU stopped. With incoming it
+// loads the saved state first. The guest is continued at the end.
+func (p *Platform) launch(ctx context.Context, name string, d VMDef, dir string, incoming bool) error {
 	changed := false
 	taken := p.recordedTAPs()
 	for i, n := range d.NICs {
@@ -85,7 +102,11 @@ func (p *Platform) start(ctx context.Context, name string) error {
 		return perr(platform.Failed, "Power", err)
 	}
 	defer func() { _ = logf.Close() }()
-	cmd := exec.Command(p.opts.QEMU, CommandLine(d, dir, p.fw, vhostErr == nil)...)
+	args := CommandLine(d, dir, p.fw, vhostErr == nil)
+	if incoming {
+		args = append(args, "-incoming", "defer")
+	}
+	cmd := exec.Command(p.opts.QEMU, args...)
 	cmd.Stderr = logf
 	if err := cmd.Start(); err != nil {
 		return perr(platform.Failed, "Power", err)
@@ -126,6 +147,11 @@ func (p *Platform) start(ctx context.Context, name string) error {
 	r.conn = conn
 	p.run[name] = r
 	p.mu.Unlock()
+	if incoming {
+		if err := p.loadState(ctx, r, dir); err != nil {
+			return fail(err)
+		}
+	}
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err := conn.Execute(cctx, "cont", nil, nil); err != nil {
