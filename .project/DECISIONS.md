@@ -31,6 +31,22 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Linux: the data folder belongs to the service group
+
+- Type: decision
+- Phase: phase 33
+- What: On Linux hlabd keeps the data folder at `root:<service group>` (`hlab` or `hlab-dev`) mode 0750, like `/var/lib/hlab`, so members of the group can read the VM folders.
+- Why: The end-to-end tests run without root as members of the group and read `vm.json`; the files inside are already world-readable, only the folder itself was `root:root`.
+- Cost of change: low
+
+## 2026-12-15 Linux: saved state checked by accelerator, CPU, machine type and file, not QEMU version
+
+- Type: decision
+- Phase: phase 33
+- What: A saved state is loaded only when accelerator, CPU model, machine type, file and size match; the QEMU version is not compared, a failed load (deadlines: save 10 min, load 2 min) boots from disk.
+- Why: A QEMU update that breaks a load is caught by the load outcome and falls back to the disk boot that LLIFE-04 asks for.
+- Cost of change: low
+
 ## 2026-12-15 Linux: user ISO drive at scsi-id=1, lun 0
 
 - Type: decision
