@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Linux: e2e helpers that compile everywhere stay in the shared harness file
+
+- Type: decision
+- Phase: phase 32
+- What: `powershellJSON`, `services`, `isElevated`, `vmDisks`, `vmExists` and the askpass helpers stay in `test/e2e/main_test.go` because they compile on Linux; only what does not compile (winio, service guards, elevation check) moved into `host_windows_test.go`, and the rows ported to Linux in later phases split them when they need to.
+- Why: moving them now touches about ten row files without changing what any test checks.
+- Cost of change: low
+
 ## 2026-12-15 Linux: 32-bit UEFI builds are recognised by name
 
 - Type: decision
