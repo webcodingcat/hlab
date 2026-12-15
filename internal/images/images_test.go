@@ -84,10 +84,10 @@ func (s *source) catalog() map[string]images.Source {
 	}
 }
 
-// converter is the Convert callback; it counts its calls and writes dst.
+// converter is the Import callback; it counts its calls and writes dst.
 type converter struct{ calls atomic.Int64 }
 
-func (c *converter) convert(_ context.Context, src, dst string) error {
+func (c *converter) convert(_ context.Context, src, _, dst string) error {
 	c.calls.Add(1)
 	data, err := os.ReadFile(src)
 	if err != nil {
@@ -102,7 +102,8 @@ func newStore(t *testing.T, s *source, c *converter) *images.Store {
 		Dir:     t.TempDir(),
 		Catalog: s.catalog(),
 		HTTP:    s.srv.Client(),
-		Convert: c.convert,
+		Import:  c.convert,
+		Ext:     "vhdx",
 	})
 }
 

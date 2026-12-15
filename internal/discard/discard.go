@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/webcodingcat/hlab/internal/disks"
 	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/store"
 )
@@ -34,7 +35,7 @@ func Requested(params []string, openErr error) bool {
 }
 
 // Run deletes every VM with VMPrefix, the folders disks, volumes, vms and
-// images\image-*.vhdx, then renames the state (store.Discard); the image and
+// images/image-*.<ext>, then renames the state (store.Discard); the image and
 // ISO cache, the appliance and the CA stay. The state is renamed last so a
 // failed run leaves it incompatible and a retry repeats the cleanup.
 func Run(ctx context.Context, o Options) (string, error) {
@@ -55,7 +56,7 @@ func Run(ctx context.Context, o Options) (string, error) {
 			return "", fmt.Errorf("delete %s: %w", dir, err)
 		}
 	}
-	images, err := filepath.Glob(filepath.Join(o.DataFolder, "images", "image-*.vhdx"))
+	images, err := filepath.Glob(disks.ImageGlob(o.DataFolder, o.Platform.DiskExt()))
 	if err != nil {
 		return "", err
 	}
