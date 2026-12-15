@@ -25,6 +25,8 @@ func nicID(mac net.HardwareAddr) string { return "n" + strings.ReplaceAll(mac.St
 // applyTable rewrites the table bridge <tag> from the NICs of every VM that
 // has a TAP.
 func (p *Platform) applyTable() error {
+	p.tableMu.Lock()
+	defer p.tableMu.Unlock()
 	vms, err := p.VMs(context.Background(), "")
 	if err != nil {
 		return err

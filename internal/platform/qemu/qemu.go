@@ -40,6 +40,8 @@ type Platform struct {
 	mu  sync.Mutex
 	run map[string]*vmRun // by VM name
 	cpu map[string]cpuMark
+
+	tableMu sync.Mutex // one rebuild of the bridge table at a time
 }
 
 // New finds the firmware, stages its code file and returns the Platform.
