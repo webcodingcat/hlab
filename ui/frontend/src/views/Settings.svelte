@@ -8,7 +8,7 @@
 
   // Settings mirrors settings.Settings (json tags equal to the toml keys).
   type Settings = {
-    cloud: { stop_behaviour: string };
+    cloud: { stop_behaviour: string; kvm: boolean };
     network: { public_range: string };
     storage: { data_folder: string };
     resources: { reserve_ram_mb: number; reserve_disk_gb: number };
