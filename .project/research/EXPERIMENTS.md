@@ -2056,3 +2056,35 @@ Chromium 160.0.8195.19 (chromium-1259), Chrome Headless Shell, FFmpeg: 719 MB. `
 library for either binary. `chromium.launch({headless:true})` and `{headless:false}` both loaded a page
 from a `127.0.0.1` Node server and read JS output (`js-2`). The same `PLAYWRIGHT_BROWSERS_PATH` must be
 set at install and at run time.
+
+## E60 ufw drops traffic between bridge ports once `br_netfilter` is loaded; one ufw rule allows it
+
+- Result: confirmed
+- Checked on: 2026-12-15, ufw active (`-P FORWARD DROP`), kernel 7.3.8 on CachyOS
+- By: check run by the user (elevated rights)
+- Status: valid
+
+How it was checked: a bridge `hlabt-br` with two network namespaces on veth
+ports (`198.19.200.1/24`, `.2/24`), an HTTP server in one, a TCP connect and
+a ping from the other, before and after each step:
+
+```
+modprobe br_netfilter            # what Docker does; bridge-nf-call-iptables becomes 1
+echo 0 > /sys/class/net/hlabt-br/bridge/nf_call_iptables
+ufw route allow in on hlabt-br out on hlabt-br
+ufw route delete allow in on hlabt-br out on hlabt-br
+rmmod br_netfilter
+```
+
+Observed: without the module TCP and ping pass. With it TCP is blocked and
+ufw logs `UFW BLOCK` for the bridge, while **ping still passes** (ufw's
+default rules accept forwarded ICMP echo requests). The per-bridge
+`nf_call_iptables=0` changes nothing while the global switch is 1. After
+`ufw route allow in on <bridge> out on <bridge>` TCP passes; after deleting
+the rule it is blocked again.
+
+Consequence: on a machine with Docker and ufw, servers cannot reach the
+appliance until the user adds that one rule; hlab names it
+(`firewall_blocks`, LHOST-09) and does not add it. A reachability probe must
+use TCP: a ping reports a blocked bridge as fine. On a machine without
+Docker (`br_netfilter` not loaded) nothing is needed.

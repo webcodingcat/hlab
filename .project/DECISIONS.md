@@ -55,12 +55,12 @@ in ARCHITECTURE.md or the plan.
 - Why: these are what a later version has to migrate; the user approved the design draft with them on 2026-12-14.
 - Cost of change: high
 
-## 2026-12-15 Linux: bridge behind a host firewall with br_netfilter is not checked
+## 2026-12-15 Linux: a host firewall with br_netfilter blocks the bridge, hlab names the ufw rule
 
-- Type: assumption
+- Type: decision
 - Phase: spec
-- What: with `br_netfilter` loaded (Docker) and a forward chain that drops (ufw, firewalld), hlab changes nothing in the firewall; `Check` reports `firewall_blocks` with the firewall and the command that allows traffic on the bridge, as ARCHITECTURE "hostnet/linux" says.
-- Why: the feasibility check could not load the module without root and left the case to the end-to-end environment (E50); the user decided that hlab never changes the user's firewall.
+- What: with `br_netfilter` loaded (Docker) and ufw active, TCP between ports of hlab's bridge is dropped; hlab changes nothing in the firewall, `Check` reports `firewall_blocks` with the command `sudo ufw route allow in on hlab out on hlab`, and its probe uses TCP, not ping.
+- Why: the user ran the elevated check on 2026-12-15 (E60): TCP blocked, ping still passing, the one ufw rule allows it again; the user decided that hlab never changes the user's firewall.
 - Cost of change: medium
 
 ## 2026-12-15 Linux: split DNS, group rule, clean stop and trust anchor confirmed on the target machine

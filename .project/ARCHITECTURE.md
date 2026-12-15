@@ -1640,8 +1640,12 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   or TAP), all fatal; `kvm_missing` not fatal; `firewall_blocks`: when
   `br_netfilter` passes bridged frames to a forward chain that drops
   (ufw, firewalld, Docker), the message names the firewall and the
-  command that allows traffic on the bridge; fatal only when a probe
-  through the bridge to the appliance fails after its start.
+  command that allows traffic on the bridge (for ufw `sudo ufw route
+  allow in on hlab out on hlab`); fatal only when a TCP probe through
+  the bridge to the appliance fails after its start. The probe is TCP
+  because ufw lets forwarded pings through while it drops everything
+  else, and the per-bridge switch `nf_call_iptables` does not help
+  (E60).
 - Names, behind `SetZones` and `DNSServers`, chosen at `Up` in this
   order (`hostnet/linux/dns`, the detection is a pure function of what it
   reads):
