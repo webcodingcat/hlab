@@ -10,9 +10,10 @@ import (
 	"github.com/webcodingcat/hlab/internal/platform"
 )
 
-// createTAP creates a persistent TAP named with the lowest free <tag>-t<n>,
-// enslaves it to the bridge <tag> and sets its port for seg.
-func createTAP(tag string, seg platform.Segment) (string, error) {
+// createTAP creates a persistent TAP, enslaves it to the bridge <tag> and
+// sets its port for seg. A non-empty name is used as it is; otherwise it is
+// the lowest <tag>-t<n> that no link carries and no VM records (taken).
+func createTAP(tag, name string, seg platform.Segment, taken map[string]bool) (string, error) {
 	br, err := netlink.LinkByName(tag)
 	if err != nil {
 		return "", fmt.Errorf("bridge %s: %w", tag, err)
@@ -25,10 +26,9 @@ func createTAP(tag string, seg platform.Segment) (string, error) {
 	for _, l := range links {
 		used[l.Attrs().Name] = true
 	}
-	name := ""
-	for n := 0; ; n++ {
-		if name = fmt.Sprintf("%s-t%d", tag, n); !used[name] {
-			break
+	for n := 0; name == ""; n++ {
+		if c := fmt.Sprintf("%s-t%d", tag, n); !used[c] && !taken[c] {
+			name = c
 		}
 	}
 	tap := &netlink.Tuntap{

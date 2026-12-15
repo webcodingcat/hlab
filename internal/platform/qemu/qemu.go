@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+
+	"github.com/webcodingcat/hlab/internal/platform/qemu/qmp"
 )
 
 // MachineType is the pinned q35 machine type of every VM.
@@ -25,7 +27,8 @@ type Options struct {
 // vmRun is the running part of one VM.
 type vmRun struct {
 	cmd  *exec.Cmd
-	conn any // the VM's QMP connection (set by the plan that adds the QMP client)
+	conn *qmp.Conn
+	done chan struct{} // closed when the process has been waited for
 }
 
 // Platform runs VMs as QEMU processes.
@@ -56,7 +59,9 @@ func New(opts Options) (*Platform, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Platform{opts: opts, fw: fw, run: map[string]*vmRun{}}, nil
+	p := &Platform{opts: opts, fw: fw, run: map[string]*vmRun{}}
+	p.endStale()
+	return p, nil
 }
 
 // KVMUsable reports whether /dev/kvm opens read-write.
