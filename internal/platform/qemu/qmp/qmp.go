@@ -189,9 +189,8 @@ func (c *Conn) Execute(ctx context.Context, cmd string, args, out any) error {
 		return err
 	}
 	c.wmu.Lock()
-	if dl, ok := ctx.Deadline(); ok {
-		_ = c.nc.SetWriteDeadline(dl)
-	}
+	dl, _ := ctx.Deadline() // zero time: no deadline
+	_ = c.nc.SetWriteDeadline(dl)
 	_, err = c.nc.Write(append(b, '\n'))
 	c.wmu.Unlock()
 	if err != nil {
