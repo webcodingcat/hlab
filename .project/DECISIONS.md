@@ -31,6 +31,102 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Linux: programs build but refuse to run a cloud until phase 32
+
+- Type: decision
+- Phase: phase 31
+- What: on Linux hlabd, hlab and hlab-tray build in phase 31; hlabd says the cloud cannot run on Linux yet and exits, and `hlab cloud start` and the tray report the same.
+- Why: QEMU, host networking and systemd service control belong to phase 32.
+- Cost of change: low
+
+## 2026-12-15 Linux: sysint/linux starts with paths, socket dialer and a refusing service control
+
+- Type: decision
+- Phase: phase 31
+- What: sysint on Linux holds only Paths, the socket dialer and a service control that refuses; the systemd/D-Bus control, socket listener and signal loop follow in phase 32.
+- Why: no requirement of phase 31 uses them.
+- Cost of change: low
+
+## 2026-12-15 cloud.Host holds platform factories
+
+- Type: decision
+- Phase: phase 31
+- What: `cloud.Host` is an interface with the factories `NewPlatform(dataDir, switchName)` and `NewHostNet(stateDir)` plus `Listen` and `FreeDisk`, instead of a struct of ready values; it has no `Uninstall`, and `Deps` keeps `Paths` next to `Host`.
+- Why: the data folder is read from the settings at every start, and only cmd/hlabd uninstalls.
+- Cost of change: low
+
+## 2026-12-15 Disk file names come from internal/disks
+
+- Type: decision
+- Phase: phase 31
+- What: one package `internal/disks` builds every disk file name from the extension the platform passes in; images, discard, servers, volumes, the images module and cloud use it.
+- Why: file names need one place, and the PLAT-03 test checks it.
+- Cost of change: low
+
+## 2026-12-15 Image import moves behind the platform
+
+- Type: decision
+- Phase: phase 31
+- What: `images.Options.Convert` becomes `Import` plus `Ext`, and the qcow2-to-raw conversion and VHD footer move into `platform/hyperv` behind `ImportImage`, with unchanged Windows behaviour.
+- Why: the disk format comes from the platform.
+- Cost of change: low
+
+## 2026-12-15 internal/profile values per platform file
+
+- Type: decision
+- Phase: phase 31
+- What: `internal/profile` keeps its field names, adds `Group` and `Socket`, holds its values in profile_windows.go and profile_linux.go, and settings takes its default data folder from `profile.DefaultDataFolder()`.
+- Why: this keeps the `settings.Load` and `Defaults` signatures.
+- Cost of change: low
+
+## 2026-12-15 sysint.Paths.Catalog is the shipped catalog folder on both platforms
+
+- Type: decision
+- Phase: phase 31
+- What: on Linux `sysint.Paths.Catalog` is the shipped catalogs folder (`/usr/share/hlab/catalog`, or `catalog/` of the working copy for dev), as on Windows; where `hlab catalog update` writes on Linux is left to the phase that runs the cloud there.
+- Why: ARCHITECTURE listed both `/var/lib/hlab/catalog` and `/usr/share/hlab/catalog`, and the Windows meaning is the shipped folder.
+- Cost of change: low
+
+## 2026-12-15 Console relay, tray console origin and PNG tray icons wait for phases 35 and 36
+
+- Type: decision
+- Phase: phase 31
+- What: phase 31 only makes the tray compile and lint on Linux; the relay for QEMU's console, the tray's console origin per platform and PNG tray icons come in phases 35 and 36.
+- Why: no requirement of phase 31 needs them.
+- Cost of change: low
+
+## 2026-12-15 Build and lint tasks per platform
+
+- Type: decision
+- Phase: phase 31
+- What: on Linux `task build` writes the Linux binaries and only compile-checks the Windows programs, and `task lint` also runs `GOOS=windows golangci-lint`; the Windows tasks are unchanged.
+- Why: a Windows build or lint break shows on the Linux machine at once.
+- Cost of change: low
+
+## 2026-12-15 Linux CI jobs on ubuntu-latest with GTK4 from apt
+
+- Type: decision
+- Phase: phase 31
+- What: the Linux CI jobs run on `ubuntu-latest` with the GTK4 and WebKitGTK 6.0 dev packages from apt; the Windows jobs and the installer job are unchanged.
+- Why: SPEC.md names ubuntu-latest, and the tray needs these headers for its cgo build.
+- Cost of change: low
+
+## 2026-12-15 PLAT-03 fixture is a SQL dump with a data-folder placeholder
+
+- Type: decision
+- Phase: phase 31
+- What: the state written by v0.1.0 is kept as a SQL text dump with a placeholder for the data folder, so the same test checks it on Linux and Windows.
+- Why: a binary database file would hold Windows paths.
+- Cost of change: low
+
+## 2026-12-15 dev-setup.sh details
+
+- Type: decision
+- Phase: phase 31
+- What: `scripts/dev-setup.sh` recreates `/run/hlab-dev` and its mount folder (0770) at boot through tmpfiles.d, installs a sudoers file with absolute paths only after `visudo -cf`, can run again safely, and with `--remove` deletes the profile folders only when empty and names them otherwise.
+- Why: `/run` is cleared at reboot, group members create mount points, and a broken sudoers file would lock out sudo.
+- Cost of change: low
+
 ## 2026-12-15 Milestone 2 approved for Build
 
 - Type: approval

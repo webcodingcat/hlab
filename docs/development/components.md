@@ -314,9 +314,11 @@ only links the `.syso` files.
 | [internal/profile](../../internal/profile) | Names of the `release` and `dev` profiles. |
 
 Platform seams: `internal/cloud` has no build tag and imports no platform
-package. `cmd/hlabd` (in `main_windows.go` or `main_linux.go`) passes it a
-`cloud.Host`, four functions that make the host network and the platform,
-open the management listener and report free disk space. `platform.Platform`
+package. `cmd/hlabd` (in `main_windows.go`) passes it a `cloud.Host`, an
+interface with four methods that make the host network and the platform,
+open the management listener and report free disk space. On Linux,
+`main_linux.go` builds no host yet: hlabd says that the cloud cannot run on
+Linux in this version and exits. `platform.Platform`
 has `DiskExt()`, the extension of its disk files, and
 `ImportImage(ctx, src, format, dst)`, which turns a verified download
 (`raw` or `qcow2`) into a base disk; Hyper-V converts it to a dynamic VHDX.

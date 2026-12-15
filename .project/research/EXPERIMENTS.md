@@ -2088,3 +2088,52 @@ appliance until the user adds that one rule; hlab names it
 (`firewall_blocks`, LHOST-09) and does not add it. A reachability probe must
 use TCP: a ping reports a blocked bridge as fine. On a machine without
 Docker (`br_netfilter` not loaded) nothing is needed.
+
+## E61 Fast tests run on Linux apart from the Windows-only packages
+
+- Result: confirmed as far as the missing OpenAPI cache allows
+- Checked on: 2026-12-15, CachyOS, Go 1.27.5
+- By: experiment
+- Status: valid
+
+Only `internal/platform/hyperv` and `test/docs` fail to build on Linux. All
+248 other failing tests fail only with "OpenAPI description not cached"
+(internal/api, cli, faults, mgmt, resources and 21 resources/* packages);
+their test code has no hard-coded Windows paths.
+`servers/snapshot_test.go` compares paths case-insensitively and
+`cli_test.go` fakes a named-pipe error text; both are harmless on Linux. Code
+after the cache load stays untested on Linux until the cache exists.
+Repeat: `go test -json ./... > t.json`, collect failing leaf tests and check
+each output for "not cached".
+
+## E62 golangci-lint on Linux
+
+- Result: refuted (golangci-lint 2.16.0)
+- Checked on: 2026-12-15, CachyOS
+- By: experiment
+- Status: valid
+
+`golangci-lint run ./...` on Linux shows only 3 typecheck errors in
+`internal/platform/hyperv`, which hide the rest. Linting every other package
+gives 23 `unused` findings in `cmd/hlab-tray` (`tray.go`, `windows.go`),
+because its `main.go` is `//go:build windows`. `GOOS=windows golangci-lint
+run ./...` reports 0 issues. Fix: the same build constraint for the tray
+files (or a Linux `main`), and a windows tag on `internal/platform/hyperv`.
+Repeat: `go list ./... | grep -vE 'platform/hyperv$|test/docs$' | sed
+'s|github.com/webcodingcat/hlab|.|' | xargs golangci-lint run`.
+
+## E63 Task runs different commands per platform
+
+- Result: confirmed for `cmd:` entries (Task 3.54.0 and 3.55.0)
+- Checked on: 2026-12-15, CachyOS
+- By: experiment
+- Status: valid
+
+`platforms: [windows]` / `[linux]` on single `- cmd:` entries works; a
+command for another platform is skipped silently with exit 0 (`--verbose`
+prints "not for current platform - ignored"). `platforms:` on a `- task:`
+call is ignored, so the called task runs anyway: put it on the called task.
+An invalid platform name is a parse error of the whole Taskfile (exit 102).
+Repeat: a Taskfile with `- cmd: echo win` / `platforms: [windows]`,
+`- cmd: echo linux` / `platforms: [linux]` and `- task: sub` / `platforms:
+[windows]`; `task build` on Linux prints `linux` and sub's output.

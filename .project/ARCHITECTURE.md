@@ -1459,22 +1459,27 @@ Sources and versions: `research/linux-host.md`.
   imports no platform package. `cmd/hlabd` passes it one value:
 
   ```go
-  type Host struct {
-      Platform platform.Platform
-      HostNet  hostnet.HostNet
-      Paths    sysint.Paths
-      Listen   func() (net.Listener, error)      // management API
-      FreeDisk func(path string) (int64, error)
-      Uninstall uninstall.Host                    // restore, trust removal, Down
+  type Host interface {
+      NewHostNet(stateDir string) hostnet.HostNet
+      NewPlatform(dataDir, switchName string) (platform.Platform, error)
+      Listen() (net.Listener, error)   // management API
+      FreeDisk(dir string) (uint64, error)
   }
   ```
 
-  `cmd/hlabd`, `cmd/hlab` and `cmd/hlab-tray` each have a
-  `main_windows.go` and a `main_linux.go` that build this value and the
+  It is `cloud.Deps.Host`, next to `Deps.Paths`; the platform and host
+  network are created at every start, because the data folder comes from
+  the settings. Uninstall stays in `cmd/hlabd`.
+
+  `cmd/hlabd` and `cmd/hlab` each have a `main_windows.go` and a
+  `main_linux.go`, `cmd/hlab-tray` a `host_windows.go` and a
+  `host_linux.go`; they build the `cloud.Host`, the
   `sysint.ServiceControl`, `sysint.ServiceHost` and the management dialer
-  from `sysint/windows` or `sysint/linux`. Everything in
-  `platform/hyperv`, `hostnet/windows` and `sysint/windows` carries the
-  `windows` build tag, everything in the Linux packages `linux`.
+  from `sysint/windows` or `sysint/linux` (on Linux, phase 31 only has the
+  dialer and a refusing service control, and hlabd exits without a cloud).
+  Everything in `platform/hyperv`, `hostnet/windows` and `sysint/windows`
+  carries the `windows` build tag, everything in the Linux packages
+  `linux`.
 - Added to `platform.Platform` (both implementations):
   `DiskExt() string` (`"vhdx"` | `"qcow2"`; every shared package builds
   disk file names with it, none writes `.vhdx`), and
@@ -1505,13 +1510,20 @@ Sources and versions: `research/linux-host.md`.
 - `hostnet.Problem` codes are per host; shared code treats them as opaque
   apart from `Fatal`. `HostNet.WatchWSL` is a no-op on Linux; WSL trust
   removal is part of the Windows `uninstall.Host` only.
-- `internal/settings` takes its default data folder and
-  `internal/profile` its names from `sysint.Paths` and the profile table
-  below; neither contains a Windows path.
+- `internal/profile` holds the names of the profile table below per
+  platform (`profile_windows.go`, `profile_linux.go`; Linux adds `Group`
+  and `Socket`), and `internal/settings` takes its default data folder
+  from `profile.DefaultDataFolder()`; neither contains a path of the other
+  platform.
 - The store schema does not change. Disk paths stored in records stay
   absolute paths with the extension of the platform that wrote them, so a
   v0.1.0 state on Windows is read as it is (PLAT-03). A state is never
   moved between platforms.
+- `internal/disks` builds every disk file name (`Server`, `ServerRescue`,
+  `Volume`, `Image`, each from data folder, ID and `Platform.DiskExt()`,
+  and `ImageGlob`); no other package writes a disk extension.
+  `images.Options` takes `Import` (the platform's `ImportImage`) and
+  `Ext` instead of a converter.
 - The user's two runs of the Windows end-to-end tests: `/wcc:project`
   stops Build after phase 31 and asks for the first, phase 38 for the
   second (PLAT-02).
@@ -1530,7 +1542,7 @@ Sources and versions: `research/linux-host.md`.
 `sysint.Paths` on Linux: Config `/etc/hlab`, State `/var/lib/hlab`
 (`state.db`, `status.json`, `hostnet-restore.json`), CA
 `/var/lib/hlab/ca` (key mode 0600 root), Logs `/var/log/hlab`, Catalog
-`/var/lib/hlab/catalog`, Programs `/usr/lib/hlab`; default data folder
+the shipped catalogs (`/usr/share/hlab/catalog`, as on Windows), Programs `/usr/lib/hlab`; default data folder
 `/var/lib/hlab/data`. `/etc/hlab` and its files are `root:hlab` mode
 2775/0664, because the tray writes `settings.toml` and the custom catalog
 files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
