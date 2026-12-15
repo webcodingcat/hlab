@@ -36,7 +36,34 @@ const (
 // portedRows are the milestone 1 rows that run on Linux; every other row
 // skips until the phases 33 to 38 port it. The rows of linux_test.go are
 // not part of it.
-var portedRows = map[string]bool{}
+var portedRows = map[string]bool{
+	"CAT-03":                  true,
+	"META-01":                 true,
+	"SRV-01":                  true,
+	"SRV-02":                  true,
+	"SRV-03":                  true,
+	"SRV-05":                  true,
+	"SRV-07":                  true,
+	"SRV-08":                  true,
+	"SRV-08/own_snapshot":     true,
+	"SRV-09":                  true,
+	"SRV-10":                  true,
+	"SRV-11":                  true,
+	"SRV-12":                  true,
+	"SRV-15":                  true,
+	"SRV-16":                  true,
+	"SRV-19":                  true,
+	"SRV-21":                  true,
+	"SRV-23":                  true,
+	"SRV-24":                  true,
+	"VOL-02":                  true,
+	"VOL-03":                  true,
+	"VOL-04":                  true,
+	"LIFE-02":                 true,
+	"LIFE-03":                 true,
+	"LIFE-04":                 true,
+	"LIFE-04/netplan_private": true,
+}
 
 // rowSkipped reports whether the row is skipped on this host, and why.
 func rowSkipped(name string) (string, bool) {
