@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Linux: the cloud runs without a console until phase 35
+
+- Type: decision
+- Phase: phase 32
+- What: when the platform offers no console (QEMU until phase 35), the cloud starts without the console relay, logs a warning, and `request_console` answers "the console is not available on this platform yet".
+- Why: LHOST-08 brings the QEMU console in phase 35, and the cloud must start on Linux now.
+- Cost of change: low
+
 ## 2026-12-15 Linux: e2e helpers that compile everywhere stay in the shared harness file
 
 - Type: decision
