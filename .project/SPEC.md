@@ -251,7 +251,12 @@ appear here, only names.
   `webkitgtk-6.0`, `libx11`, `polkit`, `base-devel`, `go`, `nodejs`, `npm`, `go-task`,
   `golangci-lint`, `github-cli`, `hcloud`, `opentofu`, `ansible-core`
   with the collection, `rsync`, `borg`, `smbclient`, `cifs-utils`,
-  `lftp`, and Playwright's Chromium; versions as in "Stack" where pinned.
+  `lftp`, and Playwright's Chromium. On this machine the tools come
+  from pacman and may be newer than the versions pinned in "Stack"
+  (checked 2026-12-15: Go 1.27.5, Task 3.55.0, golangci-lint 2.16.0,
+  hcloud 1.72.1, OpenTofu 1.13.11, uv 0.13.15); CI keeps the pinned
+  versions. Arch installs Task as `go-task`; a link `task` on the PATH
+  points to it.
   Build targets on Linux: `bin/hlabd`, `bin/hlab`, `bin/hlab-tray`,
   `bin/hlab-agent`; the Windows programs are cross-compiled for the
   build check only (the Windows tray needs no cgo).
