@@ -53,3 +53,24 @@ func ListenManagement() (net.Listener, error) {
 	}
 	return l, nil
 }
+
+// ShareDataFolder makes the data folder belong to root and the group of the
+// profile, mode 0750, so the members of that group can read the VM
+// definitions; it also fixes a folder that already exists.
+func ShareDataFolder(dir string) error {
+	g, err := user.LookupGroup(profile.Current().Group)
+	if err != nil {
+		return err
+	}
+	gid, err := strconv.Atoi(g.Gid)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	if err := os.Chown(dir, 0, gid); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o750)
+}

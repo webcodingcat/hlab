@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -152,7 +151,8 @@ func testSRV16(t *testing.T) {
 	}
 }
 
-// testSRV19: the server's disk is a dynamic VHDX under the data folder.
+// testSRV19: the server's disk is a thin disk image of the host format under
+// the data folder.
 func testSRV19(t *testing.T) {
 	_, srv := sharedServer(t)
 	vm := vmName(srv.ID)
@@ -165,11 +165,11 @@ func testSRV19(t *testing.T) {
 	}
 	folder := dataFolder()
 	for _, d := range disks {
-		if d.VhdType != "Dynamic" {
-			t.Errorf("disk %s is %s, want Dynamic", d.Path, d.VhdType)
+		if !d.Thin {
+			t.Errorf("disk %s is not thin provisioned", d.Path)
 		}
-		if !strings.EqualFold(filepath.Ext(d.Path), ".vhdx") {
-			t.Errorf("disk %s is not a VHDX", d.Path)
+		if d.Format != wantDiskFormat {
+			t.Errorf("disk %s is %s, want %s", d.Path, d.Format, wantDiskFormat)
 		}
 		if !within(d.Path, folder) {
 			t.Errorf("disk %s is not under the data folder %s", d.Path, folder)

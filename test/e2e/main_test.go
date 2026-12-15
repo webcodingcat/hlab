@@ -635,38 +635,25 @@ func vmName(id int64) string {
 	return fmt.Sprintf("%s-server-%d", vmPrefix, id)
 }
 
-// vhd is a disk of a VM as Get-VHD reports it.
-type vhd struct {
-	Path    string
-	VhdType string
+// diskInfo is a disk of a VM: its file, format and whether it is thin.
+type diskInfo struct {
+	Path   string
+	Format string // "vhdx" | "qcow2"
+	Thin   bool
 }
 
-func vmDisks(name string) ([]vhd, error) {
-	var disks []vhd
-	script := fmt.Sprintf(`ConvertTo-Json -Compress -InputObject @(Get-VMHardDiskDrive -VMName '%s' | ForEach-Object { $v = Get-VHD -Path $_.Path; [pscustomobject]@{ Path = [string]$v.Path; VhdType = [string]$v.VhdType } })`, name)
-	err := powershellJSON(context.Background(), script, &disks)
-	return disks, err
-}
-
-func vmExists(name string) (bool, error) {
-	var n int
-	err := powershellJSON(context.Background(),
-		fmt.Sprintf(`ConvertTo-Json -InputObject @(Get-VM -Name '%s' -ErrorAction SilentlyContinue).Count`, name), &n)
-	return n > 0, err
-}
-
-var dataFolderRe = regexp.MustCompile(`(?m)^\s*data_folder\s*=\s*['"]([^'"]+)['"]`)
-
-// dataFolder is storage.data_folder of the dev settings, or its default.
+// dataFolder is storage.data_folder of the dev settings, or the default of
+// the platform.
 func dataFolder() string {
-	pd := os.Getenv("ProgramData")
-	if b, err := os.ReadFile(filepath.Join(pd, "hlab-dev", "settings.toml")); err == nil {
+	if b, err := os.ReadFile(settingsPath()); err == nil {
 		if m := dataFolderRe.FindSubmatch(b); m != nil {
 			return string(m[1])
 		}
 	}
-	return filepath.Join(pd, "hlab-dev", "data")
+	return defaultDataFolder()
 }
+
+var dataFolderRe = regexp.MustCompile(`(?m)^\s*data_folder\s*=\s*['"]([^'"]+)['"]`)
 
 // within reports whether path lies inside dir (case-insensitive, Windows).
 func within(path, dir string) bool {

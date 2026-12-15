@@ -86,21 +86,6 @@ func (e *env) deleteZone(id int64) error {
 	return nil
 }
 
-// hostLookup asks the host resolver (through NRPT) for the A records of a
-// name or, for an IP address, its PTR names.
-func hostLookup(query string, ptr bool) ([]string, error) {
-	q := strings.ReplaceAll(query, "'", "''")
-	script := "ConvertTo-Json -Compress -InputObject @(Resolve-DnsName -Name '" + q + "' -Type A -DnsOnly -ErrorAction Stop |" +
-		" ForEach-Object { $_.IP4Address } | Where-Object { $_ })"
-	if ptr {
-		script = "ConvertTo-Json -Compress -InputObject @(Resolve-DnsName -Name '" + q + "' -Type PTR -DnsOnly -ErrorAction Stop |" +
-			" ForEach-Object { $_.NameHost } | Where-Object { $_ })"
-	}
-	var got []string
-	err := powershellJSON(context.Background(), script, &got)
-	return got, err
-}
-
 // getentFields parses `getent -s dns hosts` output: the address followed by
 // the names. Only DNS is asked, so /etc/hosts cannot answer.
 func getentFields(r result) []string {
