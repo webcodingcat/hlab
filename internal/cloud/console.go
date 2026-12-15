@@ -40,16 +40,16 @@ func (c *Cloud) newConsole() error {
 
 // serveConsole serves the console on its transit address.
 func (c *Cloud) serveConsole() error {
-	ln, err := net.Listen("tcp4", c.addrs.ConsoleListen.String())
+	ln, err := net.Listen("tcp4", c.uplink.ConsoleListen.String())
 	if err != nil {
-		return fmt.Errorf("listen on %s: %w", c.addrs.ConsoleListen, err)
+		return fmt.Errorf("listen on %s: %w", c.uplink.ConsoleListen, err)
 	}
 	go func(s *console.Service) {
 		if err := s.Serve(ln); err != nil {
 			slog.Error("server ended", "server", "console", "err", err)
 		}
 	}(c.console)
-	slog.Info("console listening", "addr", c.addrs.ConsoleListen.String())
+	slog.Info("console listening", "addr", c.uplink.ConsoleListen.String())
 	return nil
 }
 

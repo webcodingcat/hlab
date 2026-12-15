@@ -32,8 +32,11 @@ const (
 	applianceMAC      = "02:48:4c:00:00:01"
 	// trunkMAC is the appliance's second adapter, carrying the private
 	// networks' VLANs tagged; the agent finds it by this MAC.
-	trunkMAC  = "02:48:4c:00:00:02"
-	secretKey = "agent.secret"
+	trunkMAC = "02:48:4c:00:00:02"
+	// userNetMAC is the appliance's uplink adapter on the user-mode network
+	// (Linux); the agent finds it by this MAC.
+	userNetMAC = "02:48:4c:00:00:03"
+	secretKey  = "agent.secret"
 	// shutdownTimeout bounds the guest shutdown before the hard stop.
 	shutdownTimeout = 60 * time.Second
 	statePoll       = time.Second
@@ -84,6 +87,7 @@ func (c *Cloud) startAppliance(ctx context.Context, secret string) error {
 		MemoryMB:   applianceMemoryMB,
 		Folder:     c.applianceDir(),
 		StopAction: platform.StopSave,
+		UserNet:    c.uplink.UserNet,
 	}
 	if c.set.Cloud.StopBehaviour == "shutdown" {
 		spec.StopAction = platform.StopShutdown
@@ -273,16 +277,25 @@ func (c *Cloud) writeApplianceISO(ctx context.Context, secret string) error {
 		Addresses: []netip.Prefix{netip.PrefixFrom(addrs.Appliance, addrs.Host.Bits())},
 		Gateway:   addrs.Host.Addr(),
 	}
+	ifaces := []cidata.Interface{iface}
+	if c.uplink.UserNet {
+		// The user network gives the default route; the public range has none.
+		iface.Gateway = netip.Addr{}
+		ifaces = []cidata.Interface{iface, {MAC: userNetMAC, DHCP4: true}}
+	}
 	// The instance-id carries a hash of the user-data and the network
 	// settings, so cloud-init treats an existing appliance as a new instance
 	// once and writes the changed unit, install script and network-config;
 	// the appliance keeps no state that this loses.
 	userData := appliance.UserData(c.applianceName())
 	sum := sha256.Sum256(fmt.Appendf(userData, "\n%s %v %s", iface.MAC, iface.Addresses, iface.Gateway))
+	if c.uplink.UserNet {
+		sum = sha256.Sum256(fmt.Appendf(sum[:], "\nuplink %s", userNetMAC))
+	}
 	return cidata.BuildFile(cidata.Seed{
 		InstanceID: c.applianceName() + "-" + hex.EncodeToString(sum[:6]),
 		UserData:   string(userData),
-		Interfaces: []cidata.Interface{iface},
+		Interfaces: ifaces,
 		Files:      files,
 	}, c.isoPath())
 }
