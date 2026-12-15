@@ -253,8 +253,8 @@ func SegmentFor(location string, networkID int64) Segment {
 
 // NICSpec describes a network adapter.
 type NICSpec struct {
-	MAC      net.HardwareAddr
-	Segment  Segment
+	MAC     net.HardwareAddr
+	Segment Segment
 	// DenyMACs are the other members of the same private network; a
 	// platform whose segment already isolates guests may ignore them.
 	DenyMACs []net.HardwareAddr
