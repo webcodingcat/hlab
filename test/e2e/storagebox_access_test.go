@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,12 +16,7 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/Microsoft/go-winio"
 )
-
-// managementPipe is the management API of the dev profile.
-const managementPipe = `\\.\pipe\hlab-dev`
 
 // wslWorkDir creates a working directory for the row in the distro's
 // temporary directory of the run; it is deleted when the row ends.
@@ -258,26 +252,6 @@ func sftpListing(stdout string) string {
 // ownStorageBoxTypes is the user's own types file of the dev profile.
 func ownStorageBoxTypes() string {
 	return filepath.Join(os.Getenv("ProgramData"), "hlab-dev", "storage-box-types.custom.json")
-}
-
-// reloadSettings sends POST /mgmt/v1/settings/reload through the pipe.
-func reloadSettings() error {
-	client := &http.Client{
-		Timeout: time.Minute,
-		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return winio.DialPipeContext(ctx, managementPipe)
-		}},
-	}
-	defer client.CloseIdleConnections()
-	resp, err := client.Post("http://hlab/mgmt/v1/settings/reload", "application/json", nil)
-	if err != nil {
-		return fmt.Errorf("POST /mgmt/v1/settings/reload: %w", err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("POST /mgmt/v1/settings/reload: status %d", resp.StatusCode)
-	}
-	return nil
 }
 
 // ownTypesFile serializes the rows that add own types: each adds its own
