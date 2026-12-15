@@ -65,6 +65,6 @@ func KVMUsable() bool {
 	if err != nil {
 		return false
 	}
-	f.Close()
+	_ = f.Close()
 	return true
 }
