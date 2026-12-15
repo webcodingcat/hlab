@@ -445,7 +445,7 @@ func (c *Cloud) modules() []resource.Module {
 		ExtraDisks:     volumeDisks,
 		RescueSeedHold: rescueSeedHold,
 		SeedHold:       seedHold,
-		Console:        c.console,
+		Console:        consoleOf(c.console),
 		EndFaults:      c.endFaults,
 		FaultActive:    c.faultActive,
 		EndFault:       c.endFault,

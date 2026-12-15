@@ -2,13 +2,13 @@ package cloud
 
 import (
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 
 	"github.com/webcodingcat/hlab/internal/console"
 	"github.com/webcodingcat/hlab/internal/platform"
+	"github.com/webcodingcat/hlab/internal/resources/servers"
 )
 
 // consoleHost is the name in the console URLs; the agent's DNS answers it
@@ -28,7 +28,8 @@ func (c *Cloud) newConsole() error {
 	}
 	pc, ok := c.plat.(platform.Console)
 	if !ok {
-		return errors.New("platform has no console")
+		slog.Warn("the platform has no console; request_console is not available")
+		return nil
 	}
 	c.console = console.New(console.Config{
 		Host: consoleHost,
@@ -40,6 +41,9 @@ func (c *Cloud) newConsole() error {
 
 // serveConsole serves the console on its transit address.
 func (c *Cloud) serveConsole() error {
+	if c.console == nil {
+		return nil
+	}
 	ln, err := net.Listen("tcp4", c.uplink.ConsoleListen.String())
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", c.uplink.ConsoleListen, err)
@@ -62,4 +66,12 @@ func (c *Cloud) closeConsole() {
 		slog.Warn("close the console", "err", err)
 	}
 	c.console = nil
+}
+
+// consoleOf returns s as the servers' Console, a nil interface without one.
+func consoleOf(s *console.Service) servers.Console {
+	if s == nil {
+		return nil
+	}
+	return s
 }
