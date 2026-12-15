@@ -213,10 +213,11 @@ the release cloud (service `hlab`) runs, when
 
 ## CI on Linux
 
-Besides the Windows jobs, the CI workflow has three Ubuntu jobs:
-`build-linux` runs `task build`, `lint-linux` runs `task lint` and
-`frontend-linux` runs `task test:frontend`. The fast Go tests run in CI
-on Windows only.
+Besides the Windows jobs, the CI workflow has four Ubuntu jobs:
+`build-linux` runs `task build`, `lint-linux` runs `task lint`,
+`test-linux` runs `task openapi` and `task test` (with the OpenAPI
+descriptions cached in `~/.cache/hlab/openapi`, keyed on both lock files)
+and `frontend-linux` runs `task test:frontend`.
 
 ## Installers
 
