@@ -5,6 +5,7 @@ package qemu
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/webcodingcat/hlab/internal/platform"
 )
 
 var errNotSupported = errors.New("not supported on Linux yet")
@@ -72,18 +76,88 @@ func (p *Platform) CreateChildDisk(ctx context.Context, path, parent string) err
 	return p.CreateDisk(ctx, path, 0, parent, [16]byte{})
 }
 
-// ResizeDisk is not supported yet.
+// ResizeDisk grows the qcow2 disk path to sizeBytes: through block_resize
+// when a running VM holds it, else with qemu-img.
 func (p *Platform) ResizeDisk(ctx context.Context, path string, sizeBytes int64) error {
-	return errNotSupported
+	if r, k := p.runningHolder(path); r != nil {
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		return r.conn.Execute(cctx, "block_resize", map[string]any{"node-name": k.ID, "size": sizeBytes}, nil)
+	}
+	return p.qemuImg(ctx, "resize", path, strconv.FormatInt(sizeBytes, 10))
 }
 
-// Snapshot is not supported yet.
+// runningHolder finds the running VM whose vm.json lists the disk path.
+func (p *Platform) runningHolder(path string) (*vmRun, DiskDev) {
+	es, _ := os.ReadDir(filepath.Join(p.opts.DataDir, "vms"))
+	for _, e := range es {
+		r := p.running(e.Name())
+		if r == nil {
+			continue
+		}
+		if d, err := ReadVMDef(p.vmDir(e.Name())); err == nil {
+			for _, k := range d.Disks {
+				if k.Path == path {
+					return r, k
+				}
+			}
+		}
+	}
+	return nil, DiskDev{}
+}
+
+// virtualSize is the virtual size of the image path, read without a lock
+// so that an image held by a running VM can be read.
+func (p *Platform) virtualSize(ctx context.Context, path string) (int64, error) {
+	out, err := exec.CommandContext(ctx, p.opts.QEMUImg, "info", "-U", "--output=json", path).Output()
+	if err != nil {
+		return 0, fmt.Errorf("qemu-img info: %w", err)
+	}
+	var info struct {
+		Size int64 `json:"virtual-size"`
+	}
+	if err := json.Unmarshal(out, &info); err != nil {
+		return 0, err
+	}
+	return info.Size, nil
+}
+
+// Snapshot copies the disk diskPath of vm to the standalone qcow2 target:
+// a running VM through blockdev-backup, a stopped one with qemu-img convert.
 func (p *Platform) Snapshot(ctx context.Context, vm, diskPath, target string) error {
-	return errNotSupported
+	d, err := p.readDef("Snapshot", vm)
+	if err != nil {
+		return err
+	}
+	if r := p.running(vm); r != nil {
+		for _, k := range d.Disks {
+			if k.Path == diskPath {
+				if err := p.snapshotRunning(ctx, r, k, target); err != nil {
+					return perr(platform.Failed, "Snapshot", err)
+				}
+				return nil
+			}
+		}
+		return perr(platform.NotFound, "Snapshot", fmt.Errorf("disk %s is not attached to %s", diskPath, vm))
+	}
+	tmp := target + ".tmp"
+	if err := p.qemuImg(ctx, "convert", "-O", "qcow2", diskPath, tmp); err != nil {
+		_ = os.Remove(tmp)
+		return perr(platform.Failed, "Snapshot", err)
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return perr(platform.Failed, "Snapshot", err)
+	}
+	return nil
 }
 
-// SetDiskIOPS is not supported yet.
+// SetDiskIOPS with max 0 does nothing (no limits are set on Linux yet);
+// other values are refused.
 func (p *Platform) SetDiskIOPS(ctx context.Context, vm, path string, max int) error {
+	if max == 0 {
+		return nil
+	}
 	return errNotSupported
 }
 
