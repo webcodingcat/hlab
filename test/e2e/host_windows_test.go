@@ -307,3 +307,10 @@ func observeStarted(zone string) []string {
 	}
 	return msgs
 }
+
+// askpassScript is the askpass script of a password login: it prints the
+// password from the environment of the ssh process.
+func askpassScript() (name, content string, mode os.FileMode) {
+	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	return "askpass.cmd", "@echo off\r\n\"" + ps + "\" -NoProfile -NonInteractive -Command \"[Console]::Out.WriteLine($env:HLAB_E2E_PASSWORD)\"\r\n", 0o600
+}

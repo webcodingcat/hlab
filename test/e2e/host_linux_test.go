@@ -528,3 +528,9 @@ type forwardingEntry struct{}
 func readRestoreFile() ([]forwardingEntry, error) { return nil, nil }
 func observeStopped([]forwardingEntry) []string   { return nil }
 func observeStarted(string) []string              { return nil }
+
+// askpassScript is the askpass script of a password login: it prints the
+// password from the environment of the ssh process.
+func askpassScript() (name, content string, mode os.FileMode) {
+	return "askpass.sh", "#!/bin/sh\nprintf '%s\\n' \"$HLAB_E2E_PASSWORD\"\n", 0o700
+}
