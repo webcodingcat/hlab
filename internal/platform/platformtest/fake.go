@@ -49,6 +49,7 @@ type Fake struct {
 	calls    []Call
 	failNext map[string][]error
 	blocks   map[string][]chan struct{}
+	ext      string
 }
 
 var _ platform.Platform = (*Fake)(nil)
@@ -65,7 +66,37 @@ func NewFake() *Fake {
 		},
 		failNext: map[string][]error{},
 		blocks:   map[string][]chan struct{}{},
+		ext:      "vhdx",
 	}
+}
+
+// SetDiskExt sets what DiskExt returns (default "vhdx").
+func (f *Fake) SetDiskExt(ext string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ext = ext
+}
+
+// DiskExt returns the configured extension.
+func (f *Fake) DiskExt() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ext
+}
+
+// ImportImage records the call with dst as Arg and writes dst.
+func (f *Fake) ImportImage(ctx context.Context, src, format, dst string) error {
+	if err := f.begin(ctx, "ImportImage", "", dst); err != nil {
+		return err
+	}
+	defer f.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return errOf(platform.Failed, "ImportImage", "%v", err)
+	}
+	if err := os.WriteFile(dst, []byte(format), 0o644); err != nil {
+		return errOf(platform.Failed, "ImportImage", "%v", err)
+	}
+	return nil
 }
 
 // SetResources sets what HostResources returns.
