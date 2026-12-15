@@ -13,14 +13,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 ## Milestone 2: Linux host
 
 - [x] 31 One code base for two platforms (PLAT-01, PLAT-03, LPKG-06)
-- [ ] 32 Linux skeleton: cloud start and stop with QEMU and the
-      end-to-end harness on Linux. Requirements: LHOST-01, LHOST-03,
-      LHOST-04, LHOST-05, LDNS-01, LLIFE-07. Depends on: 31.
-      Success criteria:
-      1. on the CachyOS machine `hlab cloud start` boots the appliance under QEMU and `hlab cloud stop` removes every interface, route and DNS entry again
-      2. a server created with the hcloud CLI boots, resolves by name on the host and is reachable via SSH
-      3. the server reaches the internet, and guests cannot reach each other directly
-      4. `task e2e` runs the Linux harness without root rights
+- [x] 32 Linux skeleton (LHOST-01, LHOST-03, LHOST-04, LHOST-05, LDNS-01, LLIFE-07)
 - [ ] 33 Servers and disks on Linux. Requirements: LHOST-02, LHOST-06,
       LLIFE-03, LLIFE-04. Depends on: 32.
       Success criteria:
