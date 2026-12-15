@@ -23,6 +23,20 @@ func (p *Platform) running(name string) *vmRun {
 	return p.run[name]
 }
 
+// recordedTAPs are the TAP names recorded in the vm.json of every VM.
+func (p *Platform) recordedTAPs() map[string]bool {
+	m := map[string]bool{}
+	es, _ := os.ReadDir(filepath.Join(p.opts.DataDir, "vms"))
+	for _, e := range es {
+		if d, err := ReadVMDef(p.vmDir(e.Name())); err == nil {
+			for _, n := range d.NICs {
+				m[n.TAP] = true
+			}
+		}
+	}
+	return m
+}
+
 // logTail is the end of qemu.log, for error messages.
 func logTail(dir string) string {
 	b, _ := os.ReadFile(filepath.Join(dir, "qemu.log"))
@@ -42,17 +56,19 @@ func (p *Platform) start(ctx context.Context, name string) error {
 		return err
 	}
 	changed := false
+	taken := p.recordedTAPs()
 	for i, n := range d.NICs {
 		if n.TAP != "" {
 			if _, err := os.Stat("/sys/class/net/" + n.TAP); err == nil {
 				continue
 			}
 		}
-		tap, err := createTAP(p.opts.Tag, n.Segment)
+		tap, err := createTAP(p.opts.Tag, n.TAP, n.Segment, taken)
 		if err != nil {
 			return perr(platform.Failed, "Power", err)
 		}
 		d.NICs[i].TAP, changed = tap, true
+		taken[tap] = true
 	}
 	if changed {
 		if err := WriteVMDef(dir, d); err != nil {
