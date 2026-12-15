@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -268,12 +269,23 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	}
 	c.net = c.d.Host.NewHostNet(c.d.Paths.State)
 	c.problems = nil
+	var fatal *hostnet.Problem
+	var fatalMsgs []string
 	for _, p := range c.net.Check(ctx, c.netCfg) {
 		if p.Fatal {
-			return &refusal{p}
+			if fatal == nil {
+				q := p
+				fatal = &q
+			}
+			fatalMsgs = append(fatalMsgs, p.Message)
+			continue
 		}
 		slog.Warn("host problem", "code", p.Code, "message", p.Message)
 		c.problems = append(c.problems, p)
+	}
+	if fatal != nil {
+		fatal.Message = strings.Join(fatalMsgs, "\n")
+		return &refusal{*fatal}
 	}
 
 	if err := os.MkdirAll(set.Storage.DataFolder, 0o750); err != nil {
