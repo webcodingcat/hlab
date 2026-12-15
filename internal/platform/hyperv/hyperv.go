@@ -1,3 +1,5 @@
+//go:build windows
+
 // Package hyperv implements platform.Platform with the Hyper-V PowerShell
 // module, run in one long-running Windows PowerShell 5.1 process. The code
 // never parses PowerShell text: it uses IDs, enums and JSON.

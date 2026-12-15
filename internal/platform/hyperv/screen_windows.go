@@ -1,3 +1,5 @@
+//go:build windows
+
 package hyperv
 
 // The graphical console of a VM through raw WMI (EXPERIMENTS.md E21, E25):
