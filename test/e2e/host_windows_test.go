@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -119,4 +121,203 @@ func reloadSettings() error {
 		return fmt.Errorf("POST /mgmt/v1/settings/reload: status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// wantDiskFormat is the format of a server disk on this host.
+const wantDiskFormat = "vhdx"
+
+// diskInfo is a disk of a VM: its file, format and whether it is thin.
+type diskInfo struct {
+	Path   string
+	Format string // "vhdx" | "qcow2"
+	Thin   bool
+}
+
+func vmDisks(name string) ([]diskInfo, error) {
+	var raw []struct {
+		Path    string
+		VhdType string
+	}
+	script := fmt.Sprintf(`ConvertTo-Json -Compress -InputObject @(Get-VMHardDiskDrive -VMName '%s' | ForEach-Object { $v = Get-VHD -Path $_.Path; [pscustomobject]@{ Path = [string]$v.Path; VhdType = [string]$v.VhdType } })`, name)
+	if err := powershellJSON(context.Background(), script, &raw); err != nil {
+		return nil, err
+	}
+	var disks []diskInfo
+	for _, d := range raw {
+		format := strings.ToLower(strings.TrimPrefix(filepath.Ext(d.Path), "."))
+		disks = append(disks, diskInfo{Path: d.Path, Format: format, Thin: d.VhdType == "Dynamic"})
+	}
+	return disks, nil
+}
+
+func vmExists(name string) (bool, error) {
+	var n int
+	err := powershellJSON(context.Background(),
+		fmt.Sprintf(`ConvertTo-Json -InputObject @(Get-VM -Name '%s' -ErrorAction SilentlyContinue).Count`, name), &n)
+	return n > 0, err
+}
+
+// vmState is the Get-VM state: "Off", "Running", "Saved" or another.
+func vmState(name string) (string, error) {
+	var state string
+	err := powershellJSON(context.Background(),
+		fmt.Sprintf(`ConvertTo-Json -InputObject ([string](Get-VM -Name '%s').State)`, name), &state)
+	return state, err
+}
+
+// firstBootDevice is the first entry of the firmware boot order: kind "dvd"
+// or "disk", its slot and the path of its medium.
+func firstBootDevice(vm string) (string, int, string, error) {
+	var fw struct {
+		Kind string
+		Slot int
+		Path string
+	}
+	script := fmt.Sprintf(`$d = (Get-VMFirmware -VMName '%s').BootOrder[0].Device; ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Kind = [string]$d.GetType().Name; Slot = [int]$d.ControllerLocation; Path = [string]$d.Path })`, vm)
+	if err := powershellJSON(context.Background(), script, &fw); err != nil {
+		return "", 0, "", err
+	}
+	kind := "disk"
+	if strings.Contains(fw.Kind, "DvdDrive") {
+		kind = "dvd"
+	}
+	return kind, fw.Slot, fw.Path, nil
+}
+
+// dataFolder is storage.data_folder of the dev settings, or its default.
+func dataFolder() string {
+	pd := os.Getenv("ProgramData")
+	if b, err := os.ReadFile(settingsPath()); err == nil {
+		if m := dataFolderRe.FindSubmatch(b); m != nil {
+			return string(m[1])
+		}
+	}
+	return filepath.Join(pd, "hlab-dev", "data")
+}
+
+func settingsPath() string {
+	return filepath.Join(os.Getenv("ProgramData"), "hlab-dev", "settings.toml")
+}
+
+// hostLookup asks the host resolver (through NRPT) for the A records of a
+// name or, for an IP address, its PTR names.
+func hostLookup(query string, ptr bool) ([]string, error) {
+	q := strings.ReplaceAll(query, "'", "''")
+	script := "ConvertTo-Json -Compress -InputObject @(Resolve-DnsName -Name '" + q + "' -Type A -DnsOnly -ErrorAction Stop |" +
+		" ForEach-Object { $_.IP4Address } | Where-Object { $_ })"
+	if ptr {
+		script = "ConvertTo-Json -Compress -InputObject @(Resolve-DnsName -Name '" + q + "' -Type PTR -DnsOnly -ErrorAction Stop |" +
+			" ForEach-Object { $_.NameHost } | Where-Object { $_ })"
+	}
+	var got []string
+	err := powershellJSON(context.Background(), script, &got)
+	return got, err
+}
+
+// curlHost runs curl.exe on the host with args.
+func curlHost(args ...string) (result, error) {
+	return command(context.Background(), time.Minute, nil, "", "curl.exe", append([]string{"-sS", "--max-time", "20"}, args...)...)
+}
+
+// forwardingEntry is an adapter's IPv4 forwarding as hostnet-restore.json
+// records it and Get-NetIPInterface reports it.
+type forwardingEntry struct {
+	Alias      string `json:"alias"`
+	Forwarding string `json:"forwarding"`
+}
+
+// readRestoreFile reads the forwarding values the running cloud recorded
+// before changing them.
+func readRestoreFile() ([]forwardingEntry, error) {
+	path := filepath.Join(os.Getenv("ProgramData"), "hlab-dev", "hostnet-restore.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s while the cloud runs: %w", path, err)
+	}
+	var st struct {
+		Forwarding []forwardingEntry `json:"forwarding"`
+	}
+	if err := json.Unmarshal(data, &st); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return st.Forwarding, nil
+}
+
+// publicRoutes lists the next hops of routes of the public range via the
+// hlab adapter.
+func publicRoutes() ([]string, error) {
+	var hops []string
+	err := powershellJSON(context.Background(), `ConvertTo-Json -Compress -InputObject @(Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue |`+
+		` Where-Object { $_.InterfaceAlias -eq '`+hostAdapter+`' -and $_.DestinationPrefix -eq '`+publicRange+`' } |`+
+		` ForEach-Object { [string]$_.NextHop })`, &hops)
+	return hops, err
+}
+
+func observeStopped(recorded []forwardingEntry) []string {
+	var msgs []string
+	fail := func(format string, a ...any) { msgs = append(msgs, fmt.Sprintf(format, a...)) }
+
+	if hops, err := publicRoutes(); err != nil {
+		fail("read routes: %v", err)
+	} else if len(hops) != 0 {
+		fail("routes of %s via %s exist: next hops %v", publicRange, hostAdapter, hops)
+	}
+	if rules, err := taggedNRPTRules(); err != nil {
+		fail("read NRPT rules: %v", err)
+	} else if len(rules) != 0 {
+		fail("%d NRPT rules tagged %s exist: %+v", len(rules), nrptTag, rules)
+	}
+
+	if !slices.ContainsFunc(recorded, func(r forwardingEntry) bool { return r.Alias == hostAdapter }) {
+		fail("hostnet-restore.json of the running cloud does not record %s: %+v", hostAdapter, recorded)
+	}
+	var now []forwardingEntry
+	if err := powershellJSON(context.Background(), `ConvertTo-Json -Compress -InputObject @(Get-NetIPInterface -AddressFamily IPv4 -ErrorAction SilentlyContinue |`+
+		` ForEach-Object { [pscustomobject]@{ alias = [string]$_.InterfaceAlias; forwarding = [string]$_.Forwarding } })`, &now); err != nil {
+		fail("read forwarding: %v", err)
+		return msgs
+	}
+	for _, r := range recorded {
+		i := slices.IndexFunc(now, func(n forwardingEntry) bool { return n.Alias == r.Alias })
+		if i < 0 {
+			continue // the adapter is gone (WSL stopped), nothing to restore
+		}
+		if now[i].Forwarding != r.Forwarding {
+			fail("forwarding on %s is %s, hostnet-restore.json recorded %s", r.Alias, now[i].Forwarding, r.Forwarding)
+		}
+	}
+	return msgs
+}
+
+func observeStarted(zone string) []string {
+	var msgs []string
+	fail := func(format string, a ...any) { msgs = append(msgs, fmt.Sprintf(format, a...)) }
+
+	var hops []string
+	if err := waitFor(2*time.Minute, 3*time.Second, func() (bool, error) {
+		var err error
+		hops, err = publicRoutes()
+		return err == nil && slices.Contains(hops, applianceDNS), nil
+	}); err != nil {
+		fail("no route of %s via %s to %s (next hops %v): %v", publicRange, hostAdapter, applianceDNS, hops, err)
+	}
+
+	want := append(slices.Clone(baseNamespaces), "."+zone)
+	var rules []nrptRule
+	if err := waitFor(2*time.Minute, 3*time.Second, func() (bool, error) {
+		var err error
+		rules, err = taggedNRPTRules()
+		if err != nil {
+			return false, nil
+		}
+		for _, ns := range want {
+			if len(rulesFor(rules, ns)) != 1 {
+				return false, nil
+			}
+		}
+		return true, nil
+	}); err != nil {
+		fail("NRPT rules tagged %s do not hold exactly one rule each for %v: %+v: %v", nrptTag, want, rules, err)
+	}
+	return msgs
 }
