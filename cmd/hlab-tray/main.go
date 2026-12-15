@@ -1,5 +1,3 @@
-//go:build windows
-
 // Command hlab-tray is the tray program of hlab: a tray icon with a menu
 // and the console window.
 package main
@@ -17,9 +15,7 @@ import (
 
 	"github.com/webcodingcat/hlab/internal/bridge"
 	"github.com/webcodingcat/hlab/internal/mgmtclient"
-	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/sysint"
-	"github.com/webcodingcat/hlab/internal/sysint/windows"
 )
 
 // pollInterval is how often the cloud state is polled and a broken log
@@ -30,13 +26,13 @@ const pollInterval = 2 * time.Second
 const logBatch = 100 * time.Millisecond
 
 func main() {
-	paths, err := windows.Paths()
+	paths, err := hostPaths()
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "hlab-tray:", err)
 		os.Exit(1)
 	}
-	client := mgmtclient.New(windows.DialManagement)
-	scm := windows.NewServiceControl(profile.Current().ServiceName)
+	client := mgmtclient.New(hostDial)
+	scm := hostService()
 
 	cloud := bridge.NewCloud(bridge.CloudDeps{
 		Service:    scm,
