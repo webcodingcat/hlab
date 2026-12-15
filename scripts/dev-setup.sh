@@ -88,7 +88,7 @@ POLEOF
 chmod 0644 "$POLKIT"
 
 install -d -o root -g "$GROUP" -m 2775 /etc/hlab-dev
-install -d -o root -g root -m 0750 /var/lib/hlab-dev /var/log/hlab-dev
+install -d -o root -g "$GROUP" -m 0750 /var/lib/hlab-dev /var/log/hlab-dev
 
 cat >"$TMPFILES" <<TMPEOF
 d /run/hlab-dev 0750 root $GROUP -
