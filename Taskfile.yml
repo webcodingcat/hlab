@@ -26,12 +26,27 @@ tasks:
       - npm run build
 
   build:
-    desc: Build all programs into bin/
+    desc: "Build all programs into bin/ (Windows: .exe files; Linux: native binaries plus a Windows compile check)"
     deps: [frontend:build]
     cmds:
-      - go build -ldflags "{{.LDFLAGS}}" -o bin/hlabd.exe ./cmd/hlabd
-      - go build -ldflags "{{.LDFLAGS}}" -o bin/hlab.exe ./cmd/hlab
-      - go build -ldflags "{{.LDFLAGS}} -H windowsgui" -o bin/hlab-tray.exe ./cmd/hlab-tray
+      - cmd: go build -ldflags "{{.LDFLAGS}}" -o bin/hlabd.exe ./cmd/hlabd
+        platforms: [windows]
+      - cmd: go build -ldflags "{{.LDFLAGS}}" -o bin/hlab.exe ./cmd/hlab
+        platforms: [windows]
+      - cmd: go build -ldflags "{{.LDFLAGS}} -H windowsgui" -o bin/hlab-tray.exe ./cmd/hlab-tray
+        platforms: [windows]
+      - cmd: go build -ldflags "{{.LDFLAGS}}" -o bin/hlabd ./cmd/hlabd
+        platforms: [linux]
+      - cmd: go build -ldflags "{{.LDFLAGS}}" -o bin/hlab ./cmd/hlab
+        platforms: [linux]
+      - cmd: CGO_ENABLED=1 go build -ldflags "{{.LDFLAGS}}" -o bin/hlab-tray ./cmd/hlab-tray
+        platforms: [linux]
+      - cmd: GOOS=windows CGO_ENABLED=0 go build -ldflags "{{.LDFLAGS}}" -o /dev/null ./cmd/hlabd
+        platforms: [linux]
+      - cmd: GOOS=windows CGO_ENABLED=0 go build -ldflags "{{.LDFLAGS}}" -o /dev/null ./cmd/hlab
+        platforms: [linux]
+      - cmd: GOOS=windows CGO_ENABLED=0 go build -ldflags "{{.LDFLAGS}} -H windowsgui" -o /dev/null ./cmd/hlab-tray
+        platforms: [linux]
       - task: build:agent
 
   build:agent:
@@ -50,9 +65,11 @@ tasks:
       - go run ./tools/installer {{.VERSION}}
 
   lint:
-    desc: "Lint Go code (default ./..., or the packages after --) and type-check the frontend"
+    desc: "Lint Go code (default ./..., or the packages after --; on Linux also as GOOS=windows) and type-check the frontend"
     cmds:
       - golangci-lint run {{.CLI_ARGS | default "./..."}}
+      - cmd: GOOS=windows golangci-lint run {{.CLI_ARGS | default "./..."}}
+        platforms: [linux]
       - task: lint:frontend
 
   lint:frontend:
