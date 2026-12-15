@@ -52,6 +52,8 @@ type Interface struct {
 	Gateway     netip.Addr
 	Routes      []Route
 	Nameservers []netip.Addr
+	// DHCP4 writes dhcp4: true and optional: true for this NIC.
+	DHCP4 bool
 }
 
 // Route is a static route of an interface.
@@ -217,6 +219,7 @@ type ethernet struct {
 	Match       match        `json:"match"`
 	SetName     string       `json:"set-name"`
 	Addresses   []string     `json:"addresses,omitempty"`
+	DHCP4       bool         `json:"dhcp4,omitempty"`
 	Optional    bool         `json:"optional,omitempty"`
 	Routes      []route      `json:"routes,omitempty"`
 	Nameservers *nameservers `json:"nameservers,omitempty"`
@@ -252,7 +255,7 @@ func networkConfig(ifaces []Interface, withOnLink bool) ([]byte, error) {
 			return nil, fmt.Errorf("cidata: interface %s: MAC address %s is used twice", name, mac)
 		}
 		seen[mac] = true
-		eth := ethernet{Match: match{MACAddress: mac}, SetName: name, Optional: len(iface.Addresses) == 0}
+		eth := ethernet{Match: match{MACAddress: mac}, SetName: name, DHCP4: iface.DHCP4, Optional: len(iface.Addresses) == 0 || iface.DHCP4}
 		for _, p := range iface.Addresses {
 			if !p.IsValid() {
 				return nil, fmt.Errorf("cidata: interface %s: invalid address", name)
