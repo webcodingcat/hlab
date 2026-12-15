@@ -50,6 +50,8 @@ func putKV(t *testing.T, path, k, v string) {
 }
 
 func TestStore(t *testing.T) {
+	t.Run("PLAT_03", testPLAT03)
+
 	t.Run("LIFE-08", func(t *testing.T) {
 		cases := []struct {
 			name    string

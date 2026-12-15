@@ -1,5 +1,3 @@
-//go:build windows
-
 package cloud
 
 import (
@@ -46,9 +44,13 @@ func (c *Cloud) storageDir() string {
 	return filepath.Join(c.set.Storage.DataFolder, "storage")
 }
 
-func (c *Cloud) storageSystemDisk() string { return filepath.Join(c.storageDir(), "system.vhdx") }
-func (c *Cloud) storageDataDisk() string   { return filepath.Join(c.storageDir(), "data.vhdx") }
-func (c *Cloud) storageISO() string        { return filepath.Join(c.storageDir(), "cidata.iso") }
+func (c *Cloud) storageSystemDisk() string {
+	return filepath.Join(c.storageDir(), "system."+c.plat.DiskExt())
+}
+func (c *Cloud) storageDataDisk() string {
+	return filepath.Join(c.storageDir(), "data."+c.plat.DiskExt())
+}
+func (c *Cloud) storageISO() string { return filepath.Join(c.storageDir(), "cidata.iso") }
 
 // storageSecret returns the storage agent's bearer secret, creating it once.
 func (c *Cloud) storageSecret() (string, error) { return c.kvSecret(storageSecretKey) }

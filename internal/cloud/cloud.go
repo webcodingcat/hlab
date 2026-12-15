@@ -1,5 +1,3 @@
-//go:build windows
-
 // Package cloud starts and stops one hlab cloud inside hlabd: settings,
 // host checks, state, switch, appliance, host networking, agent document,
 // the Hetzner API on the transit address and the management pipe.
@@ -30,12 +28,10 @@ import (
 	"github.com/webcodingcat/hlab/internal/dnszone"
 	"github.com/webcodingcat/hlab/internal/faults"
 	"github.com/webcodingcat/hlab/internal/hostnet"
-	hnwin "github.com/webcodingcat/hlab/internal/hostnet/windows"
 	"github.com/webcodingcat/hlab/internal/images"
 	"github.com/webcodingcat/hlab/internal/metrics"
 	"github.com/webcodingcat/hlab/internal/mgmt"
 	"github.com/webcodingcat/hlab/internal/platform"
-	"github.com/webcodingcat/hlab/internal/platform/hyperv"
 	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/resource"
 	actionsres "github.com/webcodingcat/hlab/internal/resources/actions"
@@ -63,7 +59,6 @@ import (
 	"github.com/webcodingcat/hlab/internal/settings"
 	"github.com/webcodingcat/hlab/internal/store"
 	"github.com/webcodingcat/hlab/internal/sysint"
-	syswin "github.com/webcodingcat/hlab/internal/sysint/windows"
 	"github.com/webcodingcat/hlab/internal/transit"
 	"github.com/webcodingcat/hlab/internal/version"
 )
@@ -104,6 +99,8 @@ type Deps struct {
 	Paths sysint.Paths
 	// Level is set to logging.level of the settings at start.
 	Level *slog.LevelVar
+	// Host gives the platform packages of the operating system.
+	Host Host
 }
 
 // Cloud is one cloud of the current profile. Start and Stop are called one
@@ -114,7 +111,7 @@ type Cloud struct {
 
 	set      settings.Settings
 	addrs    transit.Addrs // transit addresses of set's public range
-	net      *hnwin.HostNet
+	net      hostnet.HostNet
 	netCfg   hostnet.Config
 	problems []hostnet.Problem // non-fatal problems of Check
 	netUp    bool
@@ -267,7 +264,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		SwitchName:    c.tag,
 		BaseZones:     base,
 	}
-	c.net = hnwin.New(hnwin.Options{StateDir: c.d.Paths.State})
+	c.net = c.d.Host.NewHostNet(c.d.Paths.State)
 	c.problems = nil
 	for _, p := range c.net.Check(ctx, c.netCfg) {
 		if p.Fatal {
@@ -280,7 +277,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if err := os.MkdirAll(set.Storage.DataFolder, 0o750); err != nil {
 		return err
 	}
-	if c.plat, err = hyperv.New(hyperv.Options{DataDir: set.Storage.DataFolder, SwitchName: c.tag}); err != nil {
+	if c.plat, err = c.d.Host.NewPlatform(set.Storage.DataFolder, c.tag); err != nil {
 		return err
 	}
 	if err := c.openState(ctx, params); err != nil {
@@ -307,16 +304,11 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		c.cat.ReloadOwn(customFile)
 	}
 	c.cat.ReloadOwnStorageBoxTypes(filepath.Join(c.d.Paths.Config, catalog.OwnStorageBoxTypesFile))
-	conv, ok := c.plat.(interface {
-		ConvertToDynamic(ctx context.Context, src, dst string) error
-	})
-	if !ok {
-		return errors.New("platform cannot convert images")
-	}
 	c.images = images.New(images.Options{
 		Dir:           filepath.Join(set.Storage.DataFolder, "images"),
 		Catalog:       c.cat.ImageSources(),
-		Convert:       conv.ConvertToDynamic,
+		Import:        c.plat.ImportImage,
+		Ext:           c.plat.DiskExt(),
 		ISOs:          c.cat.ISOSources(),
 		ISOSource:     c.cat.ISOSourceByCacheName,
 		ISODir:        filepath.Join(set.Storage.DataFolder, "isos"),
@@ -497,7 +489,7 @@ func (c *Cloud) modules() []resource.Module {
 	srv.OnDelete(lb.ServerDeleted)
 	srv.SetLoadBalancers(lb.ForServer)
 	certs := certificates.New(certificates.Deps{Store: c.st, CA: c.ca, PushAgent: c.PushAgent, UsedBy: lb.UsedBy})
-	zns := zones.New(zones.Deps{Store: c.st, PushAgent: c.PushAgent, SetZones: c.net.SetZones, Shadow: c.shadow})
+	zns := zones.New(zones.Deps{Store: c.st, PushAgent: c.PushAgent, SetZones: func(ctx context.Context, z []string) error { return c.net.SetZones(ctx, z) }, Shadow: c.shadow})
 	// Order of the agent document: servers writes the public metadata
 	// entries, networks adds the members' private entries, and volumes then
 	// sets the volumes of every entry, public and private. Firewalls sets
@@ -508,7 +500,7 @@ func (c *Cloud) modules() []resource.Module {
 		datacenters.New(),
 		servertypes.New(c.cat),
 		pricing.New(c.cat),
-		imagesres.NewModule(imagesres.Deps{Catalog: c.cat, DataFolder: c.set.Storage.DataFolder, Store: c.st}),
+		imagesres.NewModule(imagesres.Deps{Catalog: c.cat, DataFolder: c.set.Storage.DataFolder, DiskExt: c.diskExt(), Store: c.st}),
 		isos.New(c.cat),
 		sshkeys.New(),
 		placementgroups.New(),
@@ -646,7 +638,7 @@ func (c *Cloud) serveAPI(ctx context.Context, h http.Handler) error {
 
 // serveManagement serves the management API on the pipe of the profile.
 func (c *Cloud) serveManagement(apiHandler http.Handler) error {
-	ln, err := syswin.ListenManagement()
+	ln, err := c.d.Host.Listen()
 	if err != nil {
 		return fmt.Errorf("listen on the management pipe: %w", err)
 	}
@@ -804,4 +796,13 @@ func (c *Cloud) writeStatus(s status) {
 	if err != nil {
 		slog.Error("write status file", "err", err)
 	}
+}
+
+// diskExt is the disk extension of the platform; empty while there is none
+// (the route list is built without one).
+func (c *Cloud) diskExt() string {
+	if c.plat == nil {
+		return ""
+	}
+	return c.plat.DiskExt()
 }

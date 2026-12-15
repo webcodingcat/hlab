@@ -15,6 +15,12 @@ builds the tray frontend and `bin\hlabd.exe`, `bin\hlab.exe`,
 current `bin\hlab-agent` on the appliance at every cloud start, so a changed
 agent needs a rebuild and a cloud restart, not a new appliance.
 
+On Linux, `task build` builds the frontend and the native programs
+`bin/hlabd`, `bin/hlab` and `bin/hlab-tray` (the tray needs cgo and the
+GTK 4 and WebKitGTK 6 development packages), plus `bin/hlab-agent`. It
+also compiles the three Windows programs to nowhere, as a check that the
+Windows build still works.
+
 `task frontend:build` builds only the frontend (Vite, into
 `ui\frontend\dist`); it runs `npm ci` first through
 `task frontend:install`. `bin\hlab-tray.exe` embeds `dist`. A committed
@@ -31,6 +37,8 @@ task lint:frontend
 
 `task lint` runs golangci-lint on `./...` (or the packages after `--`) and
 svelte-check on the frontend; `task lint:frontend` runs only svelte-check.
+On Linux `task lint` runs golangci-lint twice, for Linux and with
+`GOOS=windows`, so both halves of the platform-specific code are checked.
 
 ## Fast tests
 
@@ -202,6 +210,14 @@ state it reaches; a cloud that is stopping is waited for until it has
 stopped. It refuses to run while
 the release cloud (service `hlab`) runs, when
 `hlab-dev` points to another working copy, or in an elevated terminal.
+
+## CI on Linux
+
+Besides the Windows jobs, the CI workflow has four Ubuntu jobs:
+`build-linux` runs `task build`, `lint-linux` runs `task lint`,
+`test-linux` runs `task openapi` and `task test` (with the OpenAPI
+descriptions cached in `~/.cache/hlab/openapi`, keyed on both lock files)
+and `frontend-linux` runs `task test:frontend`.
 
 ## Installers
 

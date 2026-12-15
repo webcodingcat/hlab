@@ -1,5 +1,3 @@
-//go:build windows
-
 package cloud
 
 import (
@@ -134,8 +132,10 @@ func (c *Cloud) startAppliance(ctx context.Context, secret string) error {
 	return nil
 }
 
-func (c *Cloud) diskPath() string { return filepath.Join(c.applianceDir(), "appliance.vhdx") }
-func (c *Cloud) isoPath() string  { return filepath.Join(c.applianceDir(), "cidata.iso") }
+func (c *Cloud) diskPath() string {
+	return filepath.Join(c.applianceDir(), "appliance."+c.plat.DiskExt())
+}
+func (c *Cloud) isoPath() string { return filepath.Join(c.applianceDir(), "cidata.iso") }
 
 // createAppliance creates the VM with its disk copied from the Debian base
 // and its public adapter as the PVLAN's promiscuous port. A half-created VM

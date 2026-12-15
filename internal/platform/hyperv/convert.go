@@ -1,6 +1,9 @@
-package images
+//go:build windows
+
+package hyperv
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
@@ -12,6 +15,53 @@ import (
 	"github.com/lima-vm/go-qcow2reader/convert"
 	"github.com/lima-vm/go-qcow2reader/image/qcow2"
 )
+
+// DiskExt is "vhdx".
+func (p *Platform) DiskExt() string { return "vhdx" }
+
+// ImportImage writes the dynamic VHDX dst from the downloaded image src
+// (format "raw" or "qcow2"): qcow2 becomes raw in Go, the raw disk gets a
+// fixed-VHD footer, and Convert-VHD makes the dynamic VHDX. Temporary
+// files live next to dst and are removed.
+func (p *Platform) ImportImage(ctx context.Context, src, format, dst string) error {
+	const op = "ImportImage"
+	var temps []string
+	defer func() {
+		for _, t := range temps {
+			_ = os.Remove(t)
+		}
+	}()
+	in, err := os.Open(src)
+	if err != nil {
+		return winErr(op, err)
+	}
+	defer func() { _ = in.Close() }()
+
+	vhd := dst + ".fixed.vhd"
+	temps = append(temps, vhd)
+	raw, err := os.OpenFile(vhd, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return winErr(op, err)
+	}
+	switch format {
+	case "raw":
+		_, err = io.Copy(raw, in)
+	case "qcow2":
+		err = qcow2ToRaw(in, raw)
+	default:
+		err = fmt.Errorf("unknown image format %q", format)
+	}
+	if err == nil {
+		err = appendVHDFooter(raw)
+	}
+	if cerr := raw.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return winErr(op, err)
+	}
+	return p.ConvertToDynamic(ctx, vhd, dst)
+}
 
 const sectorSize = 512
 

@@ -1,3 +1,5 @@
+//go:build windows
+
 package hyperv
 
 // Raw WMI access through the IWbemServices and IWbemClassObject vtables

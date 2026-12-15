@@ -1,5 +1,3 @@
-//go:build windows
-
 package cloud
 
 import (
@@ -40,7 +38,7 @@ func (c *Cloud) applianceJob(ctx context.Context, diskPath string, job agentapi.
 // prepareRescue writes the rescue base dst: a copy of base made unique by
 // the agent job rescue-prepare, renamed into place when the job succeeded.
 func (c *Cloud) prepareRescue(ctx context.Context, base, dst string) error {
-	tmp := dst + ".partial.vhdx"
+	tmp := dst + ".partial." + c.plat.DiskExt()
 	// A partial copy is a leftover of an earlier failed preparation.
 	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
