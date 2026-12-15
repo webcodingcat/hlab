@@ -20,7 +20,8 @@ type Platform interface {
 	DeleteVM(ctx context.Context, name string) error
 	// SetStopAction sets only the VM's automatic stop action, the action
 	// the host applies to it when the host shuts down. Hyper-V refuses a
-	// change on a running VM with an InvalidState error.
+	// change on a running VM with an InvalidState error. It may do
+	// nothing where hlabd itself saves the VMs at host shutdown.
 	SetStopAction(ctx context.Context, name string, a StopAction) error
 	// VMs returns the names of the VMs whose name starts with prefix.
 	VMs(ctx context.Context, prefix string) ([]string, error)
@@ -30,8 +31,10 @@ type Platform interface {
 	// remove).
 	AttachNIC(ctx context.Context, vm string, nic NICSpec) error
 	DetachNIC(ctx context.Context, vm, mac string) error
-	// SetNICDeny replaces the MAC deny ACLs (both directions; NICSpec.DenyMACs
-	// is the same list at attach time) of the VM's adapter with MAC mac by deny, running or not; idempotent.
+	// SetNICDeny replaces the MAC deny ACLs (both directions) of the VM's
+	// adapter with MAC mac by deny, running or not; idempotent. It and
+	// NICSpec.DenyMACs may do nothing where the segment already isolates
+	// the guests.
 	SetNICDeny(ctx context.Context, vm, mac string, deny []net.HardwareAddr) error
 	// CreateDisk creates a thin disk in the platform's format (DiskExt),
 	// optionally as a copy of the base from. A non-zero page83 is the
@@ -50,7 +53,7 @@ type Platform interface {
 	// NotFound when vm does not exist or path is not attached to it.
 	SetDiskIOPS(ctx context.Context, vm, path string, max int) error
 	// CompactDisk shrinks the detached dynamic disk path to the blocks in
-	// use (Hyper-V: Optimize-VHD -Mode Full).
+	// use (Hyper-V: Optimize-VHD -Mode Full). It may do nothing.
 	CompactDisk(ctx context.Context, path string) error
 	// DiskExt is the extension of this platform's disk files without the
 	// dot: "vhdx" (Hyper-V) or "qcow2" (QEMU). Shared code builds every
@@ -252,7 +255,9 @@ func SegmentFor(location string, networkID int64) Segment {
 type NICSpec struct {
 	MAC      net.HardwareAddr
 	Segment  Segment
-	DenyMACs []net.HardwareAddr // other members of the same private network
+	// DenyMACs are the other members of the same private network; a
+	// platform whose segment already isolates guests may ignore them.
+	DenyMACs []net.HardwareAddr
 }
 
 // BootDevice is one entry of the boot order: Kind "disk" (Slot = LUN) or
