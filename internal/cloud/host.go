@@ -2,9 +2,11 @@ package cloud
 
 import (
 	"net"
+	"net/netip"
 
 	"github.com/webcodingcat/hlab/internal/hostnet"
 	"github.com/webcodingcat/hlab/internal/platform"
+	"github.com/webcodingcat/hlab/internal/transit"
 )
 
 // Host is what the cloud takes from the operating system of the host: the
@@ -19,4 +21,16 @@ type Host interface {
 	Listen() (net.Listener, error)
 	// FreeDisk returns the free bytes of the drive holding dir.
 	FreeDisk(dir string) (uint64, error)
+	// Uplink returns how the host and the appliance reach hlabd's endpoints.
+	Uplink(a transit.Addrs) Uplink
+}
+
+// Uplink is how the appliance reaches the host: through the transit range
+// (Windows) or through the user-mode network of QEMU (Linux).
+type Uplink struct {
+	UserNet        bool           // the appliance gets a user-network NIC
+	APIListen      netip.AddrPort // where hlabd's API listens
+	ConsoleListen  netip.AddrPort // where hlabd's console listens
+	APIBackend     netip.AddrPort // what the agent proxies the API to
+	ConsoleBackend netip.AddrPort // what the agent forwards the console to
 }

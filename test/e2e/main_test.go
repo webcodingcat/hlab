@@ -21,12 +21,9 @@ import (
 	"time"
 )
 
-// The harness runs against the dev profile: service hlab-dev, data folder
-// %ProgramData%\hlab-dev, binaries in bin\ of this working copy.
+// The harness runs against the dev profile of the host (host_windows_test.go,
+// host_linux_test.go define its service, prefixes and binaries).
 const (
-	devService     = "hlab-dev"
-	releaseService = "hlab"
-	vmPrefix       = "hlab-dev"
 	apiEndpoint    = "http://api.hetzner.internal/v1"
 	serverType     = "cx23"
 	serverLocation = "fsn1"
@@ -37,15 +34,16 @@ const (
 
 // harness holds what TestMain prepares once for every subtest.
 var harness struct {
-	root         string // repository root
-	hlab         string // bin\hlab.exe
-	hcloud       string // hcloud on PATH
-	ssh          string // system ssh.exe
-	sshKeygen    string // system ssh-keygen.exe
-	tmp          string // temporary folder of this run
-	startedCloud bool   // the harness started the dev cloud and stops it at the end
-	runID        string // e2e-<time>, the project name
-	projectMade  bool   // the run's project exists; teardown deletes it
+	root         string       // repository root
+	hlab         string       // bin/hlab(.exe)
+	hcloud       string       // hcloud on PATH
+	ssh          string       // system ssh.exe
+	sshKeygen    string       // system ssh-keygen.exe
+	tmp          string       // temporary folder of this run
+	startedCloud bool         // the harness started the dev cloud and stops it at the end
+	runID        string       // e2e-<time>, the project name
+	projectMade  bool         // the run's project exists; teardown deletes it
+	hostBefore   hostSnapshot // the host before the harness started the cloud
 }
 
 // env is the shared project, token, hcloud configuration and SSH key,
@@ -107,7 +105,7 @@ func setup() error {
 		return err
 	}
 	harness.root = root
-	harness.hlab = filepath.Join(root, "bin", "hlab.exe")
+	harness.hlab = filepath.Join(root, "bin", hlabExe)
 	harness.runID = "e2e-" + time.Now().UTC().Format("20060102-150405")
 
 	tmp, err := os.MkdirTemp("", "hlab-e2e-")
@@ -119,15 +117,11 @@ func setup() error {
 	if harness.hcloud, err = exec.LookPath("hcloud"); err != nil {
 		return fmt.Errorf("hcloud not found on PATH: %w", err)
 	}
-	harness.ssh = systemTool("ssh.exe")
-	harness.sshKeygen = systemTool("ssh-keygen.exe")
+	harness.ssh = systemTool(sshExe)
+	harness.sshKeygen = systemTool(sshKeygenExe)
 
-	elevated, err := isElevated()
-	if err != nil {
+	if err := hostCheckUser(); err != nil {
 		return err
-	}
-	if elevated {
-		return errors.New("the end-to-end tests must run without elevated rights; start the terminal normally")
 	}
 
 	// A running dev service holds bin\hlabd.exe, so the build could not
@@ -141,6 +135,9 @@ func setup() error {
 		return err
 	}
 	if err := guardProfiles(); err != nil {
+		return err
+	}
+	if harness.hostBefore, err = takeHostSnapshot(); err != nil {
 		return err
 	}
 
@@ -287,18 +284,6 @@ func repoRoot() (string, error) {
 	}
 }
 
-// systemTool prefers the Windows OpenSSH tools over others on PATH.
-func systemTool(name string) string {
-	p := filepath.Join(os.Getenv("SystemRoot"), "System32", "OpenSSH", name)
-	if _, err := os.Stat(p); err == nil {
-		return p
-	}
-	if p, err := exec.LookPath(name); err == nil {
-		return p
-	}
-	return name
-}
-
 func buildAll() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
@@ -335,40 +320,6 @@ func services(names ...string) (map[string]serviceInfo, error) {
 		m[strings.ToLower(s.Name)] = s
 	}
 	return m, nil
-}
-
-func guardProfiles() error {
-	svcs, err := services(releaseService, devService)
-	if err != nil {
-		return err
-	}
-	if rel, ok := svcs[releaseService]; ok && rel.State != "Stopped" {
-		return fmt.Errorf("the release cloud (service %q) is %s; stop it before running the end-to-end tests", releaseService, rel.State)
-	}
-	dev, ok := svcs[devService]
-	if !ok {
-		return fmt.Errorf("service %q is not installed; run scripts\\dev-setup.ps1 once in an administrator terminal", devService)
-	}
-	want := filepath.Join(harness.root, "bin", "hlabd.exe")
-	got := serviceExe(dev.PathName)
-	if !strings.EqualFold(filepath.Clean(got), filepath.Clean(want)) {
-		return fmt.Errorf("service %q runs %q, not %q of this working copy; run scripts\\dev-setup.ps1 from this working copy", devService, got, want)
-	}
-	return nil
-}
-
-// serviceExe extracts the program from a service command line.
-func serviceExe(pathName string) string {
-	p := strings.TrimSpace(pathName)
-	if strings.HasPrefix(p, `"`) {
-		if i := strings.Index(p[1:], `"`); i >= 0 {
-			return p[1 : i+1]
-		}
-	}
-	if i := strings.Index(strings.ToLower(p), ".exe"); i >= 0 {
-		return p[:i+4]
-	}
-	return p
 }
 
 func isElevated() (bool, error) {

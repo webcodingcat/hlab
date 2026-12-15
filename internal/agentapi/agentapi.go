@@ -26,6 +26,7 @@ type Config struct {
 	Storage            StorageVM        // Addr invalid: no storage VM
 	StorageBoxes       []StorageBoxRoute
 	Faults             []NetFault // network, latency and storage box faults
+	Uplink             string     // MAC of the appliance's user-network NIC; "" (Windows): no uplink rules
 }
 
 // NetFault is an active network, latency or storage_box_unavailable fault.

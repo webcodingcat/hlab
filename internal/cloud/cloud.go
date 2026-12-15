@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -111,6 +112,7 @@ type Cloud struct {
 
 	set      settings.Settings
 	addrs    transit.Addrs // transit addresses of set's public range
+	uplink   Uplink        // how the appliance reaches hlabd
 	net      hostnet.HostNet
 	netCfg   hostnet.Config
 	problems []hostnet.Problem // non-fatal problems of Check
@@ -248,6 +250,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	}
 	c.set = set
 	c.addrs = transit.For(set.Network.PublicRange)
+	c.uplink = c.d.Host.Uplink(c.addrs)
 	var l slog.Level
 	if err := l.UnmarshalText([]byte(set.Logging.Level)); err == nil {
 		c.d.Level.Set(l)
@@ -266,12 +269,23 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	}
 	c.net = c.d.Host.NewHostNet(c.d.Paths.State)
 	c.problems = nil
+	var fatal *hostnet.Problem
+	var fatalMsgs []string
 	for _, p := range c.net.Check(ctx, c.netCfg) {
 		if p.Fatal {
-			return &refusal{p}
+			if fatal == nil {
+				q := p
+				fatal = &q
+			}
+			fatalMsgs = append(fatalMsgs, p.Message)
+			continue
 		}
 		slog.Warn("host problem", "code", p.Code, "message", p.Message)
 		c.problems = append(c.problems, p)
+	}
+	if fatal != nil {
+		fatal.Message = strings.Join(fatalMsgs, "\n")
+		return &refusal{*fatal}
 	}
 
 	if err := os.MkdirAll(set.Storage.DataFolder, 0o750); err != nil {
@@ -443,7 +457,7 @@ func (c *Cloud) modules() []resource.Module {
 		ExtraDisks:     volumeDisks,
 		RescueSeedHold: rescueSeedHold,
 		SeedHold:       seedHold,
-		Console:        c.console,
+		Console:        consoleOf(c.console),
 		EndFaults:      c.endFaults,
 		FaultActive:    c.faultActive,
 		EndFault:       c.endFault,
@@ -577,8 +591,11 @@ func (c *Cloud) PushAgent(ctx context.Context) error {
 	defer c.pushMu.Unlock()
 	doc := agentapi.Config{
 		PublicRange: c.set.Network.PublicRange,
-		API:         agentapi.APIProxy{Listen: c.addrs.APIProxy, Backend: c.addrs.APIListen},
-		Console:     agentapi.ConsoleForward{Listen: c.addrs.ConsoleProxy, Backend: c.addrs.ConsoleListen},
+		API:         agentapi.APIProxy{Listen: c.addrs.APIProxy, Backend: c.uplink.APIBackend},
+		Console:     agentapi.ConsoleForward{Listen: c.addrs.ConsoleProxy, Backend: c.uplink.ConsoleBackend},
+	}
+	if c.uplink.UserNet {
+		doc.Uplink = userNetMAC
 	}
 	doc.Upstream = c.hostDNS(ctx)
 	err := c.st.Tx(func(tx store.Tx) error {
@@ -617,12 +634,12 @@ func (c *Cloud) serveAPI(ctx context.Context, h http.Handler) error {
 	defer t.Stop()
 	for {
 		var err error
-		ln, err = net.Listen("tcp4", c.addrs.APIListen.String())
+		ln, err = net.Listen("tcp4", c.uplink.APIListen.String())
 		if err == nil {
 			break
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("listen on %s: %w", c.addrs.APIListen, err)
+			return fmt.Errorf("listen on %s: %w", c.uplink.APIListen, err)
 		}
 		select {
 		case <-ctx.Done():
@@ -632,7 +649,7 @@ func (c *Cloud) serveAPI(ctx context.Context, h http.Handler) error {
 	}
 	c.apiSrv = &http.Server{Handler: h, ReadHeaderTimeout: 30 * time.Second}
 	go serve(c.apiSrv, ln, "api")
-	slog.Info("API listening", "addr", c.addrs.APIListen.String())
+	slog.Info("API listening", "addr", c.uplink.APIListen.String())
 	return nil
 }
 

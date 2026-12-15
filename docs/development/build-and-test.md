@@ -149,6 +149,27 @@ client, which trusts only the HLab CA. Its subtests `CON-01/screen`,
 other and check over SSH that the input reached the guest's keyboard
 and mouse devices.
 
+### End-to-end tests on Linux
+
+On Linux `task e2e` runs without root rights, as your own user in the
+group `hlab-dev` (see [Developer setup](setup.md#linux-development-machine)),
+against the unit `hlabd-dev.service` and QEMU. The harness reads only what a
+normal user may read (links, routes, resolver entries, forwarding sysctls,
+`/proc`); the LHOST-05 rows need internet access. The Windows-only rows
+(Hyper-V, PowerShell, WSL2, the tray) do not exist on Linux, and the other
+rows are skipped with "not on Linux yet" until their functions are ported.
+The rows that run are the host rows:
+
+```
+task e2e -- -run 'TestE2E/(LHOST|LDNS|LLIFE)'
+```
+
+They check that the QEMU processes are children of `hlabd` and use KVM, the
+host link, the bridge and its isolation, internet access of the appliance
+and the loopback listeners of the API, name resolution while the cloud runs
+and after it stops, and a stop and start of the cloud that leaves nothing
+behind.
+
 ### Client matrix
 
 ```

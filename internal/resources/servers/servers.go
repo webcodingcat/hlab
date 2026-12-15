@@ -1144,7 +1144,9 @@ func (m *Module) remove(ctx context.Context, stor *store.Store, id int64) error 
 		return err
 	}
 	m.d.Metrics.Forget(id)
-	m.d.Console.CloseServer(id)
+	if m.d.Console != nil {
+		m.d.Console.CloseServer(id)
+	}
 	var backups []imagesres.Record
 	if err := stor.Tx(func(tx store.Tx) error {
 		r, err := Load(tx, id)

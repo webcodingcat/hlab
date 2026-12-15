@@ -33,6 +33,7 @@ import (
 	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/sysint"
 	"github.com/webcodingcat/hlab/internal/sysint/windows"
+	"github.com/webcodingcat/hlab/internal/transit"
 	"github.com/webcodingcat/hlab/internal/uninstall"
 )
 
@@ -241,6 +242,15 @@ func (winHost) NewHostNet(stateDir string) hostnet.HostNet {
 
 func (winHost) NewPlatform(dataDir, switchName string) (platform.Platform, error) {
 	return hyperv.New(hyperv.Options{DataDir: dataDir, SwitchName: switchName})
+}
+
+func (winHost) Uplink(a transit.Addrs) cloud.Uplink {
+	return cloud.Uplink{
+		APIListen:      a.APIListen,
+		ConsoleListen:  a.ConsoleListen,
+		APIBackend:     a.APIListen,
+		ConsoleBackend: a.ConsoleListen,
+	}
 }
 
 func (winHost) Listen() (net.Listener, error) { return windows.ListenManagement() }

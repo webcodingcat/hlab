@@ -257,6 +257,23 @@ requests against 3600 per hour, but never refuses a request for it unless
 you set a `rate_limit` [fault](guide.md#rate-limits); scripts that would
 run into Hetzner's limit work in HLab.
 
+## Linux host
+
+On Linux the cloud runs with QEMU instead of Hyper-V. Servers need
+`/dev/kvm` for normal speed; without it they start in slow emulation, and
+UEFI firmware without Secure Boot is used. A start is refused, with one
+line per item, while QEMU, `qemu-img`, UEFI firmware, TAP, bridge VLAN
+filtering or nftables for bridges is missing.
+
+Names of the cloud resolve on the host only through systemd-resolved
+(NetworkManager pointing at it counts); without it the cloud starts and
+its status says the names do not resolve yet. Not available on Linux yet:
+saving server state, snapshots and backups, resize, volumes, rescue mode,
+own ISOs, disk speed limits, the console (`request_console` answers
+`unsupported_error`) and the trust switch for the HLab CA; stopping with
+the stop behaviour "save" shuts the servers down instead. HLab does not
+check yet whether a host firewall blocks the bridge.
+
 ## WSL2
 
 Servers and the API are reachable from WSL2 only in NAT networking mode
