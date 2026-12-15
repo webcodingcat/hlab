@@ -55,6 +55,13 @@ func (p *Platform) start(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	acc, cpu := p.accel()
+	if d.Accel != acc || d.CPU != cpu {
+		d.Accel, d.CPU = acc, cpu
+		if err := WriteVMDef(dir, d); err != nil {
+			return perr(platform.Failed, "Power", err)
+		}
+	}
 	if hasSavedState(dir) {
 		err := p.launch(ctx, name, d, dir, true)
 		removeSavedState(dir)

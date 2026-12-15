@@ -62,7 +62,7 @@ func NewFake() *Fake {
 		disks: map[string]int64{},
 		res: platform.Resources{
 			MemoryMB: 64 * 1024, FreeMemoryMB: 64 * 1024,
-			LogicalCPUs: 16, FreeDiskBytes: 1 << 40,
+			LogicalCPUs: 16, FreeDiskBytes: 1 << 40, Accelerated: true,
 		},
 		failNext: map[string][]error{},
 		blocks:   map[string][]chan struct{}{},

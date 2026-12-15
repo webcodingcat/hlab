@@ -289,6 +289,15 @@ type Resources struct {
 	MemoryMB, FreeMemoryMB int64
 	LogicalCPUs            int
 	FreeDiskBytes          int64
+	// Accelerated is false when VMs run without hardware acceleration (QEMU
+	// without KVM); Hyper-V is always accelerated.
+	Accelerated bool
+}
+
+// Accelerator is implemented by a platform whose VMs can run without
+// hardware acceleration. UseKVM(false) forbids KVM at the next start.
+type Accelerator interface {
+	UseKVM(on bool)
 }
 
 // ErrStateDiscarded is wrapped in the error of a PowerStart whose saved state
