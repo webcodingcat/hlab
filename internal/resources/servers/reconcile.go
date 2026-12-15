@@ -13,6 +13,7 @@ import (
 	"strconv"
 
 	"github.com/webcodingcat/hlab/internal/cidata"
+	"github.com/webcodingcat/hlab/internal/disks"
 	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/store"
 )
@@ -31,7 +32,7 @@ func VMName(prefix string, id int64) string {
 func (m *Module) vmName(id int64) string { return VMName(m.d.Settings.VMPrefix, id) }
 
 func (m *Module) diskPath(id int64) string {
-	return filepath.Join(m.d.Settings.DataFolder, "disks", fmt.Sprintf("server-%d.vhdx", id))
+	return disks.Server(m.d.Settings.DataFolder, id, m.d.Platform.DiskExt())
 }
 
 func (m *Module) seedPath(id int64) string {

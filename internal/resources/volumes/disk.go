@@ -10,13 +10,14 @@ import (
 	"path/filepath"
 
 	"github.com/webcodingcat/hlab/internal/agentapi"
+	"github.com/webcodingcat/hlab/internal/disks"
 	"github.com/webcodingcat/hlab/internal/resources/servers"
 	"github.com/webcodingcat/hlab/internal/store"
 )
 
-// diskPath is the disk file of volume id: <data>\volumes\volume-<id>.vhdx.
+// diskPath is the disk file of volume id: <data>/volumes\volume-<id>.<ext>.
 func (m *Module) diskPath(id int64) string {
-	return filepath.Join(m.d.DataFolder, "volumes", fmt.Sprintf("volume-%d.vhdx", id))
+	return disks.Volume(m.d.DataFolder, id, m.d.Platform.DiskExt())
 }
 
 // Reconcile implements resource.Reconciler: a volume still being created

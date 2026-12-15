@@ -12,13 +12,13 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/webcodingcat/hlab/internal/actions"
 	"github.com/webcodingcat/hlab/internal/api"
 	"github.com/webcodingcat/hlab/internal/catalog"
+	"github.com/webcodingcat/hlab/internal/disks"
 	"github.com/webcodingcat/hlab/internal/resource"
 	resactions "github.com/webcodingcat/hlab/internal/resources/actions"
 	"github.com/webcodingcat/hlab/internal/store"
@@ -30,8 +30,10 @@ const refType = "image"
 // Deps are the dependencies of a module that serves project images too.
 type Deps struct {
 	Catalog *catalog.Catalog
-	// DataFolder holds the image disks as images\image-<id>.vhdx.
+	// DataFolder holds the image disks as images/image-<id>.<ext>.
 	DataFolder string
+	// DiskExt is the disk extension of the platform, without the dot.
+	DiskExt string
 	// Store is what Recover works on.
 	Store *store.Store
 }
@@ -42,6 +44,7 @@ type Module struct {
 	items    []image // catalog images ordered by ID
 	projects bool    // serves the project images too
 	dataDir  string
+	diskExt  string
 	store    *store.Store
 }
 
@@ -51,6 +54,7 @@ func NewModule(d Deps) *Module {
 	m := New(d.Catalog)
 	m.projects = true
 	m.dataDir = d.DataFolder
+	m.diskExt = d.DiskExt
 	m.store = d.Store
 	return m
 }
@@ -283,10 +287,10 @@ func (m *Module) delete(w http.ResponseWriter, req *http.Request) {
 }
 
 // Delete implements resource.Deleter for project deletion: it removes the
-// disk file of image id, images\image-<id>.vhdx in the data folder; the
+// disk file of image id, images/image-<id>.<ext> in the data folder; the
 // project deletion removes the record. A missing file is no error.
 func (m *Module) Delete(_ context.Context, id int64) error {
-	return removeFile(filepath.Join(m.dataDir, "images", fmt.Sprintf("image-%d.vhdx", id)))
+	return removeFile(disks.Image(m.dataDir, id, m.diskExt))
 }
 
 // Recover implements resource.Recoverer: it removes every image record

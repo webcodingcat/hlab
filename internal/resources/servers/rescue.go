@@ -14,6 +14,7 @@ import (
 	"github.com/webcodingcat/hlab/internal/actions"
 	"github.com/webcodingcat/hlab/internal/api"
 	"github.com/webcodingcat/hlab/internal/cidata"
+	"github.com/webcodingcat/hlab/internal/disks"
 	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/resources/sshkeys"
 	"github.com/webcodingcat/hlab/internal/store"
@@ -27,7 +28,7 @@ const rescueLUN = 63
 const rescueTimeout = 60 * time.Minute
 
 func (m *Module) rescueDiskPath(id int64) string {
-	return filepath.Join(m.d.Settings.DataFolder, "disks", fmt.Sprintf("server-%d-rescue.vhdx", id))
+	return disks.ServerRescue(m.d.Settings.DataFolder, id, m.d.Platform.DiskExt())
 }
 
 func (m *Module) rescueSeedPath(id int64) string {

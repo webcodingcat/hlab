@@ -150,7 +150,7 @@ func TestImages(t *testing.T) {
 			t.Fatalf("load shipped catalog: %v", err)
 		}
 		dir := t.TempDir()
-		env := apitest.New(t, images.NewModule(images.Deps{Catalog: cat, DataFolder: dir}), resactions.New())
+		env := apitest.New(t, images.NewModule(images.Deps{Catalog: cat, DiskExt: "vhdx", DataFolder: dir}), resactions.New())
 
 		var server int64 = 4711
 		snap, snapPath := putImage(t, env, dir, "snapshot", nil)
@@ -227,7 +227,7 @@ func TestImages(t *testing.T) {
 			t.Fatalf("load shipped catalog: %v", err)
 		}
 		dir := t.TempDir()
-		env := apitest.New(t, images.NewModule(images.Deps{Catalog: cat, DataFolder: dir}), resactions.New())
+		env := apitest.New(t, images.NewModule(images.Deps{Catalog: cat, DiskExt: "vhdx", DataFolder: dir}), resactions.New())
 
 		kept, keptPath := putImage(t, env, dir, "snapshot", nil)
 		cut, cutPath := putImage(t, env, dir, "snapshot", nil)
@@ -243,7 +243,7 @@ func TestImages(t *testing.T) {
 			t.Fatalf("mark image %d creating: %v", cut, err)
 		}
 
-		mod := images.NewModule(images.Deps{Catalog: cat, DataFolder: dir, Store: env.Store})
+		mod := images.NewModule(images.Deps{Catalog: cat, DiskExt: "vhdx", DataFolder: dir, Store: env.Store})
 		if err := mod.Recover(context.Background()); err != nil {
 			t.Fatalf("Recover: %v", err)
 		}
