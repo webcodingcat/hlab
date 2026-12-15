@@ -42,28 +42,30 @@ jobs:
         run: git fetch --force --no-tags origin "refs/tags/$($env:GITHUB_REF_NAME):refs/tags/$($env:GITHUB_REF_NAME)"
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: lts/*
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
-      - name: Install WiX 7.0.1
+          version: 3.x
+      # The newest WiX 7; a new major version has a licence of its own.
+      - name: Install WiX 7
         run: |
-          dotnet tool install --global wix --version 7.0.1
+          dotnet tool install --global wix --version '7.*'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Join-Path $env:USERPROFILE '.dotnet\tools' >> $env:GITHUB_PATH
       - name: Accept the WiX licence and add the extensions
         run: |
           wix eula accept wix7
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          wix extension add -g WixToolset.Util.wixext/7.0.1
+          $wix = (wix --version).Split('+')[0]
+          wix extension add -g "WixToolset.Util.wixext/$wix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          wix extension add -g WixToolset.BootstrapperApplications.wixext/7.0.1
+          wix extension add -g "WixToolset.BootstrapperApplications.wixext/$wix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build the installers
         run: task installer VERSION=$env:VERSION

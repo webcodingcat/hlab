@@ -12,18 +12,23 @@ CI, the OpenAPI pins and publishing a release are described in
 
 ## Tools
 
+The versions here are minimums; newer ones work too, and CI always uses
+the newest. The tools only have to be on the `PATH`: unpacked archives in a
+folder of your own do as well as an installation.
+
 On the Windows host:
 
 - Windows 11 Pro, Enterprise or Education (or Windows Server 2022/2025 with
   Desktop Experience), x64, hardware virtualization on, Hyper-V and its
   PowerShell module enabled, your account in "Hyper-V Administrators".
-- Go 1.27.4, Node.js 24 LTS or newer, Task v3.54.0, golangci-lint v2.15.0.
-- WiX Toolset v7.0.1 (`dotnet tool install --global wix --version 7.0.1`)
+- Go 1.27.4, Node.js 24 LTS, Task v3.54.0, golangci-lint v2.15.0.
+- WiX Toolset 7 (`dotnet tool install --global wix --version "7.*"`)
   and Wails v3.1.0
   (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`).
 - For the installers: WiX v7 needs its license (the Open Source
   Maintenance Fee EULA) accepted once per user, then its util and
-  bootstrapper extensions in the global extension cache:
+  bootstrapper extensions, in the version `wix --version` prints, in the
+  global extension cache:
 
   ```powershell
   wix eula accept wix7
@@ -34,8 +39,8 @@ On the Windows host:
   host, at least 16 GB RAM and 100 GB free disk.
 
 In WSL2 (Ubuntu 24.04 or newer, NAT mode, `dnsTunneling` on): `uv`, then
-`uv tool install ansible-core==2.22.0 --with hcloud==2.27.0` and
-`ansible-galaxy collection install hetzner.hcloud:==7.2.0`. For the
+`uv tool install "ansible-core>=2.22.0" --with "hcloud>=2.27.0"` and
+`ansible-galaxy collection install "hetzner.hcloud:>=7.2.0"`. For the
 storage box tests also `rsync`, `borgbackup`, `smbclient` and `lftp`
 (`sudo apt install rsync borgbackup smbclient lftp`).
 

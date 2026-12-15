@@ -313,7 +313,7 @@ It installs, and skips each part that is already there:
 
 It refreshes `PATH` between the steps, so no new terminal is needed, and
 prints the versions of Go, Node.js, Task and WiX at the end; they must
-match [Developer setup](setup.md#tools). If winget is not available yet
+not be older than in [Developer setup](setup.md#tools). If winget is not available yet
 right after the first sign-in, the script says so; wait a few minutes and
 run it again.
 

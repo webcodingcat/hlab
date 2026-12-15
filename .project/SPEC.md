@@ -5,8 +5,11 @@ Goals and non-goals are in IDEA.md, the requirements in REQUIREMENTS.md.
 ## Stack
 
 Versions as of 2026-11-18 (reasoning and sources in DECISIONS.md, "Stack").
+Tool versions (Go, Node.js, Task, golangci-lint, WiX, the e2e clients) are
+minimums: newer ones are accepted on every machine, and CI uses the newest
+(WiX: the newest 7). Libraries stay fixed by `go.mod` and the npm lock file.
 
-- Go 1.27.4 (`go.mod`: `go 1.27`, toolchain pinned) for hlabd, hlab,
+- Go 1.27.4 (`go.mod`: `go 1.27`, toolchain line as minimum) for hlabd, hlab,
   hlab-tray (Windows/amd64 and, from milestone 2, Linux/amd64) and
   hlab-agent (Linux/amd64).
 - Module or package name: Go module path `github.com/webcodingcat/hlab`;
@@ -62,7 +65,7 @@ Versions as of 2026-11-18 (reasoning and sources in DECISIONS.md, "Stack").
 - Build and tasks: Task v3.54.0 (`Taskfile.yml`), golangci-lint v2.15.0.
 - Tests: Go `testing` (unit, e2e harness in `test/e2e`, build tag `e2e`),
   Playwright Test 1.65.1 (TypeScript) for the tray over CDP.
-- Clients in the e2e harness (pinned): hcloud CLI v1.70.2, OpenTofu 1.13.9
+- Clients in the e2e harness (minimums the harness checks): hcloud CLI v1.70.2, OpenTofu 1.13.9
   with provider hetznercloud/hcloud 1.70.2, ansible-core 2.22.0 on Python
   3.13 or newer in WSL2 (installed with `uv` into its own environment, independent of the distro's Python) with
   collection hetzner.hcloud 7.2.0 and hcloud-python 2.27.0.
@@ -252,10 +255,9 @@ appear here, only names.
   `golangci-lint`, `github-cli`, `hcloud`, `opentofu`, `ansible-core`
   with the collection, `rsync`, `borg`, `smbclient`, `cifs-utils`,
   `lftp`, and Playwright's Chromium. On this machine the tools come
-  from pacman and may be newer than the versions pinned in "Stack"
+  from pacman and may be newer than the versions in "Stack"
   (checked 2026-12-15: Go 1.27.5, Task 3.55.0, golangci-lint 2.16.0,
-  hcloud 1.72.1, OpenTofu 1.13.11, uv 0.13.15); CI keeps the pinned
-  versions. Arch installs Task as `go-task`; a link `task` on the PATH
+  hcloud 1.72.1, OpenTofu 1.13.11, uv 0.13.15). Arch installs Task as `go-task`; a link `task` on the PATH
   points to it.
   Build targets on Linux: `bin/hlabd`, `bin/hlab`, `bin/hlab-tray`,
   `bin/hlab-agent`; the Windows programs are cross-compiled for the
@@ -344,8 +346,8 @@ appear here, only names.
 - CI: GitHub Actions on GitHub-hosted `windows-latest` runners, workflow
   `.github/workflows/ci.yml`, on every push to `main` and to a milestone
   branch `wcc/milestone-*` and every pull request against `main`: build (`task build`), Go unit tests (`task test`), linter
-  (`task lint`), frontend unit tests and the installer build, with the tool
-  versions of `docs/development/setup.md` and caches for Go modules, the Go
+  (`task lint`), frontend unit tests and the installer build, with the newest
+  versions of the tools and caches for Go modules, the Go
   build and npm; independent jobs run in parallel. End-to-end tests and the
   elevated installer suite stay local (IDEA.md constraints).
 - Workflow `.github/workflows/release.yml` on a pushed tag `vX.Y.Z`:

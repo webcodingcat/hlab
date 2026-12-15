@@ -2,6 +2,7 @@
 # installer build) and on Linux (build, Go unit tests, linter, frontend unit
 # tests) on every push to main and to a milestone branch, and on every pull
 # request against main.
+# The tools are the newest versions (Go, Node.js LTS, Task, golangci-lint, WiX 7).
 # End-to-end tests and the elevated installer suite stay local.
 name: CI
 
@@ -29,16 +30,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: lts/*
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
+          version: 3.x
       - run: task build
 
   test:
@@ -47,11 +48,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
+          version: 3.x
       - name: Resolve the OpenAPI cache folder
         id: openapi
         run: |
@@ -71,21 +72,21 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: lts/*
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
+          version: 3.x
       - name: Install golangci-lint
         uses: golangci/golangci-lint-action@v9
         continue-on-error: true
         with:
-          version: v2.15.0
+          version: latest
           install-only: true
       - name: Put golangci-lint on PATH
         run: |
@@ -100,7 +101,7 @@ jobs:
             & $found.FullName version
             exit 0
           }
-          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Join-Path (go env GOPATH) 'bin' >> $env:GITHUB_PATH
       - run: task lint
@@ -111,16 +112,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: lts/*
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
+          version: 3.x
       - run: task test:frontend
 
   build-linux:
@@ -132,16 +133,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: lts/*
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
+          version: 3.x
       - name: Install the GTK and WebKitGTK development packages
         run: |
           sudo apt-get update
@@ -157,11 +158,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
+          version: 3.x
       - name: Install the GTK and WebKitGTK development packages
         run: |
           sudo apt-get update
@@ -184,16 +185,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: lts/*
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
+          version: 3.x
       - name: Install the GTK and WebKitGTK development packages
         run: |
           sudo apt-get update
@@ -202,7 +203,7 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         continue-on-error: true
         with:
-          version: v2.15.0
+          version: latest
           install-only: true
       - name: Put golangci-lint on PATH
         run: |
@@ -210,7 +211,7 @@ jobs:
             golangci-lint version
             exit 0
           fi
-          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: task lint
 
@@ -223,16 +224,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: lts/*
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
+          version: 3.x
       - run: task test:frontend
 
   installer:
@@ -241,27 +242,29 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: lts/*
           cache: npm
           cache-dependency-path: ui/frontend/package-lock.json
       - uses: go-task/setup-task@v2
         with:
-          version: 3.54.0
-      - name: Install WiX 7.0.1
+          version: 3.x
+      # The newest WiX 7; a new major version has a licence of its own.
+      - name: Install WiX 7
         run: |
-          dotnet tool install --global wix --version 7.0.1
+          dotnet tool install --global wix --version '7.*'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Join-Path $env:USERPROFILE '.dotnet\tools' >> $env:GITHUB_PATH
       - name: Accept the WiX licence and add the extensions
         run: |
           wix eula accept wix7
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          wix extension add -g WixToolset.Util.wixext/7.0.1
+          $wix = (wix --version).Split('+')[0]
+          wix extension add -g "WixToolset.Util.wixext/$wix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          wix extension add -g WixToolset.BootstrapperApplications.wixext/7.0.1
+          wix extension add -g "WixToolset.BootstrapperApplications.wixext/$wix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: task installer VERSION=0.0.0

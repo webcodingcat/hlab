@@ -59,7 +59,7 @@ tasks:
       - go build -ldflags "{{.LDFLAGS}}" -o bin/hlab-agent ./cmd/hlab-agent
 
   installer:
-    desc: "Build the release MSI and setup bundle into bin/ (VERSION=x.y.z required; needs WiX 7.0.1 with its util and bal extensions)"
+    desc: "Build the release MSI and setup bundle into bin/ (VERSION=x.y.z required; needs WiX 7 with its util and bal extensions)"
     deps: [frontend:build]
     cmds:
       - go run ./tools/installer {{.VERSION}}
