@@ -67,7 +67,7 @@ func ReadProbe(ctx context.Context, cfg hostnet.Config, tag string) Probe {
 }
 
 func randHex() string {
-	b := make([]byte, 3)
+	b := make([]byte, 2)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
