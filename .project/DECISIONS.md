@@ -31,6 +31,38 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-15 Linux: dev setup script stands alone and allows SMB mounts for the tests
+
+- Type: decision
+- Phase: spec
+- What: `scripts/dev-setup.sh` writes the dev unit, the group `hlab-dev`, its polkit rule, the folders and a sudoers file for `mount -t cifs` and `umount` below `/run/hlab-dev/mnt` itself; phase 31 delivers it and the user runs it once before phase 32. There is no `hlabd install` on Linux.
+- Why: the spec review found that the script would have needed a program phase 32 builds first, and that mounting an SMB share (LHOST-10) needs root while the tests run without; a developer machine, so the group may mount.
+- Cost of change: low
+
+## 2026-12-15 Linux: names, paths and file formats of the host
+
+- Type: decision
+- Phase: spec
+- What: release profile: unit `hlabd.service`, group `hlab`, socket `/run/hlab/hlab.sock` (root:hlab 0660), `/etc/hlab`, `/var/lib/hlab`, `/var/log/hlab`, bridge `hlab`, link `hlab-host`; disks are qcow2, and a disk path in the store keeps the extension of the platform that wrote it (PLAT-03); each VM folder holds `vm.json` with what is needed to start the VM again, as ARCHITECTURE "platform/qemu" describes.
+- Why: these are what a later version has to migrate; the user approved the design draft with them on 2026-12-14.
+- Cost of change: high
+
+## 2026-12-15 Linux: bridge behind a host firewall with br_netfilter is not checked
+
+- Type: assumption
+- Phase: spec
+- What: with `br_netfilter` loaded (Docker) and a forward chain that drops (ufw, firewalld), hlab changes nothing in the firewall; `Check` reports `firewall_blocks` with the firewall and the command that allows traffic on the bridge, as ARCHITECTURE "hostnet/linux" says.
+- Why: the feasibility check could not load the module without root and left the case to the end-to-end environment (E50); the user decided that hlab never changes the user's firewall.
+- Cost of change: medium
+
+## 2026-12-15 Linux: split DNS, group rule, clean stop and trust anchor confirmed on the target machine
+
+- Type: decision
+- Phase: spec
+- What: the design for names through systemd-resolved (routing-only domains on `hlab-host`), the polkit rule for the group `hlab` on the one unit, `Type=notify` with `KillMode=mixed` and `EXTEND_TIMEOUT_USEC`, and the CA as a trust anchor with `update-ca-trust` stand as drafted.
+- Why: the user ran both elevated checks on 2026-12-15 and every line came out as expected (E56, E57); a new group member can start and stop at once, only the socket needs a new login.
+- Cost of change: medium
+
 ## 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
 
 - Type: decision

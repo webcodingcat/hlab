@@ -255,6 +255,21 @@ everywhere.
   disabled and reads "Starting cloud…", "Stopping cloud…" or "Checking
   cloud…".
 
+### On a Linux host
+
+The views are the same on both hosts. Three things appear only on Linux,
+in the building blocks that exist:
+
+- Outside the group `hlab` the tray menu and the window show, instead of
+  the cloud status, a notice: "Your user is not in the group hlab", with
+  the command `sudo usermod -aG hlab <user>` to copy and the hint to log
+  in again (LLIFE-02). Start and stop are disabled.
+- Without KVM the status line of the cloud carries the addition "without
+  KVM, servers run slower" as a warning, in the tray menu and in the
+  overview (LHOST-02).
+- Next to the trust switch a hint says that browsers with a certificate
+  store of their own (Firefox) may need the CA imported by hand (LDNS-04).
+
 ## Behaviour
 
 - Loading: skeleton rows in tables, spinner in buttons; never a blank page.

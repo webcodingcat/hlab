@@ -247,8 +247,8 @@ appear here, only names.
 - Linux development machine (milestone 2): CachyOS or Arch Linux, x86-64,
   KDE Plasma 6 under Wayland, `/dev/kvm` usable and nested virtualization
   on (for the package test VM), at least 16 GB RAM and 100 GB free disk;
-  packages `qemu-system-x86`, `qemu-img`, `gtk4`, `webkitgtk-6.0`,
-  `polkit`, `base-devel`, `go`, `nodejs`, `npm`, `go-task`,
+  packages `qemu-system-x86`, `qemu-img`, `edk2-ovmf`, `gtk4`,
+  `webkitgtk-6.0`, `libx11`, `polkit`, `base-devel`, `go`, `nodejs`, `npm`, `go-task`,
   `golangci-lint`, `github-cli`, `hcloud`, `opentofu`, `ansible-core`
   with the collection, `rsync`, `borg`, `smbclient`, `cifs-utils`,
   `lftp`, and Playwright's Chromium; versions as in "Stack" where pinned.
@@ -283,7 +283,12 @@ appear here, only names.
     trust store, QEMU). Once per machine the user runs
     `sudo scripts/dev-setup.sh` (ARCHITECTURE.md "sysint/linux"), which
     registers `hlabd-dev.service` and the group `hlab-dev` with the user
-    as member; the user logs in again so the group takes effect. After
+    as member, and allows that group to mount and unmount SMB shares
+    below `/run/hlab-dev/mnt` through `sudo` without a password (mounting
+    needs root; only the end-to-end test of LHOST-10 uses it); the user
+    logs in again so the group takes effect. The script is self-contained
+    and part of phase 31; the user runs it when `/wcc:project` stops
+    after phase 31, before phase 32 starts. After
     that, phases build, start and stop the dev service and run all tests
     without root rights. The package tests run as root only inside their
     own test VM. A blocking host firewall is the user's to open with the

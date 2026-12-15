@@ -350,8 +350,8 @@ counterparts are listed here.
 
 ### Linux lifecycle and rights (`LLIFE`)
 
-- LLIFE-01 a member of the group `hlab` starts and stops the cloud and uses `hlab` and the tray without a password (goal 3) [e2e]
-- LLIFE-02 for a user outside the group `hlab`, `hlab` and the tray name the group and the command to join it, and `sudo hlab` works (goal 3) [unit]
+- LLIFE-01 a member of the group `hlab` starts and stops the cloud and uses `hlab` and the tray without a password, and for a user outside the group `sudo hlab` works (goal 3) [e2e]
+- LLIFE-02 for a user outside the group `hlab`, `hlab` and the tray name the group and the command to join it (goal 3) [unit]
 - LLIFE-03 on Linux stop with "save" saves the state of running servers and start resumes them, stop with "shutdown" shuts them down and start powers them on, and afterwards all resources still work (goal 3) [e2e]
 - LLIFE-04 a saved server state that cannot be loaded, for example after an update of QEMU, makes the server boot from its disk, and the action and the log say so (goal 3) [unit]
 - LLIFE-05 shutting the Linux machine down with a running cloud follows the stop behaviour; after the reboot the cloud is stopped (goal 3) [manual]
@@ -372,7 +372,7 @@ counterparts are listed here.
 - LPKG-03 `pacman -R` stops the cloud and removes VMs, network interfaces, routes, DNS entries, firewall rules, the service and the CA from the trust store; it keeps the user data and prints the one command that deletes them (goal 4) [e2e]
 - LPKG-04 after `pacman -R` and the printed command no file of hlab remains on the machine; only the group `hlab` stays, as is usual on Arch (goal 4) [e2e]
 - LPKG-05 a pushed tag `vX.Y.Z` also builds `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` in the hosted CI and publishes it with the Windows files and its checksum in the GitHub release (goal 3) [none]
-- LPKG-06 every push to `main` and to a milestone branch and every pull request against `main` runs build, fast tests and linter for Linux as well as for Windows, and from phase 37 the package build (goal 3) [none]
+- LPKG-06 every push to `main` and to a milestone branch and every pull request against `main` runs build, fast tests and linter for Linux as well as for Windows, and from phase 37, which adds that job, the package build (goal 3) [none]
 
 ### Clients on Linux (`LCLI`)
 
@@ -381,7 +381,7 @@ counterparts are listed here.
 
 ### Documentation (`DOC`)
 
-- DOC-09 README, guides and help texts say for every step that differs between Windows and Linux what to do on each: installation, the group `hlab`, removal, the known differences, and end-to-end tests against QEMU in the developer guide [manual]
+- DOC-09 README, guides and help texts say for every step that differs between Windows and Linux what to do on each: installation, the group `hlab`, removal, the known differences, and end-to-end tests against QEMU in the developer guide; like the other documentation rows it holds at the close of every phase, measured against what is built so far [manual]
 
 ## Later
 

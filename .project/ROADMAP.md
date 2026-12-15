@@ -19,7 +19,8 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
       Success criteria:
       1. `task build` and `task test` pass on the Linux machine and in the hosted CI for Windows and Linux
       2. a state written by v0.1.0 on Windows is still read
-      3. on Windows nothing the user sees has changed
+      3. the Windows programs build, and their fast tests and linter pass in the hosted CI; the user's Windows end-to-end run after this phase shows that nothing they see has changed
+      4. `scripts/dev-setup.sh` is in the repository, ready for the user to run with `sudo` before phase 32
 - [ ] 32 Linux skeleton: cloud start and stop with QEMU and the
       end-to-end harness on Linux. Requirements: LHOST-01, LHOST-03,
       LHOST-04, LHOST-05, LDNS-01, LLIFE-07. Depends on: 31.
@@ -58,7 +59,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
       1. `task package` builds the package file; on a fresh Arch `pacman -U` installs it and a member of `hlab` starts the cloud without a password
       2. a newer package keeps settings and state
       3. `pacman -R` and the printed command leave nothing but the group
-      4. the release workflow builds the package next to the Windows files
+      4. a CI job builds the package in an `archlinux:base-devel` container, and the release workflow contains the same step next to the Windows files
 - [ ] 38 Clients on Linux and both platforms complete. Requirements:
       LCLI-01, LCLI-02, PLAT-02. Depends on: 37.
       Success criteria:

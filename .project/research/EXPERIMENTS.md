@@ -7,7 +7,7 @@ repeat the result.
 The planning of every phase reads this file, so nothing is found out
 twice.
 
-Machine for all entries: Windows 11 Pro 10.0.26300, Windows PowerShell
+Machine for E1 to E48: Windows 11 Pro 10.0.26300, Windows PowerShell
 5.1.26100, Go 1.27.4, WSL 3.0.5.0 (kernel 6.18.58.1), user in Hyper-V
 Administrators but not elevated unless stated. Hyper-V switch, VM, port ACL,
 PVLAN (also `-ManagementOS`), `Convert-VHD`, `Set-VHD` and
@@ -1530,3 +1530,529 @@ Observed (VM time from start):
 Pitfalls: Get-VM Uptime includes firmware (add 2 to 4.3 s to guest `Up`);
 PowerShell starts in 1 to 5 s; scripts need LF endings; a failed guest's
 `cloud-init.log` may be gone after reset (use the persistent journal).
+
+## Linux host (milestone 2): machine and shared setup for E49 to E59
+
+Machine: CachyOS, kernel 7.3.8-1-cachyos, KDE Plasma 6.8 on Wayland, QEMU
+11.1.4 (`qemu-system-x86_64`), edk2-ovmf under `/usr/share/edk2/x64/`,
+systemd-resolved behind NetworkManager, ufw active, `br_netfilter` not
+loaded, btrfs under `/home`, 32 threads, 62 GiB RAM, `/dev/kvm` usable by
+the user, nested KVM on. Without root unless stated; nothing was installed
+and the host's network, firewall, resolver and services were not changed.
+Guests: Debian 13 `generic`, Ubuntu 24.04 and the Arch cloud image, each as
+a qcow2 overlay, checksums verified.
+
+Shared setup of the experiments:
+
+- **qcow2 without `qemu-img`**: a throwaway `qemu-system-x86_64 -machine none -nodefaults -display none
+  -qmp unix:<sock>,server=on,wait=off`, then over QMP `blockdev-create {job-id, options:{driver:"file",
+  filename, size:0}}`, wait for the job `concluded`, `job-dismiss`, `blockdev-add {driver:"file",
+  node-name:"f", filename}`, `blockdev-create {options:{driver:"qcow2", file:"f", size,
+  backing-file, backing-fmt}}`, wait, `job-dismiss`, `blockdev-del f`. Works for overlays on a qcow2 base.
+- **cidata ISO without genisoimage/xorriso**: `bsdtar -cf seed.iso --format iso9660 --options
+  volume-id=cidata,rockridge,joliet -C <dir> user-data meta-data [network-config]` (bsdtar comes with
+  libarchive, a pacman dependency).
+- **VM command line** (all experiments): `-machine pc-q35-11.1,accel=kvm,smm=off -cpu host -nodefaults
+  -display none -S`, pflash through `-blockdev` (code read-only raw node, per-VM copy of
+  `OVMF_VARS.4m.fd`) and `-machine pflash0=code,pflash1=vars`, QMP on `-chardev socket,...,server=on,wait=off
+  -mon chardev=qmp,mode=control`, `-device virtio-scsi-pci,id=scsi0`, four `pcie-root-port`s
+  (`id=rpN,chassis=N+1,slot=N+1,bus=pcie.0`), disks `-blockdev driver=file,...,discard=unmap -blockdev
+  driver=qcow2,...,discard=unmap -device scsi-hd,bus=scsi0.0,scsi-id=0,lun=N`, cidata `scsi-cd` at LUN 100,
+  NICs `virtio-net-pci` on `rpN`, serial to a file, `cont` over QMP.
+- Pitfall: QEMU 11.1.4 prints `'-mon' is deprecated, use '-object' with 'monitor-hmp' or 'monitor-qmp'`.
+  Working replacement (checked): `-chardev socket,id=qmp,path=<sock>,server=on,wait=off -object
+  monitor-qmp,id=mon0,chardev=qmp`. `-qmp unix:...` printed no warning.
+
+## E49 Appliance uplink through QEMU user-mode networking, ufw active
+
+- Result: confirmed
+- Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
+- By: experiment
+- Status: valid
+
+Setup: appliance = Debian 13 with NIC 1 `-netdev user,id=up,hostfwd=tcp:127.0.0.1:22201-:22`
+(DHCP 10.0.2.15, gateway 10.0.2.2, DNS 10.0.2.3) and NIC 2 on an L2 link to the guest
+(`-netdev stream,id=lan,server=on,addr.type=unix,addr.path=lan.sock`; the guest uses `server=off` on the
+same path; this stands in for the bridge, which is irrelevant for the uplink). Appliance: `198.19.0.1/30`
+and `172.31.1.1/32` on `lan`, `ip route add 198.19.0.4/32 dev lan`, `net.ipv4.ip_forward=1`, nftables
+`table ip nat { chain post { type nat hook postrouting priority 100; oifname "up" masquerade } }`.
+Guest = Ubuntu 24.04, `198.19.0.4/32`, default via `172.31.1.1` on-link, DNS 10.0.2.3. Host listeners:
+`python3 -m http.server 18780 --bind 127.0.0.1` and a TCP sink on `127.0.0.1:18781`. All QEMU processes ran
+as the normal user in the host network namespace; nothing on the host was changed.
+
+Results (ufw active):
+
+| check | result |
+|---|---|
+| appliance `curl http://10.0.2.2:18780/hello.txt` | reaches the host's `127.0.0.1:18780` listener |
+| guest TCP to the internet (`curl https://deb.debian.org/debian/`) | 200 |
+| guest DNS via 10.0.2.3 (`getent hosts deb.debian.org`) | answered |
+| guest UDP DNS directly to 1.1.1.1 (raw UDP query) | answered |
+| guest ICMP `ping 1.1.1.1` | 3/3, 5.9 ms |
+| appliance ICMP `ping 1.1.1.1` | 3/3, 5.5 ms |
+| guest download 1 GiB from host `10.0.2.2:18780` (through appliance NAT) | 65-67 MB/s |
+| appliance download 1 GiB from host `10.0.2.2:18780` | 248-261 MB/s |
+| guest upload 1 GiB to host `10.0.2.2:18781` | 22.4-22.6 s = about 48 MB/s |
+| guest internet download (600 MB Ubuntu image) | 44.5 MB/s, the same as the host itself (43.9 MB/s, line limit) |
+
+Pitfalls an implementer has to know:
+
+- **The appliance must masquerade** guest traffic out of the user-mode NIC (slirp only knows its own
+  10.0.2.0/24); the guests' public addresses never leave the appliance.
+- **Guests reach the host's loopback through the appliance.** The guest's
+  `curl http://10.0.2.2:18780/hello.txt` returned the host file: every service on the host's
+  `127.0.0.1` (hlabd's API on 8780/8781 included, and any other local service of the user) is reachable
+  from every guest unless the appliance drops forwarded traffic to `10.0.2.0/24` (for example
+  `ip daddr 10.0.2.0/24 drop` in its forward chain, before the masquerade) and only its own agent proxy
+  uses 10.0.2.2. The agent's firewall/forward rules must contain this; a test should prove it.
+- `10.0.2.2` maps to `127.0.0.1` only. A host resolver on `127.0.0.53` (systemd-resolved stub) or
+  `127.0.0.54` is **not** reachable as `10.0.2.2:53`; mapping "a loopback upstream to 10.0.2.2" (ARCHITECTURE
+  hostnet/linux, `DNSServers`) works only for a resolver on `127.0.0.1`. The simplest upstream for the
+  agent is slirp's own DNS proxy `10.0.2.3`, which uses the host's resolver (it answered here, where
+  `/etc/resolv.conf` is the resolved stub).
+- ICMP through slirp uses unprivileged ICMP sockets when QEMU is not root; it worked because
+  `net.ipv4.ping_group_range` is `0 2147483647` here. hlabd runs QEMU as root, so it does not depend on it.
+- An appliance NIC without configuration makes `systemd-networkd-wait-online` wait 120 s at first boot
+  (first run: ready after 175 s). With `optional: true` on that NIC in network-config the appliance was
+  ready in 55 s (first boot of the generic image, cloud-init included).
+- Throughput of the guest path (65 MB/s down, 48 MB/s up) was measured over the `stream` L2 link plus NAT;
+  the appliance alone reaches 250 MB/s through slirp. Internet speed was the line's.
+
+## E50 Bridge port isolation, VLAN filtering and the nftables bridge table
+
+- Result: confirmed; `br_netfilter` loaded together with ufw not checked
+- Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
+- By: experiment
+- Status: valid
+
+Setup, run as `unshare -Urnm --propagation private bash <script>` (user + network +
+mount namespace; `mount -t tmpfs none /run; mkdir /run/netns` so `ip netns add` works). Guests and
+appliance are network namespaces with veth ports (the bridge treats veth and TAP ports alike; a TAP was
+also created and configured: `ip tuntap add dev tap-g9 mode tap vnet_hdr`, enslaved, `isolated on`, ok).
+
+```
+ip link add br0 type bridge vlan_filtering 1 vlan_default_pvid 1
+ip link add hlab-host type veth peer name hp; ip link set hp master br0; ip link set hp up type bridge_slave isolated on
+ip addr add 198.19.0.2/30 dev hlab-host; ip route add 198.19.0.0/16 via 198.19.0.1 proto 98
+# appliance public port ap0: not isolated, pvid 1; trunk ap1: not isolated
+bridge vlan del dev ap1 vid 1; bridge vlan add dev ap1 vid 2-4092
+# public guest ports gp1/gp2: isolated on (pvid 1)
+# private guest ports pp1/pp2 (VLAN 10), pp3 (VLAN 20): isolated on
+bridge vlan del dev pp1 vid 1; bridge vlan add dev pp1 vid 10 pvid untagged
+# appliance: a1.10 = 10.10.0.1/24, a1.20 = 10.20.0.1/24 (VLAN subinterfaces on the trunk)
+```
+
+All 19 checks passed:
+
+- host to appliance `198.19.0.1`, host to guest via the appliance route, guest to gateway `172.31.1.1`,
+  guest to guest routed through the appliance, private guests to the appliance in VLAN 10 and 20: reachable.
+- With the appliance's forwarding off and **static routes plus permanent ARP entries** in the guests:
+  g1 to g2 directly, g1 to the host `198.19.0.2`, host to g1 directly, p1 to p2 **in the same VLAN 10**,
+  p1 to p3 (other VLAN), and p1 sending **VLAN-20-tagged frames from its access port** (VLAN hopping):
+  all blocked.
+- nftables bridge family works in the namespace (no `br_netfilter`, no ufw involvement):
+
+  ```
+  table bridge hlab { chain pre {
+    type filter hook prerouting priority filter; policy accept;
+    iifname "gp1" ether saddr != <gp1 mac> counter drop
+    iifname { "gp1", ... } udp sport 67 counter drop
+    iifname { "gp1", ... } icmpv6 type nd-router-advert counter drop } }
+  ```
+  g1 with its own MAC reaches the appliance; with a changed MAC it is blocked (counter 4 packets);
+  after a spoof of the appliance's MAC the bridge FDB still has the appliance's MAC on the appliance
+  port and the host still reaches the appliance.
+
+Pitfalls:
+
+- Use the **prerouting** hook of the bridge family, not forward: prerouting runs before the bridge
+  learns the source address, so a spoofed frame cannot move an FDB entry (the test without the rule did
+  not show a poisoned FDB either, because the appliance answers and is relearnt at once; the prerouting
+  choice rests on the hook order, not on a failure observed here).
+- `bridge vlan show` prints one line per VID for a range; use `bridge -c vlan show`.
+- In a user namespace `/sys/class/net/<if>` shows the host's devices (sysfs is not remounted); read MACs
+  with `ip -o link show` there. Not relevant to hlabd (runs as root in the host namespace).
+- `ip route add default via <gw> onlink` needs `dev <if>`.
+- `br_netfilter` is not loaded on this machine, so whether bridged frames would reach ufw's FORWARD chain
+  when it is loaded (Docker) was not testable without root (loading a module). Not checked.
+
+## E51 Volume identity `scsi-0HC_Volume_<id>`, hot-plug and cidata on `scsi-cd`
+
+- Result: confirmed
+- Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
+- By: experiment
+- Status: valid
+
+, Ubuntu 24.04 and Debian 13, each a qcow2 overlay at `scsi-id=0,lun=0` with
+`device_id=hlab-sys-1`, the cidata ISO as `scsi-cd` at LUN 100. Hot-add over QMP:
+
+```
+blockdev-add {driver:"qcow2", node-name:"vol-101234567", discard:"unmap",
+              file:{driver:"file", filename:".../vol.qcow2", discard:"unmap"}}
+device_add {driver:"scsi-hd", id:"dev-vol-101234567", drive:"vol-101234567", bus:"scsi0.0",
+            scsi-id:0, lun:1, vendor:"HC", product:"Volume", device_id:"101234567"}
+```
+
+| | Ubuntu 24.04 | Debian 13 |
+|---|---|---|
+| cloud-init finds the seed (`ds-identify`: `ISO9660_DEVS=/dev/sr0=cidata`), runcmd ran | yes, 22 s after start | yes |
+| system disk | `sda` (HCTL 0:0:0:0), cidata `sr0` (0:0:0:100) | same |
+| `/dev/disk/by-id/scsi-0HC_Volume_101234567` after hot-add, no rescan | -> `/dev/sdb` within 0.2 s | same |
+| `vpd_pg83` | `00 83 00 0d 02 00 00 09 31 30 31 32 33 34 35 36 37` (one ASCII vendor-specific designator) | same |
+| udev | `ID_VENDOR=HC ID_MODEL=Volume ID_SERIAL=0HC_Volume_101234567 ID_SERIAL_SHORT=101234567` | same |
+| `device_del` -> `DEVICE_DELETED` | 0.0 s (idle disk), then `blockdev-del`; link and `sdb` gone | same |
+| system disk by-id | `scsi-0QEMU_QEMU_HARDDISK_hlab-sys-1` | same |
+
+So the Hetzner name appears without a guest rule; the shared volume hook must match this identity
+(ASCII designator, vendor `HC`, model `Volume`) next to the Hyper-V one.
+
+## E52 Rescue disk boot order and the name of the server disk
+
+- Result: refuted for a SCSI LUN above 7; confirmed for virtio-blk
+- Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
+- By: experiment
+- Status: valid
+
+Ubuntu system disk at LUN 0 (`bootindex=2`), Debian 13 rescue
+overlay with `bootindex=1` at various addresses. Firmware boot entry read from the serial log
+(`BdsDxe: starting ...`), names from `lsblk -o NAME,HCTL` in the booted system.
+
+| rescue disk at | OVMF boots | booted system | names |
+|---|---|---|---|
+| scsi-id 0, **LUN 63** | Scsi(0x0,0x0) = system disk | Ubuntu (wrong) | - |
+| scsi-id 0, **LUN 8** | Scsi(0x0,0x0) = system disk | Ubuntu (wrong) | - |
+| scsi-id 0, LUN 7 (run 1) | Scsi(0x0,0x7) | Debian | **sda = LUN 7**, sdb = LUN 0 |
+| scsi-id 0, LUN 7 (run 2) | Scsi(0x0,0x7) | Debian | sda = LUN 0, sdb = LUN 7 |
+| scsi-id 0, LUN 7, defined before the system disk | Scsi(0x0,0x7) | Debian | sda = LUN 0 |
+| **scsi-id 1**, LUN 0 | Scsi(0x1,0x0) | Debian | **sda = 1:0**, sdb = 0:0 |
+| **virtio-blk-pci** hot-added on a spare root port, `bootindex=0`, then `system_reset` | PciRoot/Pci(0x11,0x0)/Pci(0,0) | Debian, root `/dev/vda1` | **sda = LUN 0** (only SCSI disk), rescue `vda` |
+
+Findings:
+
+- OVMF's virtio-scsi driver only scans LUNs 0-7 (LUN 8 and 63 are invisible to the firmware), so a
+  rescue disk at LUN 63 is never booted; the firmware silently falls back to the system disk.
+- With two SCSI disks the Debian 13 kernel names them in probe order, which varied between identical
+  runs (sda was LUN 7 once and LUN 0 once). "The server disk stays `/dev/sda`" (SRV-11) cannot be
+  guaranteed with a second SCSI disk.
+- **What works:** the rescue disk as a **virtio-blk** device (`/dev/vda`), so the server disk is the only
+  SCSI disk and stays `sda`. Hot-add to a running VM worked: `blockdev-add` the overlay, `device_add
+  {driver:"virtio-blk-pci", id:"dev-r", drive:"r", bus:"rp1", bootindex:0}`, `system_reset` -> OVMF
+  booted the rescue disk (the boot order is re-read at reset). Leaving rescue: `device_del` (event
+  `DEVICE_DELETED` arrived; the running Debian logged `EXT4-fs (vda1): shut down requested`),
+  `blockdev-del`, `system_reset` -> OVMF booted Ubuntu from the system disk again.
+- Artifact, not a platform issue: the Ubuntu system was hard-reset 1 s after its first boot finished; its
+  SSH host keys were not yet on disk and `ssh.service` failed after rescue. A real server is older.
+- Proposal: ARCHITECTURE "Guest integration / Rescue" and platform/qemu: rescue disk = `virtio-blk-pci`
+  on a reserved root port with `bootindex=0` (cold on the command line when the VM starts, hot-add plus
+  `system_reset` when running); keep the SCSI LUNs for volumes and cidata. The Debian rescue image has
+  `virtio_blk` and finds its root by UUID after `rescue-prepare`.
+
+## E53 Console over QEMU's VNC Unix socket with a password
+
+- Result: confirmed
+- Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
+- By: experiment
+- Status: valid
+
+(own RFB 3.8 client; DES for VNC auth through `openssl enc -des-ecb -K <bit-reversed
+key> -nopad -provider legacy -provider default`). VM with `-device VGA,bus=pcie.0,addr=0x2 -vnc
+unix:<vm>/vnc.sock,password=on`.
+
+| step | result |
+|---|---|
+| connect before any `set_password` | server `RFB 003.008`, security types `[2]` (VNC auth), auth result 1 "Authentication failed" |
+| `set_password {protocol:"vnc", password:"s3cr3tpw", connected:"keep"}`, right password | ok, ServerInit 1280x800, name `QEMU (ubuntu)`; first FramebufferUpdate at once; first rectangle is the QEMU Extended Key Event pseudo-encoding (-258), so QEMU supports it |
+| wrong password | auth result 1 |
+| `s3cr3tpwXYZ` (9+ chars) | accepted: only 8 characters count |
+| `expire_password {protocol:"vnc", time:"now"}` then right password | refused |
+
+Pitfalls: password entropy is 8 characters; the socket is created with the process umask (0755 here),
+so access control is the VM folder's mode plus the socket owner; `expire_password` gives a way to close
+the password after the relay connected (`connected:"keep"` leaves existing clients).
+
+## E54 Saved state as migration to a file (multifd + mapped-ram) and its failure modes
+
+- Result: confirmed; a truncated state file crashes QEMU
+- Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
+- By: experiment
+- Status: valid
+
+Ubuntu 24.04, UEFI pflash, KVM `-cpu host`, 2 vCPU; while running a
+NIC (`netdev_add {type:"user", id:"n1"}` + `device_add virtio-net-pci ... bus:"rp1"`) and a disk
+(`blockdev-add` + `device_add scsi-hd ... lun:1, vendor HC`) were hot-added; 60 % of RAM filled with random
+data in `/dev/shm` and its md5 recorded; a tick file written every second. Data folder on btrfs.
+
+Save (both ends set the same capabilities):
+
+```
+migrate-set-capabilities {capabilities:[{capability:"multifd",state:true},{capability:"mapped-ram",state:true}]}
+migrate-set-parameters {multifd-channels:4}          # optional: direct-io:true
+stop
+migrate {uri:"file:<vm>/state"}
+poll query-migrate until status completed|failed (deadline)
+quit
+```
+
+Resume: same command line plus the hot-added NIC and disk as cold devices with the same ids and
+`bus`, plus `-incoming defer`; then the same two capability commands, `migrate-incoming
+{uri:"file:<vm>/state", exit-on-error:false}`, poll `query-migrate` until `completed`
+(`query-status` = `paused`), `cont`.
+
+| guest RAM | data in RAM | `migrate` until completed | state file apparent / allocated | load (`migrate-incoming` to completed) | `cont` to SSH answering | after resume |
+|---|---|---|---|---|---|---|
+| 2 GiB | 1.2 GiB random | 12.3 s | 2060 / 1818 MiB | 0.31 s | 0.27 s | md5 of RAM data OK, hot-added disk and NIC present |
+| 4 GiB | 2.4 GiB random | 21.2 s | 4108 / 3119 MiB | 0.42 s | 0.33 s | same |
+| 4 GiB, `direct-io:true` | 2.4 GiB random | 21.0 s | 4108 / 3104 MiB | 3.69 s | 0.22 s | same |
+
+Save runs at about 150 MB/s on this btrfs SSD with 4 channels; the file is sparse (zero pages are not
+written), its apparent size is the RAM size. Loads without `direct-io` came from the page cache (file
+just written); `direct-io` (works on btrfs) shows the real read cost, about 0.9 GB/s. Guest uptime
+continued from the save point (36 s before, 42 s after), so the guest clock lags by the time the VM was
+saved until time sync corrects it. At about 150 MB/s, `TimeoutStopSec=180` covers roughly 25 GiB of
+non-zero guest RAM saved one VM after another; `EXTEND_TIMEOUT_USEC` lifts that limit. Parallel saves
+of several VMs were not measured.
+
+Failure modes (each with `exit-on-error:false` unless noted), what hlabd sees:
+
+| case | QMP result | process |
+|---|---|---|
+| device set differs (hot-added NIC/disk missing on the command line) | `status:"failed"`, `error-desc:"load of migration failed: Invalid argument: error while loading state for instance 0x0 of device 'ram': ..."`; the log says `Unknown ramblock "0000:00:11.0:00.0/virtio-net-pci.rom"` | stays, `query-status` = `inmigrate` |
+| file of random bytes | `failed`, `Not a migration stream, magic: bf078a3e != 5145564d` | stays |
+| file missing | `migrate-incoming` returns an error at once: `GenericError Could not open '...': No such file or directory` | stays |
+| machine type `pc-q35-11.0` instead of 11.1 | `failed`, `Machine type received is 'pc-q35-11.1' and local is 'pc-q35-11.0'` | stays |
+| TCG `-cpu max` instead of KVM `-cpu host` | `failed`, `Unknown section or instance 'kvmclock' 0. Make sure that your current VM setup matches ...` | stays |
+| **file truncated to 64 MiB** (as after a full disk or a crash during save) | QMP connection reset, no reply | **QEMU dies with SIGSEGV (exit -11)**, also with `exit-on-error` default |
+| good file loaded a second time | `completed` | the file is not consumed; single use is up to hlabd |
+
+So the "discard and boot from disk" fallback must treat **(a)** `query-migrate` status `failed`,
+**(b)** an error reply to `migrate-incoming`, **(c)** the QEMU process exiting or the QMP socket closing
+during the load, and **(d)** no `completed` within a deadline, all as "load failed": kill the process,
+delete the state file, start fresh without `-incoming`. `MIGRATION` events only arrive with the `events`
+capability; polling `query-migrate` needs nothing. The crash with a truncated file is a QEMU bug worth
+reporting upstream; hlabd can avoid most of it by writing the state to `state.tmp` and renaming it only
+after `completed`, and by checking the file size against the recorded size before loading.
+
+## E55 UEFI firmware, Secure Boot and TCG without KVM
+
+- Result: confirmed for boot under KVM and TCG; Secure Boot is not active with Arch's firmware files
+- Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
+- By: experiment
+- Status: valid
+
+Firmware from `/usr/share/qemu/firmware/60-edk2-ovmf-x86_64-4m.json`
+(`OVMF_CODE.4m.fd` + `OVMF_VARS.4m.fd`) and `50-edk2-ovmf-x86_64-secure-4m.json`
+(`OVMF_CODE.secboot.4m.fd`, features `requires-smm`, `secure-boot`; needs `-machine ...,smm=on` and
+`-global driver=cfi.pflash01,property=secure,value=on`).
+
+| run | boot to cloud-init runcmd | `systemd-analyze` | Secure Boot in guest |
+|---|---|---|---|
+| KVM, secboot code, Ubuntu 24.04 | 24.6 s | 4.8 s kernel + 12.4 s user | **off** (`SecureBoot` efivar = 0) |
+| KVM, secboot code, Debian 13 | 22.1 s | 4.7 + 8.9 s | **off** |
+| KVM, plain code (E51) | 22 s | | |
+| TCG `-cpu max`, Ubuntu 24.04 | 149.8 s | 17.2 + 124.6 s | (no efivar) |
+| TCG `-cpu max`, Debian 13 | 83.2 s | 15.9 + 53.6 s | |
+
+(The four ran in parallel, 2 vCPU each, while another 4 GiB VM was being saved.)
+
+Gap: the Secure Boot firmware boots both images, but **Secure Boot is not active**, because Arch's
+`edk2-ovmf` ships only `OVMF_VARS.4m.fd` without enrolled keys (no Microsoft/distribution keys, no
+`OVMF_VARS.secboot` template). On Hyper-V the VMs run with Secure Boot (Microsoft UEFI CA). Proposal:
+on Linux use the non-secure descriptor (simpler, no SMM) and state in SPEC that guests on the Linux host
+run without Secure Boot; enforcing it would need a VARS template with enrolled keys, generated at build
+or install time (for example with `virt-fw-vars` from `python-virt-firmware`, not in Arch's main repos),
+which is a decision for the user.
+
+## E56 systemd-resolved sends only hlab's names to hlab's DNS on hlab's link
+
+- Result: confirmed; the link settings survive a restart of systemd-resolved
+- Checked on: 2026-12-15, systemd-resolved on CachyOS (kernel 7.3.8) behind NetworkManager
+- By: check run by the user (elevated rights)
+- Status: valid
+
+How it was checked: a network namespace with `198.19.0.1/30` stood in for the
+appliance and ran a DNS responder that answers every A query with
+`198.19.0.99`; the host end of the veth pair (`hlabt-host`, `198.19.0.2/30`)
+stood in for `hlab-host`. As root over D-Bus, the calls hlabd makes:
+
+```
+busctl call org.freedesktop.resolve1 /org/freedesktop/resolve1 org.freedesktop.resolve1.Manager \
+  SetLinkDNS 'ia(iay)' <ifindex> 1 2 4 198 19 0 1
+... SetLinkDomains 'ia(sb)' <ifindex> 2 hetzner.internal true 19.198.in-addr.arpa true
+... SetLinkDefaultRoute 'ib' <ifindex> false
+resolvectl query api.hetzner.internal; resolvectl query example.com
+getent hosts api.hetzner.internal
+systemctl restart systemd-resolved; resolvectl status <link>
+resolvectl revert <link>
+```
+
+Observed: the same `SetLinkDNS` as the normal user is refused (interactive
+authentication required). As root all three calls succeed; `resolvectl
+status` shows `DNS Domain: ~hetzner.internal ~19.198.in-addr.arpa`, `Default
+Route: no`. `api.hetzner.internal` resolves to `198.19.0.99` over the test
+link, through `resolvectl`, through nss (`getent`) and for the normal user
+through the stub `127.0.0.53`; `example.com` resolves to its real addresses
+over the machine's uplink, and the responder's log holds no query for it. A
+reverse query for `198.19.0.4` reaches the responder
+(`4.0.19.198.in-addr.arpa`). NetworkManager lists the link as `unmanaged` and
+does not touch it. After `systemctl restart systemd-resolved` the link still
+has its DNS server and both domains.
+
+Consequence: LDNS-01 works as designed with routing-only domains on
+`hlab-host`. The settings survived a restart here, so re-applying them when
+`org.freedesktop.resolve1` changes its owner is a safeguard, not a need on
+this systemd version; keep it, since it is cheap and older versions drop the
+settings. `resolvectl revert` removes everything, and so does deleting the
+link.
+
+## E57 polkit rule for the group, clean stop of a notify service, CA trust anchor
+
+- Result: confirmed
+- Checked on: 2026-12-15, systemd and polkit on CachyOS (kernel 7.3.8)
+- By: check run by the user (elevated rights)
+- Status: valid
+
+How it was checked: group `hlabtest`; `hlabtest.service` (`Type=notify`,
+`KillMode=mixed`, `TimeoutStopSec=10`) running a stand-in that sends
+`READY=1`, on SIGTERM `STOPPING=1` and then `EXTEND_TIMEOUT_USEC=10000000`
+every 3 s during a 25 s "save", with a child process that logs every signal
+it gets; a second unit `hlabtest2.service`; and this rule:
+
+```
+// /etc/polkit-1/rules.d/49-hlabtest.rules
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "hlabtest.service" &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "stop" ||
+         action.lookup("verb") == "restart") &&
+        subject.isInGroup("hlabtest")) {
+        return polkit.Result.YES;
+    }
+});
+```
+
+Then as the normal user `systemctl --no-ask-password start|stop|kill ...` and
+`busctl call org.freedesktop.systemd1 ... StartUnit ss hlabtest.service
+replace`. Trust anchor: a throwaway CA installed to
+`/etc/ca-certificates/trust-source/anchors/<name>.crt`, `update-ca-trust`,
+`curl https://localhost:18443/` against `openssl s_server` with a leaf of
+that CA, then the file removed and `update-ca-trust` again.
+
+Observed:
+
+- Not in the group: start denied. Added to the group with `gpasswd -a`,
+  **without logging in again**: start allowed (polkit looks the group up
+  itself). Another unit and the verb `kill` on the same unit: denied.
+  `StartUnit` over D-Bus (what the tray and the CLI do): allowed. Removed
+  from the group: denied again.
+- Stop by the group member: allowed and took 32 s with `TimeoutStopSec=10`,
+  so `EXTEND_TIMEOUT_USEC` extends the stop. With `KillMode=mixed` the child
+  got no signal from systemd while the main process "saved": its first
+  SIGTERM came from the main process after "save done". The unit ended with
+  `exit-code` only because the stand-in's child ignored SIGTERM and the
+  stand-in gave up after 5 s; systemd then killed the child with SIGKILL.
+- CA: `curl` fails with exit 60 before, returns 200 after `update-ca-trust`
+  for the normal user, and fails again after removal; `trust list` shows the
+  anchor only in between.
+
+Consequence: the rule text, the unit settings and the trust-store path in
+ARCHITECTURE stand. A new member of `hlab` can start and stop the cloud at
+once; logging in again is needed only for the socket `/run/hlab/hlab.sock`
+(mode 0660), which the session's group list decides. hlabd must end every
+QEMU process itself and wait for it before it exits: whatever is left in the
+unit's control group when the main process exits is killed with SIGKILL.
+A rule file takes effect without restarting polkit.
+
+## E58 Package test VM: Arch cloud image, nested KVM, `pacman -U`, install scriptlets
+
+- Result: confirmed
+- Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
+- By: experiment
+- Status: valid
+
+Arch cloud image as overlay, UEFI (plain OVMF), KVM `-cpu host`, 4 vCPU, 4 GiB, cidata
+seed with user `t` (sudo NOPASSWD), SSH through `hostfwd`. Two test packages built on the host with
+`makepkg -f --nodeps` (no root): files `/usr/lib/sysusers.d/<name>.conf` (`g <group> -`),
+`/usr/lib/tmpfiles.d/<name>.conf` (`d /var/lib/<name> 0750 root <group> -`), a unit without `[Install]`,
+and an `.install` with `post_install`, `pre_remove`, `post_remove` (one package's `pre_remove` returns 1).
+
+- Boots (to cloud-init runcmd 105 s on first boot), guest kernel 7.3.6-arch1-2, pacman 7.1.0, systemd
+  262.2; `/dev/kvm` present in the guest (nested KVM works).
+- `scp` + `sudo pacman -U --noconfirm` works; the sysusers hook created the groups, the tmpfiles hook the
+  folders (`750 root:<group>`); the unit is `static` and inactive (not enabled).
+- **`post_install` runs before the hooks**: its output appeared before "Creating system user accounts";
+  so `post_install` must not use the group (no chgrp there); tmpfiles and sysusers do it.
+- `pacman -R`: `pre_remove` and `post_remove` ran; the group and `/var/lib/<name>` stay.
+- **A failing `pre_remove` does not stop the removal**: "error: command failed to execute correctly",
+  then `post_remove` ran and the package was gone. `hlabd uninstall-cleanup` failing leaves the cloud's
+  leftovers behind; if removal must wait for a clean cleanup, an alpm `PreTransaction` hook with
+  `AbortOnFail` is needed instead.
+
+## E59 Tray with Wails v3.1.0 on GTK4/WebKitGTK 6.0 under Plasma 6 Wayland; Playwright's Chromium on Arch
+
+- Result: confirmed; a real pointer click on the tray icon cannot be automated under Wayland and is not verified; `cmd/hlab-tray` does not build for Linux yet (only `main` is missing)
+- Checked on: 2026-12-15, Wails v3.1.0, Go 1.27.5, WebKitGTK 2.54.4, Playwright 1.66.0
+- By: experiment
+- Status: valid
+
+Run 2026-12-15, same machine, in the user's running Plasma 6.8 Wayland session (`WAYLAND_DISPLAY=wayland-1`,
+`DISPLAY=:0`). Tools now installed: go 1.27.5, nodejs 26.15.0, npm 12.2.3, gtk4 4.24.2, webkitgtk-6.0
+2.54.4, libx11 1.8.14, libsoup3 3.8.1.
+
+Test program (own go.mod, `github.com/wailsapp/wails/v3 v3.1.0`): `application.New` with
+`Assets: application.AssetOptions{Handler: mux}`, `app.SystemTray.New()`, `SetIcon(icons.SystrayLight)` (PNG),
+`SetLabel("e59")`, a menu "Show window"/"Quit", `OnClick` printing `TRAY CLICK`, one window (`URL: "/"`) whose
+page `fetch`es `/report?origin=<location.origin>` so the Go handler logs what the webview ran.
+
+- **Build: plain `go build`, no build tags, cgo on** (38 s cold). In v3.1.0 GTK4/WebKitGTK 6.0 is the
+  default on Linux (`linux_cgo.go`: `//go:build linux && cgo && !gtk3 && !android && !server && !purego`,
+  `#cgo linux pkg-config: gtk4 webkitgtk-6.0`); tag `gtk3` switches to GTK3/webkit2gtk-4.1, `purego` to
+  the cgo-free loader, `production` drops devtools. Pitfall: six harmless `-Wdeprecated-declarations`
+  warnings from `gdk_x11_*` in `linux_cgo.c` on every cold build.
+- **Packages**: build needs `gtk4`, `webkitgtk-6.0`, `libx11` (an extra `#cgo pkg-config: x11` for the
+  X11 always-on-top path, linked even on Wayland), plus `go`, `gcc`, `pkgconf`; run time needs `gtk4`,
+  `webkitgtk-6.0`, `libx11` (direct `NEEDED`; `libsoup3` and the rest come with webkitgtk-6.0). Nothing
+  was missing on this machine.
+- Log line: `Platform Info: ID=cachyos ... GTK=4.24.2 WebKitGTK=2.54.4`; stderr shows
+  `Overriding existing handler for signal 10. Set JSC_SIGNAL_FOR_GC ...` (harmless, from JSC).
+- **Native Wayland, not XWayland**: with `WAYLAND_DEBUG=client` the trace shows
+  `xdg_toplevel#58.set_title("E59 window")` and `configure` events. Wails sets `GDK_BACKEND=x11` only in
+  the GTK3 build; on NVIDIA it sets `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+- **Webview origin on Linux is `wails://localhost`** (`REPORT origin=wails://localhost href=wails://localhost/`,
+  UA `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 ... Safari/605.1.15`). Windows has
+  `wails.localhost` (E22); `internal/bridge` `consoleOrigin` must differ per OS (the host part is
+  `localhost`, so an `OriginPatterns` entry `localhost` would also admit a browser page on `http://localhost`).
+- **SNI registered**: `busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher
+  org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems` went from `as 4 ...` to `as 5 ...
+  ":1.152/StatusNotifierItem"`; `GetConnectionUnixProcessID s :1.152` = our pid. Item properties: `Id` and
+  `Title` = the `SetLabel` text (`"e59"`), `Status "Active"`, `ItemIsMenu b false`, `IconName ""`,
+  `IconPixmap a(iiay) 1 64 64 ...`, `Menu o "/StatusNotifierMenu"` (com.canonical.dbusmenu; `GetLayout iias
+  0 -- -1 0` lists `"Show window"` id 1, `"Quit"` id 2). Pitfall: busctl needs `--` before `-1`.
+- **Window renders**: `spectacle -b -n -o <file>.png` works without interaction (exit 0); the screenshot
+  showed the window "E59 window" with the HTML and the JS-written origin, and the "W" icon in the tray.
+- Clicks: `busctl --user call :1.152 /StatusNotifierItem org.kde.StatusNotifierItem Activate ii 0 0` ran
+  the `OnClick` handler (`TRAY CLICK`), and `busctl --user call :1.152 /StatusNotifierMenu
+  com.canonical.dbusmenu Event isvu 2 clicked s "" 0` ran "Quit". That is what Plasma sends on a click,
+  but a real pointer click on the icon cannot be automated on Wayland: not verified.
+- Exit via the menu Quit and via SIGTERM both removed the item from `RegisteredStatusNotifierItems`.
+- **Tray icons must be PNG**: `systemtray_linux.go` `iconToPX` calls `pngToImage`; the existing
+  `cmd/hlab-tray/icons/*.ico` (`//go:embed icons/*.ico`) would fail with "failed to convert icon to PX".
+
+`cmd/hlab-tray` as it is, `go build ./cmd/hlab-tray` (and `-tags e2e`) on Linux: **fails only with
+`function main is undeclared in the main package`**. All other files and `internal/bridge`,
+`mgmtclient`, `profile`, `sysint` compile on Linux. What stands in the way (not fixed):
+- `main.go` is `//go:build windows` and uses `internal/sysint/windows` (`Paths`, `DialManagement`,
+  `NewServiceControl`), all `//go:build windows`.
+- `tray.go`: embeds and loads `icons/*.ico` (Windows icon format, see above).
+- `options.go`, `e2e.go`: set `application.WindowsOptions` / `o.Windows.AdditionalBrowserArgs`
+  (`--remote-debugging-port`, WebView2 CDP) and `WebviewUserDataPath`; they compile on Linux but have
+  no effect, and WebKitGTK has no CDP port, so the e2e build needs another route on Linux.
+- `internal/bridge/console.go`: `consoleOrigin = "wails.localhost"` (see origin above).
+- `rsrc_windows_amd64.syso` is ignored on Linux by its name.
+
+Playwright (local `npm install playwright` = 1.66.0, `PLAYWRIGHT_BROWSERS_PATH=<dir>
+npx playwright install chromium`, no sudo, no `--with-deps`): **confirmed**. Prints `BEWARE: your OS is
+not officially supported by Playwright; downloading fallback build for ubuntu24.04-x64.`; downloads
+Chromium 160.0.8195.19 (chromium-1259), Chrome Headless Shell, FFmpeg: 719 MB. `ldd` shows no missing
+library for either binary. `chromium.launch({headless:true})` and `{headless:false}` both loaded a page
+from a `127.0.0.1` Node server and read JS output (`js-2`). The same `PLAYWRIGHT_BROWSERS_PATH` must be
+set at install and at run time.

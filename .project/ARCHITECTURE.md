@@ -1698,12 +1698,16 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   brings its own implementation behind the same interface.
 - `ListenManagement`/`DialManagement`: the Unix socket above; a refused
   dial is `ErrNotPermitted` too.
-- `Installer.Install(dev)` exists for the dev profile only (the package
-  installs the release files): `scripts/dev-setup.sh`, run once with
-  `sudo`, calls `hlabd install --dev`, which writes
+- No `Installer` on Linux: the package installs the release files, and
+  for the dev profile `scripts/dev-setup.sh`, run once with `sudo`,
+  writes everything itself and needs no built program:
   `hlabd-dev.service` pointing at `bin/hlabd` of the working copy, the
-  group `hlab-dev` with the calling user as member, its polkit rule and
-  the folders of the dev profile.
+  group `hlab-dev` with the calling user as member, its polkit rule, the
+  folders of the dev profile, and `/etc/sudoers.d/hlab-dev`, which lets
+  members of `hlab-dev` run `mount -t cifs` and `umount` below
+  `/run/hlab-dev/mnt` without a password, for the end-to-end test of
+  LHOST-10 only. Phase 31 delivers the script; the user runs it before
+  phase 32. `scripts/dev-setup.sh --remove` takes all of it away again.
 - `hlabd uninstall-cleanup` on Linux: stop the unit, restore
   `hostnet-restore.json`, remove the trust anchor, `hostnet.Down`, end
   and remove the profile's VMs and bridge, remove `/run/hlab`; with
@@ -1716,8 +1720,15 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   menu; windows open where the compositor places them (Wayland does not
   let a program position them); single instance and file dialogs come
   from Wails (session D-Bus, desktop portal). Icons are PNG on Linux.
-- `internal/bridge` takes the console origin from the running webview
-  instead of a constant.
+- `internal/bridge` takes the console origin per platform instead of
+  one constant: the webview's origin is `wails://localhost` on Linux and
+  `wails.localhost` on Windows (E59). The check compares the whole
+  origin, scheme included, so a browser page on `http://localhost` is
+  not let in.
+- Build: plain `go build` with cgo and no build tags (GTK4 and WebKitGTK
+  6.0 are the default of the pinned Wails version); `main.go`, the
+  icons (`.ico` on Windows) and the WebView2 options are the parts of
+  `cmd/hlab-tray` that are per platform today (E59).
 - Tests: the frontend runs in Playwright's Chromium against
   `hlab-tray-e2e`, the test build of the tray that already exists, which
   on Linux serves the frontend and the bridge calls on a loopback port
@@ -1729,8 +1740,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 
 - One package `hlab`, `PKGBUILD` and `hlab.install` in `packaging/arch/`,
   packaging the binaries `task build` made; `task package` runs
-  `makepkg`. Depends on `qemu-system-x86`, `qemu-img`, `gtk4`,
-  `webkitgtk-6.0`, `polkit`.
+  `makepkg`. Depends on `qemu-system-x86`, `qemu-img`, `edk2-ovmf`,
+  `gtk4`, `webkitgtk-6.0`, `libx11` (Wails links it also under
+  Wayland, E59), `polkit`.
 - Files: `/usr/bin/{hlab,hlabd,hlab-tray}`, `/usr/lib/hlab/hlab-agent`,
   `/usr/share/hlab/catalog/`, the unit, the polkit rule,
   `/usr/lib/sysusers.d/hlab.conf` (group `hlab`),
