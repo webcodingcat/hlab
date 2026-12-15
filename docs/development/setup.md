@@ -41,6 +41,49 @@ storage box tests also `rsync`, `borgbackup`, `smbclient` and `lftp`
 
 Internet access for image, ISO, package and OpenAPI downloads.
 
+## Linux development machine
+
+This section is for CachyOS or Arch Linux, x86-64. In this version the
+programs build and lint on Linux, but the cloud does not run there yet:
+`hlabd` cannot start it and `hlab cloud start` reports that. The
+end-to-end tests and the installers need the Windows host above.
+
+Install the packages: `qemu-system-x86`, `qemu-img`, `edk2-ovmf`, `gtk4`,
+`webkitgtk-6.0`, `libx11`, `polkit`, `base-devel`, `go`, `nodejs`, `npm`,
+`go-task`, `golangci-lint`, `github-cli`, `hcloud`, `opentofu`,
+`ansible-core` with the collection `hetzner.hcloud`, `rsync`, `borg`,
+`smbclient`, `cifs-utils` and `lftp`. `/dev/kvm` must be usable. Arch
+installs Task as `go-task`; put a link `task` on the `PATH`. Then build
+as in [Build and test](build-and-test.md#build).
+
+Once per machine, run the development setup from your own account with
+`sudo`:
+
+```
+sudo scripts/dev-setup.sh
+```
+
+It writes
+
+- the system group `hlab-dev` and adds your account to it,
+- the unit `/etc/systemd/system/hlabd-dev.service`, which runs
+  `bin/hlabd` of this working copy,
+- a polkit rule that lets the group start, stop and restart that unit
+  without a password,
+- the folders `/etc/hlab-dev`, `/var/lib/hlab-dev` and `/var/log/hlab-dev`
+  and, through tmpfiles, `/run/hlab-dev` with `mnt/` below it,
+- a sudoers rule that lets the group mount and unmount SMB shares below
+  `/run/hlab-dev/mnt`.
+
+Log out and in again so that your account is in the group. To remove
+everything it wrote, unmounting what is mounted, run
+`sudo scripts/dev-setup.sh --remove`; a folder that is not empty stays and
+is named.
+
+**Security:** as on Windows, the unit runs a program from a folder your
+account can write to, with root rights. Do this on a development machine
+only.
+
 ## Build
 
 Clone the repository and build, in a normal terminal in its root:
