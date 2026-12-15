@@ -50,15 +50,20 @@ Internet access for image, ISO, package and OpenAPI downloads.
 ## Linux development machine
 
 This section is for CachyOS or Arch Linux, x86-64. In this version the
-programs build and lint on Linux, but the cloud does not run there yet:
-`hlabd` cannot start it and `hlab cloud start` reports that. The
-end-to-end tests and the installers need the Windows host above.
+programs build and lint on Linux and the cloud starts and stops there with
+QEMU/KVM: `hlab cloud start` boots the appliance and the servers as QEMU
+processes that `hlabd` owns, joins them to a bridge and a veth pair on the
+host, and adds the cloud's names to systemd-resolved. Several functions
+still answer "not available on Linux yet" (see
+[Linux host](../deviations.md#linux-host)). The installers need the Windows
+host above.
 
 Install the packages: `qemu-system-x86`, `qemu-img`, `edk2-ovmf`, `gtk4`,
 `webkitgtk-6.0`, `libx11`, `polkit`, `base-devel`, `go`, `nodejs`, `npm`,
 `go-task`, `golangci-lint`, `github-cli`, `hcloud`, `opentofu`,
 `ansible-core` with the collection `hetzner.hcloud`, `rsync`, `borg`,
-`smbclient`, `cifs-utils` and `lftp`. `/dev/kvm` must be usable. Arch
+`smbclient`, `cifs-utils` and `lftp`. `/dev/kvm` should be usable; without it the cloud still starts, but
+the VMs run in slow emulation. Arch
 installs Task as `go-task`; put a link `task` on the `PATH`. Then build
 as in [Build and test](build-and-test.md#build).
 
@@ -81,7 +86,13 @@ It writes
 - a sudoers rule that lets the group mount and unmount SMB shares below
   `/run/hlab-dev/mnt`.
 
-Log out and in again so that your account is in the group. To remove
+Log out and in again so that your account is in the group. After that
+`bin/hlab cloud start` and `bin/hlab cloud stop` work without `sudo`; the
+first start downloads the Debian image of the appliance and can take
+several minutes. A start with something missing (QEMU, UEFI firmware,
+`/dev/net/tun`, bridge VLAN filtering or nftables for bridges in the
+kernel, a host address or route inside the public range, or the other
+profile's cloud running) is refused with one line per item. To remove
 everything it wrote, unmounting what is mounted, run
 `sudo scripts/dev-setup.sh --remove`; a folder that is not empty stays and
 is named.
