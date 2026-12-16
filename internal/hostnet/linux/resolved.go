@@ -65,11 +65,8 @@ const (
 
 type dbusResolver struct{ conn *dbus.Conn }
 
-// newDBusResolver returns the resolver when resolve1 is on the system bus.
+// newDBusResolver connects to resolve1 on the system bus.
 func newDBusResolver() (Resolver, bool) {
-	if !busHasOwner(resolveName) {
-		return nil, false
-	}
 	conn, err := dbus.SystemBus()
 	if err != nil {
 		return nil, false

@@ -39,9 +39,6 @@ type ResolverFacts struct {
 // DetectMode picks the first mode that applies: resolved, networkmanager,
 // resolvconf, direct.
 func DetectMode(f ResolverFacts) Mode {
-	if f.ResolvConf == nil && f.LinkTarget == "" {
-		return ModeDirect
-	}
 	if f.ResolvedOnBus && IsResolvedStub(f.ResolvConf, f.LinkTarget) {
 		return ModeResolved
 	}
