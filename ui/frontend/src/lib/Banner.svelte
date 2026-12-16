@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CircleAlert } from "@lucide/svelte";
   import Button from "./Button.svelte";
+  import CopyField from "./CopyField.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import { showError } from "./toast";
   import { cloud, startCloud } from "../state";
@@ -22,6 +23,12 @@
   <div class="banner" role="alert">
     <CircleAlert size={16} aria-hidden="true" />
     <span>Connection to the cloud service lost. Retrying.</span>
+  </div>
+{:else if $cloud.state === "not_in_group"}
+  <div class="banner" role="alert">
+    <CircleAlert size={16} aria-hidden="true" />
+    <span class="text">Your user is not in the group {$cloud.group}. Run this command, then log in again.</span>
+    <CopyField value={$cloud.join_command ?? ""} label="command" />
   </div>
 {:else if $cloud.state === "refused" && $cloud.refused}
   <div class="banner" role="alert">

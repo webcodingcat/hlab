@@ -16,9 +16,11 @@ export type Problem = { code: string; message: string; fatal: boolean };
 
 /** CloudState mirrors bridge.State. */
 export type CloudState = {
-  state: "" | "stopped" | "starting" | "running" | "stopping" | "refused";
+  state: "" | "stopped" | "starting" | "running" | "stopping" | "refused" | "not_in_group";
   problems: Problem[];
   refused?: Problem;
+  group?: string; // with not_in_group
+  join_command?: string; // with not_in_group
   error?: string;
   connection_lost: boolean;
   version?: string;
