@@ -204,5 +204,26 @@ func (p *Platform) SetDiskIOPS(ctx context.Context, vm, path string, max int) er
 	return nil
 }
 
-// CompactDisk does nothing: qcow2 stays thin.
-func (p *Platform) CompactDisk(ctx context.Context, path string) error { return nil }
+// CompactDisk rewrites the detached disk path without its unused clusters
+// and empty L2 tables (the fstrim of the guest leaves them), through a
+// temporary file that is renamed at the end.
+func (p *Platform) CompactDisk(ctx context.Context, path string) error {
+	size, err := p.virtualSize(ctx, path)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	args := []string{"convert", "-f", "qcow2", "-O", "qcow2"}
+	if size >= hugeDisk {
+		args = append(args, "-o", "cluster_size=2M")
+	}
+	if err := p.qemuImg(ctx, append(args, path, tmp)...); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
