@@ -61,6 +61,9 @@ storage box unreachable, to test how your setup copes.
   WSL2 ansible-core 2.22.0 with hcloud-python 2.27.0 and the collection
   hetzner.hcloud 7.2.0:
   `uv tool install ansible-core==2.22.0 --with hcloud==2.27.0` and
+  `ansible-galaxy collection install hetzner.hcloud:==7.2.0`. On Linux
+  Ansible runs natively, not in WSL2: install `ansible-core` and
+  `python-hcloud` with pacman, then the collection with
   `ansible-galaxy collection install hetzner.hcloud:==7.2.0`.
 - Internet access: HLab downloads system images, ISOs and packages when it
   first needs them.

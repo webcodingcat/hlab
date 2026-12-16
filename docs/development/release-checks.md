@@ -2,10 +2,11 @@
 
 Before a milestone is released, HLab is checked on Windows machines that
 look like a user's: a fresh Windows 11 Pro without the history of the
-development machine. Two Hyper-V VMs on the development machine serve for
-this. Each has nested virtualization on, so HLab can run its own VMs
-inside it. This guide says how to set them up with the repository's
-scripts and what runs in which.
+development machine, and a fresh CachyOS for the Linux package. Three
+Hyper-V VMs on the Windows machine serve for this. Each has nested
+virtualization on, so HLab can run its own VMs inside it. This guide says
+how to set up the two Windows VMs with the repository's scripts, how to
+set up the Linux VM by hand, and what runs in which.
 
 ## What runs where
 
@@ -14,6 +15,7 @@ scripts and what runs in which.
 | Development machine | `task e2e` in full against the dev service ([Build and test](build-and-test.md#end-to-end-tests)) | the developer, in a normal terminal |
 | Development test VM | `task e2e:elevated`, the [elevated installer suite](build-and-test.md#elevated-installer-suite) (INST-01, INST-04, INST-05, INST-06) | the developer, in an administrator terminal in the VM |
 | User test VM | the manual checks a user goes through: installing with the setup program, the tray console, shutting down, uninstalling | the developer, by hand, as a user would |
+| Linux test VM | the manual checks of the Arch package on CachyOS with KDE Plasma: installing, the tray, window and console, shutting down, removing ([Linux test VM](#linux-test-vm)) | the developer, by hand, as a user would |
 
 The development test VM comes first: its suite installs, updates and
 uninstalls the release automatically, so the user test VM only sees setup
@@ -667,6 +669,195 @@ data disk, so the drive gets the space back.
   Every line of step 3 ends in `False` and no shortcut is listed. Hyper-V
   Manager shows no VM `hlab-appliance`, `hlab-storage` or `hlab-server-<n>`,
   and no switch `hlab`.
+
+## Linux test VM
+
+The Linux test VM is a third Hyper-V VM on the Windows machine with a
+fresh CachyOS and KDE Plasma. It runs the manual checks of the Arch
+package that no script can do: the tray icon, the window and the console
+on a real desktop, and shutting the machine down. There is no script for
+it; create it by hand once and keep its checkpoint `fresh`. Nothing of
+the Windows VMs is needed, except a Linux development machine (a
+CachyOS or Arch machine with the repository, where `task package` runs;
+a VM on the same Hyper-V host will do) to build the package.
+
+### Create the VM
+
+In an administrator PowerShell on the Windows host:
+
+```powershell
+$name = 'release-check-linux'
+New-VM -Name $name -Generation 2 -MemoryStartupBytes 8GB -NewVHDPath "C:\VMs\$name.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch'
+Set-VM -Name $name -StaticMemory -ProcessorCount 4 -AutomaticCheckpointsEnabled $false
+Set-VMFirmware -VMName $name -EnableSecureBoot Off
+Set-VMProcessor -VMName $name -ExposeVirtualizationExtensions $true
+Set-VMVideo -VMName $name -HorizontalResolution 1920 -VerticalResolution 1080 -ResolutionType Single
+Get-VM -Name $name | Select-Object Name, Version
+```
+
+Do all of it while the VM is off; `ExposeVirtualizationExtensions` only
+takes effect then. On an AMD host the nested virtualization needs the VM
+configuration version 9.3 or higher. If `Version` is lower, run
+`Update-VMVersion -Name $name` (the VM must be off; the step cannot be
+undone). Static memory is a precaution, as for the Windows VMs.
+
+Download the desktop ISO from <https://mirror.cachyos.org/ISO/desktop/>
+(the newest folder), together with its `.iso.sha256` file, and compare:
+
+```powershell
+certUtil -hashfile .\cachyos-desktop-linux-<date>.iso SHA256
+Get-Content .\cachyos-desktop-linux-<date>.iso.sha256
+```
+
+The two hashes must be the same; if not, download the ISO again. Attach
+the ISO and start the VM:
+
+```powershell
+Add-VMDvdDrive -VMName $name -Path C:\VMs\cachyos-desktop-linux-<date>.iso
+Set-VMFirmware -VMName $name -FirstBootDevice (Get-VMDvdDrive -VMName $name)
+Start-VM -Name $name
+vmconnect.exe localhost $name
+```
+
+In the installer choose KDE Plasma as the one desktop and keep the
+default bootloader. The VM needs internet access during the installation.
+When it is done, restart, remove the ISO (`Remove-VMDvdDrive`) and sign in.
+
+### First boot checks
+
+The installer and the guest were not tested for these points; check each
+one before the first check run. In a terminal in the VM:
+
+| Check | Command | Expected | Otherwise |
+|---|---|---|---|
+| Session type | `echo $XDG_SESSION_TYPE` | `wayland` | The tray, window and console check cannot be done; note it in the result and skip it. |
+| KVM | `ls -l /dev/kvm` and `lscpu \| grep -i virtualization` | the device exists; `lscpu` names `VT-x` or `AMD-V` | The VM settings are wrong: shut down, check `ExposeVirtualizationExtensions` and the configuration version, start again. |
+| Firewall | `sudo ufw status` | `inactive`, or a rule that allows `22/tcp` | `sudo ufw allow ssh` |
+| SSH server | `systemctl status sshd` | `active (running)` | `sudo systemctl enable --now sshd` |
+| Reach | `ip -4 a` in the test VM; `ping <address>` from the development machine | replies | The two VMs are not on one switch or the firewall blocks them; fix before going on. |
+
+`Copy-VMFile` is not used for this VM: the guest has no service for it
+without extra work. The package goes over `scp` from the development
+machine instead (see below).
+
+Shut the VM down (`Stop-VM`, never `Save-VM`) and take the checkpoint:
+
+```powershell
+Checkpoint-VM -Name 'release-check-linux' -SnapshotName 'fresh'
+```
+
+To start a run again, shut the VM down and
+`Restore-VMCheckpoint -VMName 'release-check-linux' -Name 'fresh' -Confirm:$false`.
+
+### Copy the package in
+
+On the Linux development machine, in the repository:
+
+```
+task package
+```
+
+The last line, `built <path>`, names `bin/hlab-0.0.0-1-x86_64.pkg.tar.zst`.
+One version is enough: the update has its own test. Start the test VM,
+find its address with `ip -4 a` and copy the package:
+
+```
+scp bin/hlab-0.0.0-1-x86_64.pkg.tar.zst <user>@<address>:
+```
+
+### The Linux checks in order
+
+Each check says where it starts, what it needs, its steps and what you
+should see. Run them in this order.
+
+1. [Install](#install-the-package-linux)
+2. [Tray, window and console](#tray-window-and-console-on-plasma-lui-04)
+3. [Shutdown with a running cloud](#shutdown-with-a-running-cloud-llife-05)
+4. [Remove](#remove-the-package-linux)
+
+### Install the package (Linux)
+
+- Start: a terminal in the Plasma session of the Linux test VM, in the
+  folder with the package.
+- Setup: no HLab installed (a fresh VM).
+- Steps:
+  1. `sudo pacman -U hlab-0.0.0-1-x86_64.pkg.tar.zst`
+  2. Read the text pacman prints at the end.
+  3. `hlab cloud status`
+  4. `sudo usermod -aG hlab $USER`, then log out of Plasma and in again.
+  5. `id` and `hlab cloud status`
+- Expected: pacman prints "Add your user to the group hlab and log in
+  again: sudo usermod -aG hlab $USER". Before step 4, `hlab` says
+  `hlab: you are not in the group hlab; run `sudo usermod -aG hlab <user>`
+  and log in again`. After the new login, `id` lists `hlab` and
+  `hlab cloud status` shows `state: stopped`.
+
+### Tray, window and console on Plasma (LUI-04)
+
+- Start: the application launcher of Plasma.
+- Setup: the group `hlab` joined and the new login done. Start the cloud
+  in a terminal with `hlab cloud start` and wait until `hlab cloud status`
+  says `state: running`; the first start takes several minutes.
+  Create a project with one server (`hlab` and the window both can; the
+  window is simpler).
+- Steps:
+  1. Type `HLab` into the launcher and open the menu entry "HLab".
+  2. Look at the tray icon in light and dark Plasma theme (System
+     Settings > Colors & Themes) and hover over it.
+  3. Open its menu: the status line, "Open HLab", "Stop cloud" or "Start
+     cloud", "Quit".
+  4. Choose "Stop cloud", watch icon and tooltip, then "Start cloud".
+  5. Click the icon: the window opens. Put another window over it and
+     click the icon again.
+  6. Look at the window's icon in the window title and in the task
+     manager.
+  7. Go through every view of the window.
+  8. In the project, choose "Console" in the server's actions menu; type
+     in the console and use the mouse.
+  9. Close the window, then choose "Quit" in the tray menu.
+- Expected: the entry "HLab" has the HLab icon and opens the tray. The tray
+  icon is sharp on both themes; tooltip and menu text follow the state of
+  the cloud. The window comes to the front on the second click. Its title
+  bar and the task manager show the HLab icon, not Plasma's generic one.
+  Every view works. The console shows the server's screen and takes keys
+  and mouse. Plasma decides where windows open. After "Quit" the tray icon
+  is gone and `hlab cloud status` still says `running`.
+
+### Shutdown with a running cloud (LLIFE-05)
+
+- Start: a terminal in the Linux test VM.
+- Setup: `stop_behaviour = "save"` in `/etc/hlab/settings.toml` (the
+  default; the file may not mention it). A running cloud with one running
+  server, as left by the check above.
+- Steps:
+  1. Shut the machine down from the Plasma menu (or `systemctl poweroff`)
+     while the cloud runs.
+  2. Start the VM and sign in. Run `hlab cloud status`.
+  3. `journalctl -b -1 -u hlabd` and read the last lines.
+  4. `hlab cloud start`, then `hcloud server list` (with the context of
+     the project).
+  5. Optional: set `stop_behaviour = "shutdown"` in the file with
+     `sudoedit /etc/hlab/settings.toml` and repeat steps 1 to 4.
+- Expected: the shutdown waits for HLab and does not hang. The log of the
+  previous boot ends with `cloud stopped` and has no `cloud stopped with
+  errors`. After the restart `hlab cloud status` says `state: stopped`;
+  the cloud does not start by itself. With `save` the server runs again
+  after the start and keeps its state; with `shutdown` it is `off`.
+
+### Remove the package (Linux)
+
+- Start: a terminal in the Linux test VM.
+- Setup: HLab installed, the cloud running (start it if not).
+- Steps:
+  1. `sudo pacman -R hlab`
+  2. Read the text it prints at the end.
+  3. Run the printed `sudo rm -rf` command as your own user.
+  4. `sudo find / -xdev -iname '*hlab*' -not -path '/proc/*' 2>/dev/null`
+     and `getent group hlab`
+- Expected: the removal stops the cloud and deletes its VMs and bridge
+  before it removes the files, and prints "To delete the kept settings,
+  state and logs of HLab, run:" with one `sudo rm -rf` command. After that
+  command the `find` lists nothing, and only the group `hlab` stays.
 
 ## Reading the documentation
 
