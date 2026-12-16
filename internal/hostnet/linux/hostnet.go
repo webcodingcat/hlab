@@ -29,9 +29,6 @@ type Options struct {
 	Resolver   Resolver // nil: D-Bus, when IsResolvedStub and resolve1 is on the bus
 	NFT        qemu.NFT // nil: nftables.New()
 	ResolvConf string   // "" = /etc/resolv.conf
-
-	AnchorDir   string                          // "" = /etc/ca-certificates/trust-source/anchors
-	UpdateTrust func(ctx context.Context) error // nil: runs update-ca-trust
 }
 
 // HostNet implements hostnet.HostNet for Linux.
