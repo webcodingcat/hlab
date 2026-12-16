@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-16 Backlog phase B5
+
+- Type: change
+- Phase: change
+- What: the user took the two backlog items about 423 `locked` (client rows under load, the automatic daily backup) into phase B5 after phase 38; SRV-13 now says that an automatic backup never makes a user's command fail.
+- Why: both can hit normal work, and a fix after the user's Windows run would mean running it twice.
+- Cost of change: low
+
 ## 2026-12-16 LCLI rows reuse the milestone 1 client test names
 
 - Type: decision

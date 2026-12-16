@@ -71,7 +71,7 @@ resource types.
 - SRV-10 reset root password sets a new root password on a running server that works for SSH login (goal 2) [e2e]
 - SRV-11 enable rescue boots a Linux rescue system that does not run from the server disk, with the given SSH keys and the returned root password; the server disk stays `/dev/sda`; after disable and reboot the installed system runs (goal 2) [e2e]
 - SRV-12 create image (snapshot) stores the server's disk as an image; a server created from it boots with the same content (goal 2) [e2e]
-- SRV-13 a server with backups enabled gets one backup per day while the cloud runs; the oldest beyond 7 is deleted (goal 2) [unit]
+- SRV-13 a server with backups enabled gets one backup per day while the cloud runs; the oldest beyond 7 is deleted; a command of the user is not refused with `locked` because such an automatic backup runs (goal 2) [unit]
 - SRV-14 create image with type backup creates a manual backup of a server with backups enabled (goal 2) [unit]
 - SRV-15 attach ISO inserts the ISO into the server's virtual DVD drive and the server boots from it after reset; detach ISO removes it (goal 2) [e2e]
 - SRV-16 deleting a server removes its VM and disk and releases its IPs, except primary IPs with `auto_delete` false (goal 4) [e2e]
