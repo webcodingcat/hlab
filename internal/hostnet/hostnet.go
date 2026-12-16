@@ -50,7 +50,6 @@ const (
 	// Linux host prerequisites.
 	ProblemQEMUMissing          = "qemu_missing"           // fatal
 	ProblemQEMUImgMissing       = "qemu_img_missing"       // fatal
-	ProblemFirmwareMissing      = "firmware_missing"       // fatal
 	ProblemKernelFeatureMissing = "kernel_feature_missing" // fatal, one per feature
 	ProblemNamesNotResolved     = "names_not_resolved"     // not fatal: no systemd-resolved
 )

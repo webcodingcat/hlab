@@ -109,7 +109,7 @@ func (p *Platform) launch(ctx context.Context, name string, d VMDef, dir string,
 		return perr(platform.Failed, "Power", err)
 	}
 	defer func() { _ = logf.Close() }()
-	args := CommandLine(d, dir, p.fw, vhostErr == nil)
+	args := CommandLine(d, dir, vhostErr == nil)
 	if incoming {
 		args = append(args, "-incoming", "defer")
 	}

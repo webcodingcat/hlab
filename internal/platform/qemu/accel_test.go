@@ -54,19 +54,9 @@ func testAccel(t *testing.T) {
 	})
 
 	t.Run("start of a kvm VM with UseKVM(false)", func(t *testing.T) {
-		fwDir := t.TempDir()
-		code, vars := filepath.Join(fwDir, "OVMF_CODE.4m.fd"), filepath.Join(fwDir, "OVMF_VARS.4m.fd")
-		for _, f := range []string{code, vars} {
-			if err := os.WriteFile(f, []byte(filepath.Base(f)), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		writeDescriptor(t, fwDir, descriptor{file: "60-edk2-ovmf-x86_64-4m.json", device: "flash", code: code, vars: vars,
-			machines: []string{"pc-q35-*"}, features: []string{"acpi-s3"}})
-
 		data := t.TempDir()
 		argsFile := filepath.Join(t.TempDir(), "args")
-		p, err := New(Options{DataDir: data, Tag: "hlabdev", FirmwareDir: fwDir, QEMU: fakeQEMU(t, argsFile)})
+		p, err := New(Options{DataDir: data, Tag: "hlabdev", QEMU: fakeQEMU(t, argsFile)})
 		if err != nil {
 			t.Fatalf("New: %v", err)
 		}
@@ -79,9 +69,6 @@ func testAccel(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := WriteVMDef(vmDir, d); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(VarsPath(vmDir), []byte("vars"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 

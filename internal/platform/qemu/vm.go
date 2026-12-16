@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,8 +48,7 @@ func (p *Platform) qemuVersion() string {
 	return ""
 }
 
-// CreateVM makes the VM's folder with its own copy of the firmware
-// variables and vm.json; the accelerator is chosen at each start.
+// CreateVM makes the VM's folder with vm.json; the accelerator is chosen at each start.
 func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 	dir := p.vmDir(spec.Name)
 	if _, err := os.Stat(dir); err == nil {
@@ -63,9 +61,6 @@ func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 		_ = os.RemoveAll(dir)
 		return perr(platform.Failed, "CreateVM", err)
 	}
-	if err := copyFile(p.fw.VarsTemplate, VarsPath(dir)); err != nil {
-		return fail(err)
-	}
 	d := VMDef{
 		Name: spec.Name, Machine: MachineType,
 		QEMUVersion: p.qemuVersion(), CPUs: spec.CPUs, MemoryMB: spec.MemoryMB, UserNet: spec.UserNet,
@@ -74,23 +69,6 @@ func (p *Platform) CreateVM(ctx context.Context, spec platform.VMSpec) error {
 		return fail(err)
 	}
 	return nil
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
-		return err
-	}
-	return out.Close()
 }
 
 // SetVM changes CPUs and memory of a stopped VM.

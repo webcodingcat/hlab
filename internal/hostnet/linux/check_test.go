@@ -8,7 +8,6 @@ import (
 
 	"github.com/webcodingcat/hlab/internal/hostnet"
 	hlinux "github.com/webcodingcat/hlab/internal/hostnet/linux"
-	"github.com/webcodingcat/hlab/internal/platform/qemu"
 )
 
 // present is a probe of a host that has every prerequisite.
@@ -33,7 +32,6 @@ func TestCheck(t *testing.T) {
 	t.Run("LHOST_03", func(t *testing.T) {
 		qemuMissing := wantProblem{hostnet.ProblemQEMUMissing, []string{"qemu-system-x86_64", "qemu-system-x86"}}
 		imgMissing := wantProblem{hostnet.ProblemQEMUImgMissing, []string{"qemu-img"}}
-		fwMissing := wantProblem{hostnet.ProblemFirmwareMissing, []string{"edk2-ovmf"}}
 		tunMissing := wantProblem{hostnet.ProblemKernelFeatureMissing, []string{"/dev/net/tun", "CONFIG_TUN"}}
 		vlanMissing := wantProblem{hostnet.ProblemKernelFeatureMissing, []string{"CONFIG_BRIDGE_VLAN_FILTERING"}}
 		nftMissing := wantProblem{hostnet.ProblemKernelFeatureMissing, []string{"CONFIG_NF_TABLES_BRIDGE"}}
@@ -46,7 +44,6 @@ func TestCheck(t *testing.T) {
 			{"all present", func(*hlinux.Probe) {}, nil},
 			{"qemu missing", func(p *hlinux.Probe) { p.QEMU = false }, []wantProblem{qemuMissing}},
 			{"qemu-img missing", func(p *hlinux.Probe) { p.QEMUImg = false }, []wantProblem{imgMissing}},
-			{"firmware missing", func(p *hlinux.Probe) { p.FirmwareErr = qemu.ErrNoFirmware }, []wantProblem{fwMissing}},
 			{"tun missing", func(p *hlinux.Probe) { p.Tun = false }, []wantProblem{tunMissing}},
 			{"bridge vlan filtering missing", func(p *hlinux.Probe) { p.BridgeVLAN = hlinux.FeatureMissing }, []wantProblem{vlanMissing}},
 			{"nftables bridge missing", func(p *hlinux.Probe) { p.NFTBridge = hlinux.FeatureMissing }, []wantProblem{nftMissing}},

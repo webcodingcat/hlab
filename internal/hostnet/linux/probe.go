@@ -20,13 +20,12 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/webcodingcat/hlab/internal/hostnet"
-	"github.com/webcodingcat/hlab/internal/platform/qemu"
 	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/sysint"
 	syslinux "github.com/webcodingcat/hlab/internal/sysint/linux"
 )
 
-// ReadProbe fills Probe from the host: PATH, the firmware directory,
+// ReadProbe fills Probe from the host: PATH,
 // /dev/net/tun, the kernel config, a throwaway bridge and table (as root,
 // only when the config does not decide), netlink addresses and routes, and
 // the other profile's unit.
@@ -36,7 +35,6 @@ func ReadProbe(ctx context.Context, cfg hostnet.Config, tag string) Probe {
 	p.QEMU = err == nil
 	_, err = exec.LookPath("qemu-img")
 	p.QEMUImg = err == nil
-	_, p.FirmwareErr = qemu.FindFirmware("/usr/share/qemu/firmware")
 	var st unix.Stat_t
 	p.Tun = unix.Stat("/dev/net/tun", &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFCHR
 

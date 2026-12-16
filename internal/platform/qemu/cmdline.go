@@ -19,9 +19,6 @@ const (
 	UserNetMAC = "02:48:4c:00:00:03"
 )
 
-// VarsPath is the VM's own copy of the firmware variables.
-func VarsPath(dir string) string { return filepath.Join(dir, "OVMF_VARS.fd") }
-
 // volumeID is the volume ID in the last 6 bytes of a page83 identity.
 func volumeID(p [16]byte) uint64 {
 	return binary.BigEndian.Uint64(append([]byte{0, 0}, p[10:]...))
@@ -53,10 +50,10 @@ func page83(id int64) [16]byte {
 
 // CommandLine builds the QEMU arguments (without the binary) from d: -machine
 // <Machine>,accel=<Accel> -cpu <CPU> -nodefaults -display none -S, COM1 on a
-// null backend, two pflash drives (code copy, per-VM VARS), QMP over -object
+// null backend, no firmware drive (q35 without pflash boots QEMU's SeaBIOS), QMP over -object
 // monitor-qmp on <dir>/qmp.sock, root ports, virtio-scsi, devices of d,
 // -netdev user for UserNet, pid file.
-func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
+func CommandLine(d VMDef, dir string, vhost bool) []string {
 	a := []string{
 		"-name", d.Name,
 		"-machine", d.Machine + ",accel=" + d.Accel + ",smm=off",
@@ -69,8 +66,6 @@ func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 		// has COM1 for the same reason).
 		"-serial", "null",
 		"-pidfile", filepath.Join(dir, "qemu.pid"),
-		"-drive", "if=pflash,unit=0,format=raw,readonly=on,file=" + fw.Code,
-		"-drive", "if=pflash,unit=1,format=raw,file=" + VarsPath(dir),
 		"-chardev", "socket,id=qmp0,path=" + filepath.Join(dir, "qmp.sock") + ",server=on,wait=off",
 		"-object", "monitor-qmp,id=mon0,chardev=qmp0",
 	}

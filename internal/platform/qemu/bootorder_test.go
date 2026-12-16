@@ -45,9 +45,9 @@ func testBootOrder(t *testing.T) {
 			}
 			dir := t.TempDir()
 			d.Boot = tc.old
-			cur := bootIndexes(t, CommandLine(d, dir, testFW, false))
+			cur := bootIndexes(t, CommandLine(d, dir, false))
 			d.Boot = tc.new
-			want := bootIndexes(t, CommandLine(d, dir, testFW, false))
+			want := bootIndexes(t, CommandLine(d, dir, false))
 
 			d.Boot = tc.old
 			steps := BootIndexSteps(d, tc.old, tc.new)

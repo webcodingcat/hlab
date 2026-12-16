@@ -54,11 +54,6 @@ func TestQEMU(t *testing.T) {
 	t.Run("LLIFE_04", testSaveState)
 	t.Run("LHOST_11", testLegacyBIOS)
 	t.Run("LHOST_01", func(t *testing.T) {
-		fw := Firmware{
-			Descriptor:   "/usr/share/qemu/firmware/60-edk2-ovmf-x86_64-4m.json",
-			Code:         "/var/lib/hlab/firmware/0123abcd-OVMF_CODE.4m.fd",
-			VarsTemplate: "/usr/share/edk2/x64/OVMF_VARS.4m.fd",
-		}
 		cases := []struct {
 			name    string
 			accel   string
@@ -75,7 +70,7 @@ func TestQEMU(t *testing.T) {
 					Name: "hlabdev-srv-1", Machine: MachineType, Accel: tc.accel, CPU: tc.cpu,
 					QEMUVersion: "11.1.4", CPUs: 2, MemoryMB: 2048, UserNet: tc.userNet,
 				}
-				args := CommandLine(d, dir, fw, false)
+				args := CommandLine(d, dir, false)
 				t.Logf("args: %q", args)
 
 				m := values(args, "-machine")
@@ -115,35 +110,6 @@ func TestQEMU(t *testing.T) {
 				sock := filepath.Join(dir, "qmp.sock")
 				if !strings.Contains(strings.Join(args, " "), "path="+sock) {
 					t.Errorf("QMP socket %s not on the command line", sock)
-				}
-
-				// Two pflash drives: the firmware's code read-only, the VM's own VARS.
-				var flash []map[string]string
-				for _, v := range values(args, "-drive") {
-					if _, kv := props("x," + v); kv["if"] == "pflash" {
-						flash = append(flash, kv)
-					}
-				}
-				if len(flash) != 2 {
-					t.Fatalf("%d pflash drives; want 2", len(flash))
-				}
-				codeRO, vmVars := false, false
-				for _, kv := range flash {
-					switch {
-					case kv["file"] == fw.Code:
-						codeRO = kv["readonly"] == "on"
-					case filepath.Dir(kv["file"]) == dir:
-						vmVars = kv["readonly"] != "on"
-					}
-				}
-				if !codeRO {
-					t.Errorf("no read-only pflash drive of %s: %v", fw.Code, flash)
-				}
-				if !vmVars {
-					t.Errorf("no writable pflash drive of a VARS file in %s: %v", dir, flash)
-				}
-				if strings.Contains(strings.Join(args, " "), fw.VarsTemplate) {
-					t.Errorf("the VARS template %s is used directly, not a copy per VM", fw.VarsTemplate)
 				}
 
 				user := false
@@ -187,12 +153,6 @@ func (d device) bootIndex(t *testing.T) int {
 		t.Fatalf("device %s %v: bootindex %q is no number", d.driver, d.kv, v)
 	}
 	return n
-}
-
-var testFW = Firmware{
-	Descriptor:   "/usr/share/qemu/firmware/60-edk2-ovmf-x86_64-4m.json",
-	Code:         "/var/lib/hlab/firmware/0123abcd-OVMF_CODE.4m.fd",
-	VarsTemplate: "/usr/share/edk2/x64/OVMF_VARS.4m.fd",
 }
 
 // baseDef is a VM definition without devices.
@@ -272,7 +232,7 @@ func testRescue(t *testing.T) {
 				d.Disks = append(d.Disks, DiskDev{ID: "d0", Path: "/data/servers/1.qcow2", LUN: 0})
 			}
 			d.Boot = tc.boot
-			args := CommandLine(d, t.TempDir(), testFW, false)
+			args := CommandLine(d, t.TempDir(), false)
 			t.Logf("args: %q", args)
 
 			dev := diskDevice(t, args, tc.disk.Path)
@@ -351,7 +311,7 @@ func testDVD(t *testing.T) {
 			d.Disks = []DiskDev{{ID: "d0", Path: "/data/servers/1.qcow2", LUN: 0}}
 			d.DVDs = tc.dvds
 			d.Boot = tc.boot
-			args := CommandLine(d, t.TempDir(), testFW, false)
+			args := CommandLine(d, t.TempDir(), false)
 			t.Logf("args: %q", args)
 
 			cd, ok := dvdAt(args, 1, 0)
