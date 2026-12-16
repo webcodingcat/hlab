@@ -29,6 +29,38 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-16 StartAside for actions that wait beside sibling actions
+
+- Type: decision
+- Phase: phase B5
+- What: a new `Manager.StartAside` answers `locked` only while a running action holds a refused resource as its own and waits behind actions that merely queue on it; `Start`, `StartAll` and `StartQueued` keep their checks.
+- Why: changing `StartQueued` for everyone would let zone-level actions queue behind record changes and change the Q19 refusals.
+- Cost of change: medium
+
+## 2026-12-16 Automatic backup is a background action
+
+- Type: decision
+- Phase: phase B5
+- What: the daily backup's `create_image` starts with `Manager.StartBackground`, which no lock check counts, and a user's command on the server waits behind the running backup instead of cancelling it; held resources and the background mark live in the manager's memory only.
+- Why: E114 measured 5 to 35 s per backup, within every client's wait (hcloud-go unlimited, Ansible about 2 min), and no schema change or cancel mechanism is needed.
+- Cost of change: low
+
+## 2026-12-16 Waiting beside siblings is limited to attachments, rDNS and IP creates
+
+- Type: decision
+- Phase: phase B5
+- What: network attach/detach/alias of servers and load balancers, server `change_dns_ptr`, and floating or primary IP creates with a server wait behind sibling actions; power, rebuild, change type, delete and a second network action of the same server or load balancer still answer `locked`.
+- Why: API-13 and Q19 keep refusing really conflicting commands, and research showed OpenTofu retries none or too few of the waiting resources.
+- Cost of change: low
+
+## 2026-12-16 B5 waiting tested by unit rows, proven end to end by the full run
+
+- Type: decision
+- Phase: phase B5
+- What: the new waiting gets unit rows under CLI-02 and SRV-13 and no new e2e rows; the existing client rows and the full Linux `task e2e` at the close are the end-to-end proof.
+- Why: this follows the earlier decisions on queue rows.
+- Cost of change: low
+
 ## 2026-12-16 Backlog phase B5
 
 - Type: change
