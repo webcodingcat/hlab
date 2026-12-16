@@ -315,7 +315,9 @@ differs from Windows in three points:
   the first; connect with the newest URL and password.
 
 The tray program runs on KDE Plasma under Wayland, with the same icon states,
-menu and window as on Windows. Other desktops are not tested. Your user must
+menu and window content as on Windows. It has no launcher entry yet, so you
+start `hlab-tray` from a terminal; Plasma places the window, and the window
+shows Plasma's generic icon instead of the HLab icon. Other desktops are not tested. Your user must
 be in the group `hlab` to read the logs and to save settings from the
 window.
 

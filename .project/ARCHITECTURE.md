@@ -687,8 +687,10 @@ Inside `hlabd` (Go packages under `internal/`):
   `Open(wssURL) (localURL string)` starts a loopback
   WebSocket proxy `ws://127.0.0.1:<port>/<random>` to the `wss_url` that
   checks the certificate against the hlab CA itself (`GET /ca.pem`) and
-  accepts the origin `wails.localhost`, so the window works while Windows
-  does not trust the CA (E22). The window loads noVNC with a dynamic
+  accepts the tray's origin `bridge.ConsoleOrigin` (per platform, scheme
+  included, see "Tray on Linux") plus the patterns in `ConsoleDeps.Origins`
+  (the e2e server build's `127.0.0.1:<port>`), so the window works while
+  the system does not trust the CA (E22). The window loads noVNC with a dynamic
   `import()`. Another Wails service `Windows` in `cmd/hlab-tray` with
   `OpenConsole(project string, id int64, name string) error` opens the
   window "Console: <name>" at the route
@@ -759,7 +761,8 @@ Inside `hlabd` (Go packages under `internal/`):
   dialogs. On Linux the four tray state icons are also written as 64 px
   PNG files and embedded there only (Wails accepts PNG only on Linux).
 - UI tests: `test/traylaunch` (`Build`, `Start`, `Stop`, `Done`, `Err`,
-  tray log) builds and starts the e2e tray for the UI e2e tests and for
+  tray log; on Linux also `BuildServer`, `StartServer`, `Launch`,
+  `Tray.URL`, `Tray.PID`) builds and starts the e2e tray for the UI e2e tests and for
   `task docs:screenshots`. Playwright Test connects over CDP to the real tray window of a
   build with tag `e2e`, which passes `--remote-debugging-port` (127.0.0.1)
   and a per-run user data folder from the launcher's environment variables
@@ -1804,7 +1807,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   not let in.
 - Build: plain `go build` with cgo and no build tags (GTK4 and WebKitGTK
   6.0 are the default of the pinned Wails version); `main.go`, the
-  icons (`.ico` on Windows) and the WebView2 options are the parts of
+  icons (`.ico` on Windows), the tray refresh and window raise
+  (`tray_linux.go`, `tray_windows.go`) and the WebView2 options are the parts of
   `cmd/hlab-tray` that are per platform today (E59).
 - Wails v3.1.0 workarounds on Linux: the tray label `HLab` is set before
   `Run` (the item's `Id` is fixed then); the menu is handed over again with

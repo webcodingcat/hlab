@@ -154,7 +154,8 @@ file dialog (`PickISOFile`) and therefore lives beside the window:
 - `Console.Open(wssURL)` ([internal/bridge/console.go](../../internal/bridge/console.go))
   starts a loopback WebSocket proxy for one connection and returns its
   `ws://127.0.0.1:<port>/<random>` URL. The proxy accepts only the origin
-  `wails.localhost` and dials the console trusting only the HLab CA,
+  `bridge.ConsoleOrigin` of the platform (scheme included) and the extra
+  `ConsoleDeps.Origins`, and dials the console trusting only the HLab CA,
   which it fetches through the management API, so the console window
   works while Windows does not trust the CA. `ConsoleOrigin` names the
   origin of the window per platform (`http://wails.localhost` on Windows,
