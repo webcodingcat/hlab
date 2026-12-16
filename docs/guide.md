@@ -650,13 +650,16 @@ and in WSL2:
 curl https://www.lab.internal/
 ```
 
-`hlab ca trust off` removes it again from both. The switch is
+`hlab ca trust off` removes it again from both. On Linux the CA goes into
+the system trust store (`update-ca-trust`); browsers with their own store,
+such as Firefox and Chromium, do not use it. The switch is
 off until you turn it on, and stays on across cloud starts.
 
 The risk: the HLab CA cannot be limited to your zones, because zones may
 use any domain, real ones such as `example.com` included. While the CA is
 trusted, anyone who obtains its private key can create certificates that
-Windows and WSL2 accept for any domain. Turn trust on only on a
+Windows and WSL2 accept for any domain, and on Linux every program that
+uses the system store accepts them. Turn trust on only on a
 development machine, and off when you no longer need it. HLab never adds
 the CA to servers.
 

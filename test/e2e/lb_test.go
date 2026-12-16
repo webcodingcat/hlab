@@ -20,7 +20,8 @@ import (
 )
 
 // lbFixtureUsers is the number of rows using the shared load balancer
-// fixture (LB-02, LB-03, LB-04, LB-05, CERT-04).
+// fixture (LB-02, LB-03, LB-04, LB-05, and CERT-04 on Windows or LDNS-04
+// on Linux).
 const lbFixtureUsers = 5
 
 // lbUserData serves the guest's hostname on port 80 and, from a second
@@ -410,7 +411,7 @@ func testLB03(t *testing.T) {
 // succeeds in WSL2.
 func testLB04(t *testing.T) {
 	f := sharedLB(t)
-	_, w := sharedWSL(t)
+	w := hostWSL(t)
 	host := "www." + f.zone
 
 	file := filepath.Join(t.TempDir(), "hlab-ca.pem")
@@ -457,6 +458,9 @@ func testLB04(t *testing.T) {
 	script := "d=$(mktemp -d) || exit 1\ncat > \"$d/ca.pem\" <<'HLAB_CA_EOF'\n" +
 		strings.TrimSpace(strings.ReplaceAll(string(caPEM), "\r", "")) +
 		"\nHLAB_CA_EOF\ncurl -sS --max-time 20 --cacert \"$d/ca.pem\" https://" + host + "/; rc=$?\nrm -rf \"$d\"\nexit $rc\n"
+	if w == nil {
+		return
+	}
 	if r, err := w.run(context.Background(), 2*time.Minute, nil, script); err != nil {
 		t.Errorf("curl --cacert https://%s/ in %s: %v\n%s", host, w.distro, err, r)
 	} else if name := strings.TrimSpace(r.Stdout); name != f.a.Name && name != f.b.Name {

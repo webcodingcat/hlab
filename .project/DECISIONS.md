@@ -31,6 +31,89 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: openresolv entry recorded in hostnet-restore.json
+
+- Type: decision
+- Phase: phase 34
+- What: In resolvconf mode hlab writes a record with `resolvconf: true` to hostnet-restore.json, so the next start after a crash runs `resolvconf -f -d <tag>-host`.
+- Why: The existing restore file already covers crash cleanup, so no second state file is needed.
+- Cost of change: low
+
+## 2026-12-16 Linux: resolver modes told apart in a fixed order
+
+- Type: decision
+- Phase: phase 34
+- What: hlab checks systemd-resolved, then NetworkManager (only when it is on the bus and the file is its symlink or carries its header), then openresolv (only with its own version string and header), then a plain file; systemd's and Debian's resolvconf never count as resolvconf mode.
+- Why: NetworkManager's header alone is a weak sign and systemd's resolvconf stand-in only talks to resolved.
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: only systemd-resolved name resolution in phase 32
+
+## 2026-12-16 Linux: without resolved, hlab replaces /etc/resolv.conf while the cloud runs
+
+- Type: decision
+- Phase: phase 34
+- What: In NetworkManager and plain-file mode hlab writes a regular /etc/resolv.conf naming only 198.19.0.1, records the original (content and mode, symlink target, or absence) in hostnet-restore.json, rewrites it every 5 s if another program changed it, and restores the original exactly at stop or at the next start after a crash.
+- Why: NetworkManager overwrites a foreign file at its next DNS update, and a symlink into hlab's folders would not be readable by every user.
+- Cost of change: medium
+
+## 2026-12-16 Linux: openresolv gets one exclusive hlab entry
+
+- Type: decision
+- Phase: phase 34
+- What: With openresolv hlab adds one exclusive entry (resolvconf -x -a <tag>-host) and removes it at stop or after a crash (resolvconf -f -d), without a rewrite loop.
+- Why: openresolv regenerates the file from its entries itself.
+- Cost of change: low
+
+## 2026-12-16 Linux: appliance forwards to the original nameservers outside resolved mode
+
+- Type: decision
+- Phase: phase 34
+- What: Outside systemd-resolved mode the appliance forwards other names to the IPv4 nameservers of the original resolver file; 127.0.0.1 is reached as 10.0.2.2, other loopback addresses and IPv6 servers are left out.
+- Why: E49 showed the appliance reaches the host through QEMU's user network at 10.0.2.2.
+- Cost of change: low
+
+## 2026-12-16 Linux: a resolver file hlab cannot take over fails the start
+
+- Type: decision
+- Phase: phase 34
+- What: If hlab cannot take over the resolver file (for example an immutable /etc/resolv.conf), the start fails and the file is restored; the interim status problem names_not_resolved is removed.
+- Why: Names must resolve on the host (LDNS-02, LDNS-03), and the interim problem has no caller left.
+- Cost of change: low
+
+## 2026-12-16 Linux: host firewall found by a TCP probe across the bridge
+
+- Type: decision
+- Phase: phase 34
+- What: When bridge-nf-call-iptables is 1, hlab tries TCP to the agent every 2 s for up to 3 minutes after the appliance starts and before any name is changed; if it never connects or is refused, the start is refused with firewall_blocks, naming the ufw command (E60), the firewalld trusted-zone command (untested), a DOCKER-USER ACCEPT rule (not kept across reboots) or br_netfilter, and saying hlab changed nothing.
+- Why: A probe sees every firewall the same way, and only ufw's rule could be confirmed on a machine.
+- Cost of change: medium
+- Replaces: 2026-12-15 Linux: no host firewall check before phase 34
+
+## 2026-12-16 Linux: Up can return a status problem, Config carries the agent address
+
+- Type: decision
+- Phase: phase 34
+- What: A new hostnet.ProblemError returned by Up is shown like a fatal Check problem (status refused), and hostnet.Config gains an Agent address field.
+- Why: The firewall probe runs during Up and needs the agent's address; both changes are additive.
+- Cost of change: low
+
+## 2026-12-16 Linux: trust switch writes a trust anchor
+
+- Type: decision
+- Phase: phase 34
+- What: The trust switch on Linux writes <tag>-ca.crt into /etc/ca-certificates/trust-source/anchors and runs update-ca-trust; hlab ca trust on adds that browsers with their own certificate store do not use it, and the tray's Settings text names both hosts in one sentence.
+- Why: This is the system trust store on Arch, confirmed on the target machine.
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: trust switch reports not available until phase 34
+
+## 2026-12-16 Linux: LHOST-07 shown by milestone 1 rows run on Linux
+
+- Type: decision
+- Phase: phase 34
+- What: LHOST-07 is shown by running NET-02/03/04, PIP-02, FIP-02, FW-02/03, DNS-02, RDNS-02 and LB-02 to LB-05 on Linux with their WSL2 parts skipped; DNS-03 and CERT-04 stay Windows-only, with LDNS-01 and LDNS-04 as Linux counterparts.
+- Why: The same tests prove the same behaviour on both hosts, as in phase 33.
+- Cost of change: low
+
 ## 2026-12-16 Upgrade to wcc 0.40.1
 
 - Type: approval
@@ -304,30 +387,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 32
 - What: Saving state, snapshots, backups, resize, volumes, rescue, the user ISO, disk speed limits and the console refuse with "not available on Linux yet" until phases 33 to 35; with stop behaviour "save" the servers are shut down cleanly and the log says why.
 - Why: The roadmap brings them in phases 33 to 35; the existing fallbacks handle the refusal.
-- Cost of change: low
-
-## 2026-12-15 Linux: trust switch reports not available until phase 34
-
-- Type: assumption
-- Phase: phase 32
-- What: On Linux the trust switch reports "not available on Linux yet" as a status problem until phase 34; the cloud still starts.
-- Why: LDNS-04 belongs to phase 34.
-- Cost of change: low
-
-## 2026-12-15 Linux: only systemd-resolved name resolution in phase 32
-
-- Type: assumption
-- Phase: phase 32
-- What: Host name resolution on Linux works only through systemd-resolved in phase 32 (a resolv.conf pointing to 127.0.0.53, also when written by NetworkManager, counts); without it the cloud starts and status says names do not resolve on the host yet.
-- Why: LDNS-02 and LDNS-03 bring the other modes in phase 34; the target machine uses resolved behind NetworkManager.
-- Cost of change: low
-
-## 2026-12-15 Linux: no host firewall check before phase 34
-
-- Type: assumption
-- Phase: phase 32
-- What: hlab does not yet check whether a host firewall blocks its bridge; that comes with LHOST-09 in phase 34.
-- Why: LHOST-09 belongs to phase 34 and the target machine needs no rule.
 - Cost of change: low
 
 ## 2026-12-15 Linux: QEMU processes end with hlabd

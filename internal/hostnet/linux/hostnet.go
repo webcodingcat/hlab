@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/nftables"
 
@@ -28,7 +29,21 @@ type Options struct {
 	Net        NetOps   // nil: netlink
 	Resolver   Resolver // nil: D-Bus, when IsResolvedStub and resolve1 is on the bus
 	NFT        qemu.NFT // nil: nftables.New()
-	ResolvConf string   // "" = /etc/resolv.conf
+	ResolvConf string   // "" = /etc/resolv.conf, the file taken over
+
+	OnBus             func(name string) bool                            // nil: NameHasOwner on the system bus
+	ResolvconfVersion func(ctx context.Context) string                  // nil: `resolvconf --version`, first line
+	Resolvconf        Runner                                            // nil: exec
+	RewriteEvery      time.Duration                                     // 0: 5 s
+	FirewallFacts     func(ctx context.Context) FirewallFacts           // nil: read the host
+	Dial              func(ctx context.Context, a netip.AddrPort) error // nil: TCP connect
+	ProbeEvery        time.Duration                                     // 0: 2 s
+	ProbeTimeout      time.Duration                                     // 0: 3 min
+}
+
+// Runner runs a host command with stdin; tests pass a fake.
+type Runner interface {
+	Run(ctx context.Context, stdin []byte, name string, args ...string) error
 }
 
 // HostNet implements hostnet.HostNet for Linux.
@@ -36,7 +51,8 @@ type HostNet struct {
 	opts Options
 
 	mu       sync.Mutex
-	resolver Resolver // set once chosen
+	resolver Resolver // set once chosen, in mode resolved
+	mode     Mode
 	chosen   bool
 	zones    []string
 	cfg      hostnet.Config
@@ -54,7 +70,7 @@ func New(opts Options) *HostNet {
 	if opts.ResolvConf == "" {
 		opts.ResolvConf = "/etc/resolv.conf"
 	}
-	return &HostNet{opts: opts, resolver: opts.Resolver, chosen: opts.Resolver != nil}
+	return &HostNet{opts: opts}
 }
 
 func (h *HostNet) hostLink() string { return h.opts.Tag + "-host" }
@@ -66,34 +82,53 @@ func (h *HostNet) readResolvConf() ([]byte, string) {
 	return b, target
 }
 
-// resolverMode returns the resolver when names go through systemd-resolved.
-func (h *HostNet) resolverMode() Resolver {
+// choose restores a takeover left by a crash, then detects the mode once.
+func (h *HostNet) choose(ctx context.Context) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !h.chosen {
-		h.chosen = true
-		if b, target := h.readResolvConf(); IsResolvedStub(b, target) {
-			if r, ok := newDBusResolver(); ok {
-				h.resolver = r
-			}
+	if h.chosen {
+		return
+	}
+	h.chosen = true
+	_ = h.restore(ctx)
+	if h.opts.Resolver != nil {
+		h.mode, h.resolver = ModeResolved, h.opts.Resolver
+		return
+	}
+	h.mode = DetectMode(h.readFacts(ctx))
+	if h.mode == ModeResolved {
+		if r, ok := newDBusResolver(); ok {
+			h.resolver = r
+		} else {
+			h.mode = ModeDirect
 		}
 	}
+}
+
+// Mode returns the mode chosen for this start (detecting it on first use,
+// after restoring a takeover left by a crash).
+func (h *HostNet) Mode(ctx context.Context) Mode {
+	h.choose(ctx)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.mode
+}
+
+// resolverMode returns the resolver when names go through systemd-resolved.
+func (h *HostNet) resolverMode(ctx context.Context) Resolver {
+	h.choose(ctx)
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	return h.resolver
 }
 
 // Check reports the host's problems.
 func (h *HostNet) Check(ctx context.Context, cfg hostnet.Config) []hostnet.Problem {
-	out := CheckProblems(cfg, ReadProbe(ctx, cfg, h.opts.Tag))
-	if h.resolverMode() == nil {
-		out = append(out, hostnet.Problem{
-			Code:    hostnet.ProblemNamesNotResolved,
-			Message: "names of the cloud do not resolve on this host yet: systemd-resolved is not in use",
-		})
-	}
-	return out
+	h.choose(ctx)
+	return CheckProblems(cfg, ReadProbe(ctx, cfg, h.opts.Tag))
 }
 
-// Up sets the host address and route and, with systemd-resolved, the names.
+// Up sets the host address and route and takes the names over.
 func (h *HostNet) Up(ctx context.Context, cfg hostnet.Config) error {
 	if err := h.opts.Net.SetAddr(h.hostLink(), cfg.HostAddr); err != nil {
 		return fmt.Errorf("set host address: %w", err)
@@ -105,7 +140,27 @@ func (h *HostNet) Up(ctx context.Context, cfg hostnet.Config) error {
 	h.mu.Lock()
 	h.cfg, h.up = cfg, true
 	h.mu.Unlock()
-	r := h.resolverMode()
+	if err := h.probeFirewall(ctx, cfg); err != nil {
+		return err
+	}
+	switch h.Mode(ctx) {
+	case ModeResolvconf:
+		return h.resolvconfAdd(ctx, cfg.ApplianceAddr)
+	case ModeNetworkManager, ModeDirect:
+		if err := h.takeOver(cfg.ApplianceAddr); err != nil {
+			return err
+		}
+		wctx, cancel := context.WithCancel(context.Background())
+		h.mu.Lock()
+		if h.cancel != nil {
+			h.cancel()
+		}
+		h.cancel = cancel
+		h.mu.Unlock()
+		go h.keepOurs(wctx, cfg.ApplianceAddr)
+		return nil
+	}
+	r := h.resolverMode(ctx)
 	if r == nil {
 		return nil
 	}
@@ -181,7 +236,7 @@ func (h *HostNet) SetZones(ctx context.Context, zones []string) error {
 	h.zones = slices.Clone(zones)
 	up := h.up
 	h.mu.Unlock()
-	r := h.resolverMode()
+	r := h.resolverMode(ctx)
 	if !up || r == nil {
 		return nil
 	}
@@ -229,7 +284,7 @@ func (h *HostNet) Down(ctx context.Context) error {
 			}
 		}
 	}
-	if r := h.resolverMode(); r != nil {
+	if r := h.resolverMode(ctx); r != nil {
 		if idx, ok, err := h.ifindex(); err != nil {
 			errs = append(errs, err)
 		} else if ok {
@@ -237,6 +292,9 @@ func (h *HostNet) Down(ctx context.Context) error {
 				errs = append(errs, err)
 			}
 		}
+	}
+	if err := h.restore(ctx); err != nil {
+		errs = append(errs, err)
 	}
 	links, err := h.opts.Net.Links()
 	if err != nil {
@@ -266,17 +324,15 @@ func (h *HostNet) Down(ctx context.Context) error {
 // WatchWSL does nothing on Linux.
 func (h *HostNet) WatchWSL(context.Context, func(hostnet.WSLInfo)) {}
 
-// TrustCA is not available on Linux yet.
-func (h *HostNet) TrustCA(context.Context, []byte, bool) error {
-	return errors.New("not available on Linux yet")
-}
-
 // DNSServers returns the user network's forwarder in resolved mode, else the
-// servers of resolv.conf.
-func (h *HostNet) DNSServers(context.Context) ([]netip.Addr, error) {
-	if h.resolverMode() != nil {
+// IPv4 servers of the resolver file before the takeover.
+func (h *HostNet) DNSServers(ctx context.Context) ([]netip.Addr, error) {
+	if h.resolverMode(ctx) != nil {
 		return []netip.Addr{netip.MustParseAddr("10.0.2.3")}, nil
 	}
+	if rec, ok := h.readRecord(); ok {
+		return originalServers(rec.Content), nil
+	}
 	b, _ := h.readResolvConf()
-	return nameservers(b), nil
+	return originalServers(b), nil
 }

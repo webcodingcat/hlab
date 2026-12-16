@@ -160,10 +160,12 @@ normal user may read (links, routes, resolver entries, forwarding sysctls,
 rows are skipped with "not on Linux yet" until their functions are ported.
 The rows that run are the host rows and the milestone 1 rows listed in
 `portedRows` in `test/e2e/host_linux_test.go` (CAT-03, META-01, SRV-01 to
-03, 05, 07 to 12, 15, 16, 19, 21, 23, 24, VOL-02 to 04 and LIFE-02 to 04):
+03, 05, 07 to 12, 15, 16, 19, 21, 23, 24, VOL-02 to 04, LIFE-02 to 04, NET-02
+to 04, PIP-02, FIP-02, FW-02, FW-03, DNS-02, RDNS-02 and LB-02 to 05). The
+host row LDNS-04 also runs, on the shared load balancer:
 
 ```
-task e2e -- -run 'TestE2E/(LHOST|LDNS|LLIFE)'
+task e2e -- -run 'TestE2E/(LHOST|LDNS|LLIFE|NET|FW|LB)'
 ```
 
 The host rows check that the QEMU processes are children of `hlabd` and use

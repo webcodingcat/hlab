@@ -272,16 +272,36 @@ On Linux the cloud runs with QEMU instead of Hyper-V. Servers need
 is refused, with one line per item, while QEMU, `qemu-img`, TAP, bridge VLAN
 filtering or nftables for bridges is missing.
 
-Names of the cloud resolve on the host only through systemd-resolved
-(NetworkManager pointing at it counts); without it the cloud starts and
-its status says the names do not resolve yet. Not available on Linux yet:
-disk speed limits other than 0, the console (`request_console` answers
-`unsupported_error`) and the trust switch for the HLab CA. Saved server
+The names of the cloud resolve on the host on every Linux setup. HLab
+looks at how the host resolves names and picks one way for each start:
+systemd-resolved (a stub in `/etc/resolv.conf`) gets a rule for the zones
+of the cloud only; NetworkManager, or no manager at all, gets
+`/etc/resolv.conf` replaced by a file that names HLab's DNS server alone,
+and HLab puts it back when the cloud stops (and at the next start after a
+crash); openresolv (`resolvconf`) gets HLab's server as its only name
+server for as long as the cloud runs. With the last two, other names
+resolve through HLab as well, which forwards them to your usual servers.
+When another program rewrites `/etc/resolv.conf` meanwhile, HLab writes its
+file back within a few seconds.
+
+A start is refused, with the error `firewall_blocks`, when a host firewall
+drops the traffic through the bridge (typical with ufw, firewalld or
+Docker, because `br_netfilter` sends bridged traffic through the host
+firewall). HLab waits up to three minutes for the path to open, changes
+nothing on the firewall and prints the command for each firewall it
+finds, for example `sudo ufw route allow in on <bridge> out on <bridge>`.
+Run it and start the cloud again.
+
+The trust switch for the HLab CA works on Linux for the system store
+(`update-ca-trust` with the anchor folder
+`/etc/ca-certificates/trust-source/anchors`). Browsers with their own
+store, such as Firefox and Chromium, do not use it; `hlab ca trust on`
+says so. Not available on Linux yet: disk speed limits other than 0 and
+the console (`request_console` answers `unsupported_error`). Saved server
 state works; a saved state that cannot be loaded (for example after a QEMU
 update) is discarded and the server boots from its disk. This is reported
 on the `start_server` action with the error `saved_state_discarded` and in
-the log. HLab does not check yet whether a host firewall blocks the
-bridge.
+the log.
 
 ## WSL2
 

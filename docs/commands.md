@@ -285,7 +285,11 @@ HLab CA written to hlab-ca.pem
 `hlab ca trust on` adds the HLab CA to the trust store of Windows
 (Local Computer, Trusted Root Certification Authorities) and of every
 WSL2 distribution, as `/usr/local/share/ca-certificates/hlab-ca.crt`;
-`hlab ca trust off` removes it from both. Read the
+`hlab ca trust off` removes it from both. On Linux it adds the CA to the
+system store with `update-ca-trust` (anchor
+`/etc/ca-certificates/trust-source/anchors/<tag>-ca.crt`) and `off` removes
+it; the command then adds that browsers with their own store (Firefox,
+Chromium) do not use it. Read the
 [risk](guide.md#trusting-the-hlab-ca) first.
 
 - The switch is kept in `[certificates] trust_ca` of settings.toml; while

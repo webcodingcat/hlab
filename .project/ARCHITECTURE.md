@@ -348,12 +348,16 @@ Inside `hlabd` (Go packages under `internal/`):
       ApplianceAddr netip.Addr     // 198.19.0.1
       SwitchName    string         // "hlab"
       BaseZones     []string       // "hetzner.internal", reverse zones of PublicRange
+      Agent         netip.AddrPort // the agent's management address (Linux firewall probe)
   }
   type Problem struct {
       Code    string // "range_collision", "winnat_exists", "other_instance_running", "wsl_mirrored", "wsl_virtioproxy" (also consomme), "wsl_mode_unsupported" (bridged, none), "wsl_dns_tunneling_off", "hyperv_missing"
       Message string // English, shown as is
       Fatal   bool   // true: the cloud does not start
   }
+  // Returned (wrapped) by Up for a problem found after Check; cloud.Start
+  // shows it like a fatal Check problem (status refused). Linux only so far.
+  type ProblemError struct { Problem Problem }
   type WSLInfo struct { Present bool; Mode string; DNSTunneling bool; AdapterAlias string; Subnet netip.Prefix }
   ```
 
@@ -1675,8 +1679,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   missing prerequisites (`qemu_missing`, `qemu_img_missing`,
   `kernel_feature_missing` for bridge VLAN filtering,
   TAP or nftables for bridges), all fatal, several reported together in
-  one refusal, one line each; `names_not_resolved` not fatal while only
-  the `resolved` mode exists (phase 32); `firewall_blocks`: when
+  one refusal, one line each; `firewall_blocks` (returned by `Up` as a
+  `hostnet.ProblemError`): when
   `br_netfilter` passes bridged frames to a forward chain that drops
   (ufw, firewalld, Docker), the message names the firewall and the
   command that allows traffic on the bridge (for ufw `sudo ufw route
@@ -1686,7 +1690,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   else, and the per-bridge switch `nf_call_iptables` does not help
   (E60).
 - Names, behind `SetZones` and `DNSServers`, chosen at `Up` in this
-  order (`hostnet/linux/dns`, the detection is a pure function of what it
+  order (`DetectMode` in `hostnet/linux`, a pure function of the `ResolverFacts` it
   reads):
   1. `resolved`: `org.freedesktop.resolve1` answers on D-Bus and
      `/etc/resolv.conf` is its stub: `SetLinkDNS(hlab-host, 198.19.0.1)`
@@ -1694,11 +1698,16 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
      default route; re-applied when resolved restarts; `RevertLink` at
      `Down`. Only hlab's names go to hlab.
   2. `networkmanager` (NetworkManager owns `/etc/resolv.conf`, no
-     resolved), 3. `resolvconf`, 4. `direct`: `198.19.0.1` becomes the
-     only nameserver in `/etc/resolv.conf` (through `resolvconf -a` in
-     mode 3), the previous content goes to `hostnet-restore.json`, and
-     `Down` or the next start restores it exactly. All names go through
-     the appliance, which forwards what is not hlab's.
+     resolved) and 4. `direct`: hlab writes a regular `/etc/resolv.conf`
+     with `198.19.0.1` as the only nameserver, records the original
+     (content and mode, symlink target, or absence) in
+     `hostnet-restore.json`, rewrites its file every 5 s if another
+     program changed it, and `Down` or the next start restores the
+     original exactly. 3. `resolvconf` (openresolv only): one exclusive
+     entry `resolvconf -x -a <tag>-host`, removed with `resolvconf -f -d`
+     at `Down` or the next start; the record holds a `resolvconf` flag
+     and the previous content, kept only for `DNSServers`. All names go
+     through the appliance, which forwards what is not hlab's.
   `DNSServers` reads the real upstream servers before anything is
   changed. In mode `resolved` it returns `10.0.2.3`, the user network's
   own forwarder to the host's resolver. In the other modes, where the

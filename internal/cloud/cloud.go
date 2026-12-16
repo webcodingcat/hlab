@@ -227,7 +227,11 @@ func (c *Cloud) Start(ctx context.Context, params []string) error {
 		return nil
 	}
 	var r *refusal
-	if errors.As(err, &r) {
+	var pe *hostnet.ProblemError
+	if errors.As(err, &pe) {
+		r = &refusal{pe.Problem}
+	}
+	if r != nil || errors.As(err, &r) {
 		slog.Error("cloud start refused", "code", r.p.Code, "message", r.p.Message)
 		c.writeStatus(status{State: "refused", Problem: &problem{Code: r.p.Code, Message: r.p.Message, Fatal: r.p.Fatal}})
 		if terr := c.teardown(context.WithoutCancel(ctx), sysint.StopRequested); terr != nil {
@@ -266,6 +270,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		ApplianceAddr: c.addrs.Appliance,
 		SwitchName:    c.tag,
 		BaseZones:     base,
+		Agent:         c.addrs.Agent,
 	}
 	c.net = c.d.Host.NewHostNet(c.d.Paths.State)
 	c.problems = nil

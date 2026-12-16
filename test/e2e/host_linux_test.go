@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 )
 
@@ -38,6 +39,19 @@ const (
 // not part of it.
 var portedRows = map[string]bool{
 	"CAT-03":                  true,
+	"NET-02":                  true,
+	"NET-03":                  true,
+	"NET-04":                  true,
+	"PIP-02":                  true,
+	"FIP-02":                  true,
+	"FW-02":                   true,
+	"FW-03":                   true,
+	"DNS-02":                  true,
+	"RDNS-02":                 true,
+	"LB-02":                   true,
+	"LB-03":                   true,
+	"LB-04":                   true,
+	"LB-05":                   true,
 	"META-01":                 true,
 	"SRV-01":                  true,
 	"SRV-02":                  true,
@@ -515,6 +529,9 @@ func hostLookup(query string, ptr bool) ([]string, error) {
 	}
 	return names, nil
 }
+
+// hostWSL is the shared WSL2 distro; Linux has none.
+func hostWSL(t *testing.T) *wslEnv { return nil }
 
 // curlHost runs curl on the host with args.
 func curlHost(args ...string) (result, error) {

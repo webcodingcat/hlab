@@ -4,6 +4,8 @@ package e2e
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -43,6 +45,9 @@ func linuxParallelRows(t *testing.T) {
 	t.Run("LHOST-05/internet", parallel(testLHOST05Internet))
 	t.Run("LHOST-05/loopback", parallel(testLHOST05Loopback))
 	t.Run("LDNS-01/running", parallel(testLDNS01Running))
+	// LDNS-04 uses the shared load balancer of LB-02 to LB-05 in place of
+	// CERT-04, which stays Windows-only.
+	t.Run("LDNS-04", parallel(testLDNS04))
 	// LHOST-11 uses the per-image servers SRV-23 and SRV-24 share.
 	t.Run("LHOST-11", imageRow(testLHOST11))
 }
@@ -703,4 +708,73 @@ func testLHOST11(t *testing.T) {
 		f := imageFixture(t, key)
 		checkLegacyBIOS(t, e, f.srv)
 	})
+}
+
+// linuxCABundle is the system bundle curl and OpenSSL read on the host.
+const linuxCABundle = "/etc/ssl/certs/ca-certificates.crt"
+
+// testLDNS04: after `hlab ca trust on` the hlab CA is in the system bundle
+// and a plain curl to the shared load balancer's managed certificate
+// succeeds; after `hlab ca trust off` the CA is gone from the bundle and
+// curl fails with exit 60 (the peer certificate cannot be verified).
+func testLDNS04(t *testing.T) {
+	lb := sharedLB(t)
+	url := "https://www." + lb.zone + "/"
+
+	file := filepath.Join(t.TempDir(), "hlab-ca.pem")
+	if r, err := runHlab(context.Background(), time.Minute, "ca", "export", file); err != nil {
+		t.Fatalf("hlab ca export: %v\n%s", err, r)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("read exported CA: %v", err)
+	}
+	block, _ := pem.Decode(data)
+	if block == nil || block.Type != "CERTIFICATE" {
+		t.Fatalf("exported CA is no PEM certificate: %q", data)
+	}
+	caBody := base64.StdEncoding.EncodeToString(block.Bytes)
+
+	trust := func(state string) {
+		t.Helper()
+		if r, err := runHlab(context.Background(), 5*time.Minute, "ca", "trust", state); err != nil {
+			t.Fatalf("hlab ca trust %s: %v\n%s", state, err, r)
+		}
+	}
+	t.Cleanup(func() {
+		if r, err := runHlab(context.Background(), 5*time.Minute, "ca", "trust", "off"); err != nil {
+			t.Errorf("cleanup: hlab ca trust off: %v\n%s", err, r)
+		}
+	})
+
+	inBundle := func() (bool, error) {
+		b, err := os.ReadFile(linuxCABundle)
+		if err != nil {
+			return false, err
+		}
+		flat := strings.NewReplacer("\r", "", "\n", "").Replace(string(b))
+		return strings.Contains(flat, caBody), nil
+	}
+	wait := func(what string, want bool) {
+		t.Helper()
+		err := waitFor(2*time.Minute, 2*time.Second, func() (bool, error) {
+			got, err := inBundle()
+			return got == want, err
+		})
+		if err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+
+	trust("on")
+	wait("CA in "+linuxCABundle+" after trust on", true)
+	if r, err := curlHost("-o", "/dev/null", url); err != nil {
+		t.Errorf("curl %s on the host with trust on: %v\n%s", url, err, r)
+	}
+
+	trust("off")
+	wait("CA gone from "+linuxCABundle+" after trust off", false)
+	if r, _ := curlHost("-o", "/dev/null", url); r.ExitCode != 60 {
+		t.Errorf("curl %s on the host with trust off: exit %d, want 60 (verification failed)\n%s", url, r.ExitCode, r)
+	}
 }
