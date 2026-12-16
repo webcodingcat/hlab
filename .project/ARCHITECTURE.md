@@ -1609,12 +1609,17 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   Hyper-V one.
 - Disks: `CreateDisk` and `CreateChildDisk` are `qemu-img create -f qcow2`
   (with `-b <parent> -F qcow2` for a copy-on-write child; a full copy is
-  `qemu-img convert`), `ResizeDisk` is `qemu-img resize` on a stopped and
+  `qemu-img convert`; a new disk without parent of 1 TiB or more gets
+  `cluster_size=2M`, so a guest's fstrim does not allocate all L2
+  tables), `ResizeDisk` is `qemu-img resize` on a stopped and
   `block_resize` on a running VM, `Snapshot` is `blockdev-backup` with
   `sync=full` to a new qcow2 on a running VM and `qemu-img convert` on a
-  stopped one, `SetDiskIOPS` will be `block_set_io_throttle` by device `id`
-  (re-applied after a hot-add) from phase 35; until then 0 is a no-op and
-  other values refuse, `CompactDisk` is a no-op.
+  stopped one, `SetDiskIOPS` is `block_set_io_throttle` on the device `id`
+  `dev-<id>` with `iops`=max, `iops_size`=8192 (only with a limit) and all
+  other limits 0; 0 removes the limit. The limits are held in memory per VM
+  and disk and re-applied after every QEMU start before `cont` and after a
+  disk is plugged in again. `CompactDisk` rewrites the detached qcow2 with
+  `qemu-img convert` to a temp file and renames it over the original.
 - Power: `PowerStop` is `quit`, `PowerShutdown` `system_powerdown`,
   `PowerReset` `system_reset`, `PowerPause`/`PowerResume` `stop`/`cont`.
   `PowerSave` is `stop`, `migrate` to `<vm folder>/state` (file channel,
