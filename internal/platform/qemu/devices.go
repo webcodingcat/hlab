@@ -218,6 +218,10 @@ func (p *Platform) AttachDisk(ctx context.Context, vm, path string, lun int) err
 		if err := p.plugDisk(ctx, r, k, d.Boot); err != nil {
 			return perr(platform.Failed, "AttachDisk", err)
 		}
+		if err := p.applyThrottles(ctx, vm, r, []DiskDev{k}); err != nil {
+			_ = p.unplugDisk(ctx, r, k)
+			return perr(platform.Failed, "AttachDisk", err)
+		}
 	}
 	d.Disks = append(d.Disks, k)
 	if err := WriteVMDef(p.vmDir(vm), d); err != nil {
