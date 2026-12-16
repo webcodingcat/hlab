@@ -2627,3 +2627,233 @@ Repeat: E54's sequence on E78's machine after `device_add` of a virtio-net NIC a
 - Status: valid
 
 Repeat: E78, E80 and E81 with `accel=tcg` and `-cpu max`, boot deadline 8 min.
+
+## E85 Std VGA at `pcie.0 addr=0x1` shows SeaBIOS, kernel boot and the login prompt over VNC
+
+- Result: confirmed for `VGA` with ubuntu-24.04 and debian-13; `bochs-display` fails with ubuntu-24.04 (picture stays on "Booting from Hard Disk..." because Ubuntu's cloud kernel has neither a DRM driver for it nor VGA text mode); `virtio-vga` not checked, Arch ships it as a separate module package that is not installed
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2, CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` (no pflash) plus `-vnc unix:<vm>/vnc.sock,password=on`, a display device and a tablet; images noble-server-cloudimg-amd64 and debian-13-generic-amd64, checked against their checksum files
+- By: experiment
+- Status: valid
+
+The picture changes size several times per boot: Ubuntu 640x480 -> 720x400 (stays in VGA text mode),
+Debian 640x480 -> 720x400 -> 800x600 (GRUB) -> 720x400 -> 1280x800 once `bochs-drm` loads; the relay
+must handle every DesktopSize change. Address 0x1 does not clash with the root ports at 0x10.x. Pitfall:
+a Unix socket path must be shorter than 108 bytes, otherwise QEMU refuses to start (`UNIX socket path
+'...' is too long`); long VM names under a long data root can hit this. Repeat: E78's machine plus
+`-vnc unix:<vm>/vnc.sock,password=on -device VGA,id=video0,bus=pcie.0,addr=0x1 -device
+qemu-xhci,id=xhci,bus=pcie.0,addr=0x2 -device usb-tablet,id=tablet0,bus=xhci.0`; QMP `set_password
+{protocol:"vnc",password:"s3cr3tpw"}`, an RFB 3.8 client (SetPixelFormat 32 bpp, SetEncodings `[0,
+-223]`; VNC auth = DES-ECB of the 16-byte challenge with the bit-reversed 8-byte password, e.g. `openssl
+enc -des-ecb -K <hex> -nopad -provider legacy -provider default`), `cont`, save the framebuffer as PNG
+every second and look at it at about 1 s, 5 s and after SSH answers. A NoCloud seed over HTTP
+(`-smbios type=1,serial=ds=nocloud;s=http://10.0.2.2:<port>/` plus `python3 -m http.server`) is enough.
+
+## E86 The tablet delivers absolute pointer, buttons and one wheel step; the keyboard is "AT Translated Set 2 keyboard"
+
+- Result: confirmed for `usb-tablet` on `qemu-xhci` ("QEMU QEMU USB Tablet") and `virtio-tablet-pci` ("QEMU Virtio Tablet") with both images; RFB moves arrive as EV_ABS scaled to 0..32767, mask 1 as BTN_LEFT, masks 8/16 as exactly one REL_WHEEL step (+-1; usb-tablet also REL_WHEEL_HI_RES +-120); a KeyEvent `a` arrives as key 30 on "AT Translated Set 2 keyboard"
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2, CachyOS kernel 7.3.8, KVM; E85's machine with `usb-tablet` or `virtio-tablet-pci,bus=pcie.0,addr=0x3`
+- By: experiment
+- Status: valid
+
+q35 also shows two "VirtualPS/2 VMware VMMouse" devices that never receive VNC input; a test must look
+for the tablet name (the Hyper-V name "Microsoft Vmbus HID-compliant Mouse" does not exist on QEMU).
+Repeat: E85's setup; in the guest, as root, read every `/dev/input/eventN` whose name in
+`/proc/bus/input/devices` matches tablet, keyboard or mouse with `select` for 6 s (24-byte
+`struct input_event`); from the host send PointerEvents `struct.pack(">BBHH", 5, mask, x, y)` and a
+KeyEvent.
+
+## E87 QEMU's VNC server has no handshake timeout
+
+- Result: confirmed; a connection that read the greeting and sent nothing was still open after 135 s and then got the security types `[2]`; one waiting 65 s at the auth challenge still got a proper auth result
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM; E85's machine held at `-S`
+- By: experiment
+- Status: valid
+
+If hlab wants a limit on idle connections before authentication, the relay has to enforce it. Repeat:
+connect to `vnc.sock`, read 12 bytes, sleep 70 s, send `RFB 003.008\n`, read the type list.
+
+## E88 `expire_password` limits a console password; authenticated clients stay; `set_password` does not reset an expiry
+
+- Result: confirmed; after `expire_password {protocol:"vnc",time:"+60"}` auth works at +50 s and fails at +65 s; clients authenticated before keep receiving updates, also after `time:"now"`; a pending answer is checked against the password current when it arrives (old fails, new succeeds) and `set_password` does not close the connection
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM; E85's machine held at `-S`
+- By: experiment
+- Status: valid
+
+Pitfall: an expiry outlives a later `set_password` (after `expire +10` and `set_password` at +5 s the new
+password fails at +12 s; after `expire now` a fresh `set_password` alone still fails). Issue every
+password as `set_password` immediately followed by `expire_password` (`"+60"` or `"never"`).
+`connected:"disconnect"` or `"fail"` are rejected for VNC (must be `keep`). Repeat: the sequences
+above on a VM held at `-S` (no guest needed), reading the RFB SecurityResult.
+
+## E89 QEMU sends only the encodings the client asked for
+
+- Result: confirmed; a client with SetEncodings `[0, -223]` received only Raw and DesktopSize rectangles in every run (up to 67 000 rectangles and 4 resizes per boot); adding -258 gave exactly one -258 rectangle (the Extended Key Event ack) right after SetEncodings
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2, CachyOS kernel 7.3.8, KVM; E85's machine
+- By: experiment
+- Status: valid
+
+Repeat: E85's flow with a client that sends SetEncodings `struct.pack(">BxH", 2, n)` plus `">i"`
+values, counts the encoding of every rectangle and aborts on any other encoding or message type.
+
+## E90 Display and tablet keep NIC names, hot-plug and saved state working
+
+- Result: confirmed; guest NIC names (`enp2s0`, `enp7s0`) and root-port bus numbers are the same with and without VGA and tablet; a hot-added NIC on rp4 (`enp4s0`) and LUN 1 (`scsi-0HC_Volume_101234567`) survive save and load, the tablet and the VNC picture work after `cont`
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2, CachyOS kernel 7.3.8, KVM; E85's machine, each of no display/tablet, VGA + usb-tablet and VGA + virtio-tablet, both images
+- By: experiment
+- Status: valid
+
+Pitfalls: the VNC password is not part of the saved state; a resumed process refuses auth until
+`set_password` runs again. A state saved without VGA/tablet loads into a command line with them without
+error, but the guest has no display or tablet until its next reboot (VNC shows "Guest has not initialized
+the display (yet)." at 640x480). Repeat: E54's save/load sequence on E85's machine after `device_add` of
+a NIC and a disk; compare `ip -br link`, `/dev/disk/by-id`, `/proc/bus/input/devices` and an RFB
+snapshot before and after.
+
+## E91 `block_set_io_throttle` by the qdev id limits a `-blockdev` `scsi-hd` to `iops`, normalised by `iops_size`
+
+- Result: confirmed; limit 200 with `iops_size` 8192: 8k random reads 197 IOPS (unlimited 29 029), 64k reads count 8 each (125 I/Os in 5 s), 4k reads count as one
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` (SeaBIOS), Debian 13 genericcloud guest with fio 3.39
+- By: experiment
+- Status: valid
+
+Pitfalls: all six of `bps`, `bps_rd`, `bps_wr`, `iops`, `iops_rd`, `iops_wr` are required (`Parameter
+'bps' is missing`); with `-blockdev` there is no BlockBackend name, so `"device":"<node>"` gives
+`DeviceNotFound` and only `"id":"dev-<id>"` (the qdev id) works; the throttle group is named after the
+qdev id. Repeat: a data disk `qemu-img create -f qcow2 d1.qcow2 2G` as `-blockdev
+driver=file,node-name=f-d1,filename=d1.qcow2,discard=unmap -blockdev
+driver=qcow2,node-name=d1,file=f-d1,discard=unmap -device
+scsi-hd,id=dev-d1,drive=d1,bus=scsi0.0,scsi-id=0,lun=1,vendor=HC,product=Volume,device_id=4242`; QMP
+`{"execute":"block_set_io_throttle","arguments":{"id":"dev-d1","bps":0,"bps_rd":0,"bps_wr":0,"iops":200,"iops_rd":0,"iops_wr":0,"iops_size":8192}}`;
+in the guest E39's `fio --name=iops --filename=/dev/disk/by-id/scsi-0HC_Volume_4242 --readonly
+--rw=randread --bs=8k --direct=1 --ioengine=libaio --iodepth=16 --ramp_time=2 --runtime=5 --time_based
+--output-format=json`, read `.jobs[0].read.iops` and `total_ios`, also with `--bs=64k` and `--bs=4k`.
+
+## E92 `block_set_io_throttle` with all values 0 removes the limit
+
+- Result: confirmed; `query-block` then shows `iops` 0 and no `group`/`iops_size`; fio 8k measures 28 564 IOPS again
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM; E91's machine and guest
+- By: experiment
+- Status: valid
+
+Repeat: E91 with all six values 0 and no `iops_size`, then `query-block` and fio.
+
+## E93 QEMU's default burst is a one-off of about 36 I/Os at the start
+
+- Result: confirmed; with only `iops` 200 set, 1 s fio runs without ramp read 236 I/Os, a 5 s run 1036 I/Os; per 100 ms: 340 IOPS in the first 144 ms, then 200; E39's rule (ramp 2 s, accept within about 10 %) holds on QEMU
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM; E91's machine and guest
+- By: experiment
+- Status: valid
+
+The extra is QEMU's default bucket (`iops`/10) plus the queue depth; `query-block` omits `iops_max`
+and `iops_max_length` while they are 0. Repeat: E91's fio without `--ramp_time`, `--runtime=1` and 5,
+plus `--write_iops_log=<f> --log_avg_msec=100`.
+
+## E94 The disk limit survives `system_reset`
+
+- Result: confirmed; after `system_reset` `query-block` still shows `iops` 200 / `iops_size` 8192 and fio measures 197 IOPS
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM; E91's machine and guest
+- By: experiment
+- Status: valid
+
+Pitfall: after the reset the guest named the disks the other way round (data `sda`, system `sdb`);
+always address a disk by `/dev/disk/by-id/scsi-0HC_Volume_<id>` and the system disk by `findmnt /`.
+Repeat: E91, then QMP `system_reset`, wait for SSH (about 20 s), `query-block` and fio.
+
+## E95 `device_del` plus re-adding a disk drops its limit
+
+- Result: confirmed; `device_del {"id":"dev-d1"}` gives one `DEVICE_DELETED` and leaves the `-blockdev` nodes; after `device_add` with the same id the guest sees the disk again, `query-block` shows `iops` 0 and fio measures 31 552 IOPS
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM; E91's machine and guest
+- By: experiment
+- Status: valid
+
+The limit lives on the device's BlockBackend, not on the node: whoever re-adds a disk (detach/attach,
+QEMU restart from vm.json) must apply the limit again. Repeat: E91, then `device_del`, wait for
+`DEVICE_DELETED`, `device_add
+{"driver":"scsi-hd","id":"dev-d1","drive":"d1","bus":"scsi0.0","scsi-id":0,"lun":1,"vendor":"HC","product":"Volume","device_id":"4242"}`,
+`query-block` and fio.
+
+## E96 `query-block` reports the current limits, and a limit can be set before `cont`
+
+- Result: confirmed; the entry with `"qdev":"dev-d1"` has `iops`, `iops_rd`, `iops_wr`, `bps`, `bps_rd`, `bps_wr` under `inserted` always, `iops_size` and `group` only while a limit is set, `*_max` only when non-zero; `block_set_io_throttle` returns `{}` in `prelaunch` (started with `-S`)
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM; E91's machine and guest
+- By: experiment
+- Status: valid
+
+Only acceptance before `cont` was checked, not a measurement after it. Repeat: E91 and E92 with
+`query-block` after each step; the throttle command once more right after start, before `cont`.
+
+## E97 `fstrim` in the guest frees blocks of the qcow2 on the host; the file length stays
+
+- Result: confirmed on btrfs: after writing 1 GiB, `rm` and `fstrim` the data disk drops from 2 102 792 to 5 512 allocated 512-byte blocks (`qemu-img info` "disk size" 1 GiB -> 2.69 MiB) within about 1 s, the apparent size stays 1 076 690 944; on ext4 the same hole punching was shown with qemu-io (512 MiB written -> 264 KiB allocated after discard)
+- Checked on: 2026-12-16, QEMU 11.1.4, CachyOS kernel 7.3.8, KVM, host btrfs `/home` (`compress=zstd:3,discard=async`); E91's machine with both qcow2 and file node `discard=unmap`; ext4 inside the guest with qemu-io 10.0.13
+- By: experiment
+- Status: valid
+
+Measure compaction by allocated blocks (`stat -c '%b'` * 512 or `qemu-img info -U` "disk size"), not by
+file length. Pitfalls: `mkfs.ext4` discards the whole device and `mount -o discard` trims on delete, so
+use `-E nodiscard` and `-o nodiscard` when `fstrim` should make the difference; `qemu-img info` on a
+running VM's image needs `-U`; on compressed btrfs use incompressible data (`/dev/urandom`). Repeat: in
+the guest `mkfs.ext4 -E nodiscard <by-id>`, `mount -o nodiscard`, write 1 GiB from `/dev/urandom`,
+`sync`, `rm`, `fstrim -v`; on the host `stat -c '%s %b'` and `qemu-img info -U` after each step. For
+ext4: `qemu-io --image-opts
+driver=qcow2,discard=unmap,file.driver=file,file.filename=t.qcow2,file.discard=unmap -c 'write -P 0x5a 0
+512M' -c 'discard 0 512M'` on an ext4 file system, `stat` before and after.
+
+## E98 The dev sudoers rule lets the user run `mount -t cifs` and `umount` below /run/hlab-dev/mnt
+
+- Result: confirmed; `sudo -n /usr/bin/mount -t cifs <options> //host/share /run/hlab-dev/mnt/<dir>` and `sudo -n umount /run/hlab-dev/mnt/<dir>` run without a password; `*` in the rule matches across spaces, so any option list passes
+- Checked on: 2026-12-16, CachyOS kernel 7.3.8, sudo 1.9.17p2, cifs-utils 7.9, rule `(root) NOPASSWD: /usr/bin/mount -t cifs * /run/hlab-dev/mnt/*, /usr/bin/umount /run/hlab-dev/mnt/*` written by `scripts/dev-setup.sh`, user in group `hlab-dev`
+- By: experiment
+- Status: valid
+
+Pitfalls: the order matters, `-t cifs` must come before `-o` (`mount -o ... -t cifs` falls back to the
+password rule); always use `sudo -n` so a missing rule fails at once; `sudo -n -l <cmd>` proves nothing
+when the user is also in wheel with `(ALL) ALL`; pass the credentials file by absolute path. The rule is
+loose (`..` and extra arguments pass sudo), acceptable for a dev-only rule. Repeat: `sudo -n` with
+harmless targets, e.g. `sudo -n /usr/bin/mount -t cifs -o guest //127.0.0.1/none /run/hlab-dev/mnt/x`
+(runs, mount.cifs complains) against the same with target `/hlab-nonexistent` or with `-o guest` before
+`-t cifs` (both answer `a password is required`); likewise `sudo -n /usr/bin/umount
+/run/hlab-dev/mnt/x`.
+
+## E99 The user can create mount directories in /run/hlab-dev/mnt
+
+- Result: confirmed; `/run/hlab-dev/mnt` is `0770 root:hlab-dev` (tmpfiles entry), `mkdir` and `rmdir` of a directory there work as the user
+- Checked on: 2026-12-16, CachyOS kernel 7.3.8, dev setup from `scripts/dev-setup.sh`, user in group `hlab-dev` in the login session
+- By: experiment
+- Status: valid
+
+The login session must have the `hlab-dev` group (log in again after dev-setup). Repeat: `stat -c '%a
+%U:%G' /run/hlab-dev/mnt`, `mkdir /run/hlab-dev/mnt/probe && rmdir /run/hlab-dev/mnt/probe`.
+
+## E100 mount.cifs resolves the storage box name through the host resolver
+
+- Result: confirmed; `u100000.storagebox.hetzner.internal` and the subaccount name resolve to 198.19.1.20 via `getent ahostsv4`, port 445 is open, and mount.cifs passes `ip=198.19.1.20` to the kernel
+- Checked on: 2026-12-16, CachyOS kernel 7.3.8, cifs-utils 7.9, dev service `hlabd-dev` with its resolver link (`~hetzner.internal` on 198.19.0.1), a storage box with `samba_enabled` and a subaccount created through the API
+- By: experiment
+- Status: valid
+
+Kernel-side re-resolution on reconnect (dns_resolver upcall via /etc/resolv.conf, which points at the
+stub) was not exercised. Repeat: create a box with Samba access, then `resolvectl status`, `getent
+ahostsv4 u<n>.storagebox.hetzner.internal`, and `sudo -n /usr/bin/mount -t cifs -v -o
+credentials=<abs path>,uid=$(id -u),gid=$(id -g) //u<n>.storagebox.hetzner.internal/backup
+/run/hlab-dev/mnt/x`; the printed options show `ip=`.
+
+## E101 A kernel CIFS mount of a storage box negotiates SMB 3.1.1 and is read/writable by the user
+
+- Result: not verified; both mounts failed with `mount error(19): No such device` because the running kernel 7.3.8 had no installed modules after a kernel package update (only 7.3.9 and the LTS kernel), so `cifs` could not load before a reboot; instead smbclient negotiated `SMB3_11` (server minimum SMB2_10, so the kernel default `vers=default` fits) and a 1 MiB file round-tripped with identical SHA-256 on the main share and the subaccount share; uid/gid ownership on a kernel mount is unchecked
+- Checked on: 2026-12-16, CachyOS kernel 7.3.8 (modules of 7.3.9 installed, not rebooted), cifs-utils 7.9, smbclient 4.25.3, dev service `hlabd-dev`, storage box `bx11` in `fsn1` with a subaccount
+- By: experiment
+- Status: unverified
+
+A test should check `/proc/filesystems` for `cifs` (or that `/usr/lib/modules/$(uname -r)` exists) and
+fail with "reboot after a kernel update" instead of a bare ENODEV. The credentials file format
+`username=...` / `password=...` works for smbclient (`-A`) and mount.cifs (`credentials=`). smbclient's
+warnings about a missing smb.conf are harmless. Repeat after a reboot, with only the dev sudoers rule:
+create a project and a storage box with Samba access and a subaccount through the dev service, write a
+credentials file per account, `mkdir` two directories under /run/hlab-dev/mnt, mount
+`//u<n>.storagebox.hetzner.internal/backup` and `//u<n>-sub1.storagebox.hetzner.internal/u<n>-sub1`
+with `sudo -n /usr/bin/mount -t cifs -o credentials=<abs path>,uid=$(id -u),gid=$(id -g) <share>
+<dir>`, write a 1 MiB random file into each, read it back and compare SHA-256, check `grep cifs
+/proc/mounts` for `vers=3.1.1` and your uid/gid and `ls -ln` for your uid as owner, `sudo -n umount`
+both, then delete the box and the project. Any mount error other than ENODEV, or another owner,
+refutes the claim.

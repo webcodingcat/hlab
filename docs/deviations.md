@@ -296,12 +296,28 @@ The trust switch for the HLab CA works on Linux for the system store
 (`update-ca-trust` with the anchor folder
 `/etc/ca-certificates/trust-source/anchors`). Browsers with their own
 store, such as Firefox and Chromium, do not use it; `hlab ca trust on`
-says so. Not available on Linux yet: disk speed limits other than 0 and
-the console (`request_console` answers `unsupported_error`). Saved server
+says so. Saved server
 state works; a saved state that cannot be loaded (for example after a QEMU
 update) is discarded and the server boots from its disk. This is reported
 on the `start_server` action with the error `saved_state_discarded` and in
 the log.
+
+On Linux the server console is served by QEMU's own VNC server, so it
+differs from Windows in three points:
+
+- The VNC password has 8 characters, not 32, because QEMU checks only 8.
+- A console of a server that is off does not connect: the URL is given,
+  but the connection closes until the server runs. Request a new URL after
+  the start.
+- An open console closes when the server powers off or is saved, because
+  its QEMU process ends; on Windows it stays open and shows black.
+- A second `request-console` for the same server replaces the password of
+  the first; connect with the newest URL and password.
+
+Faults and Storage Boxes work as on Windows. To use a box's share from the
+host, mount it with `mount -t cifs` (package `cifs-utils`); it needs the
+`cifs` module of the running kernel, so reboot after a kernel update before
+the first mount.
 
 ## WSL2
 

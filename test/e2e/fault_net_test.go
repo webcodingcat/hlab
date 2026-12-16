@@ -9,7 +9,6 @@ import (
 	"math"
 	"net"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -266,35 +265,6 @@ func (e *env) pingStats(t *testing.T, from *server, ip string) pingStats {
 		t.Fatal(err)
 	}
 	return s
-}
-
-var hostRTTRe = regexp.MustCompile(`[=<](\d+)ms`)
-
-// hostPingStats is the average and mdev in ms of ten pings from the host.
-func hostPingStats(t *testing.T, ip string) pingStats {
-	t.Helper()
-	ping := filepath.Join(os.Getenv("SystemRoot"), "System32", "PING.EXE")
-	r, err := command(context.Background(), time.Minute, nil, "", ping, "-n", "10", "-w", "2000", ip)
-	var times []float64
-	for _, line := range strings.Split(r.Stdout, "\n") {
-		if !strings.Contains(strings.ToUpper(line), "TTL=") {
-			continue
-		}
-		if m := hostRTTRe.FindStringSubmatch(line); m != nil {
-			v, _ := strconv.ParseFloat(m[1], 64)
-			times = append(times, v)
-		}
-	}
-	if err != nil || len(times) < 8 {
-		t.Fatalf("ping %s from the host: %v, %d answers\n%s", ip, err, len(times), r)
-	}
-	var sum, sq float64
-	for _, v := range times {
-		sum += v
-		sq += v * v
-	}
-	avg := sum / float64(len(times))
-	return pingStats{avg, math.Sqrt(math.Max(0, sq/float64(len(times))-avg*avg))}
 }
 
 // checkRise checks that got is between lo and hi ms above base.
@@ -685,8 +655,6 @@ func (n *faultNetFixture) faultBoxAccesses(t *testing.T) []faultBoxAccess {
 			return nil
 		})
 	}
-	unc := `\\` + box.Server + `\backup`
-	t.Cleanup(func() { netDelete(unc) })
 	hostSMBBlocked := func() error {
 		conn, err := net.DialTimeout("tcp", net.JoinHostPort(n.boxIP, "445"), 3*time.Second)
 		if err != nil {
@@ -695,44 +663,17 @@ func (n *faultNetFixture) faultBoxAccesses(t *testing.T) []faultBoxAccess {
 		_ = conn.Close()
 		return nil
 	}
-	hostSMBWorks := func() error {
-		var last error
-		if err := waitFor(2*time.Minute, 5*time.Second, func() (bool, error) {
-			_, last = hostNet(box.Password, "use", unc, box.Password, "/user:"+box.Username, "/persistent:no")
-			return last == nil, nil
-		}); err != nil {
-			return fmt.Errorf("net use %s: %v (last: %v)", unc, err, last)
-		}
-		netDelete(unc)
-		return nil
-	}
 	return []faultBoxAccess{
 		{"sftp/server", serverSFTP, serverSFTP},
 		{"sftp/wsl", wslSFTP, wslSFTP},
 		{"sftp/host", hostSFTPAccess, hostSFTPAccess},
 		{"smb/server", serverSMB, serverSMB},
 		{"smb/wsl", wslSMB, wslSMB},
-		{"smb/host", hostSMBBlocked, hostSMBWorks},
+		{"smb/host", hostSMBBlocked, hostSMBWorks(t, n)},
 		{"webdav/server", serverDAV, serverDAV},
 		{"webdav/wsl", wslDAV, wslDAV},
 		{"webdav/host", hostDAV, hostDAV},
 	}
-}
-
-// hostSMBConnections returns the host's TCP connections to ip:445 as
-// netstat lists them.
-func hostSMBConnections(ip string) ([]string, error) {
-	r, err := command(context.Background(), 30*time.Second, nil, "", "netstat", "-n", "-p", "tcp")
-	if err != nil {
-		return nil, fmt.Errorf("netstat: %v\n%s", err, r)
-	}
-	var conns []string
-	for _, l := range strings.Split(r.Stdout, "\n") {
-		if strings.Contains(l, " "+ip+":445 ") {
-			conns = append(conns, strings.TrimSpace(l))
-		}
-	}
-	return conns, nil
 }
 
 // testFAULT11: storage_box_unavailable makes the box unreachable over
@@ -742,15 +683,7 @@ func testFAULT11(t *testing.T) {
 	f, n := sharedFaultNet(t)
 	accesses := n.faultBoxAccesses(t)
 
-	netDelete(`\\` + n.box.Server)
-	var conns []string
-	if err := waitFor(2*time.Minute, 2*time.Second, func() (bool, error) {
-		var err error
-		conns, err = hostSMBConnections(n.boxIP)
-		return err == nil && len(conns) == 0, err
-	}); err != nil {
-		t.Fatalf("host TCP connections to %s:445 before the fault: %v (%v)", n.boxIP, conns, err)
-	}
+	hostSMBReset(t, n)
 
 	id := f.netFault(t, "storage_box_unavailable", "--storage-box", strconv.FormatInt(n.box.ID, 10))
 	t.Run("blocked", func(t *testing.T) {

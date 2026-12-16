@@ -189,12 +189,17 @@ action holds it.
   server does not change. `wss_url` is
   `wss://console.hetzner.internal/?server_id=<id>&token=<uuid>`, served
   by hlabd on port 8781 of the second address of `public_range`
-  (`198.19.0.2:8781` by default) behind a TCP forward on port 443 of the
+  (`198.19.0.2:8781` by default; on Linux `127.0.0.1:8781`, reached by the
+  appliance through its user network) behind a TCP forward on port 443 of the
   appliance, with a certificate the HLab CA issues at every cloud start.
   The token allows one connection, started within one minute. The
-  console speaks RFB 3.8 with VNC Authentication only, Raw encoding and
-  the DesktopSize pseudo-encoding, and shows the Hyper-V screen of the
-  VM; a wrong password fails the VNC handshake with a reason, and an
+  console speaks RFB 3.8 with VNC Authentication only; on Windows with
+  Raw encoding and the DesktopSize pseudo-encoding, on Linux QEMU's own
+  RFB server answers and every encoding the client asks for passes
+  through. It shows the screen of the
+  VM (Hyper-V's on Windows, QEMU's VNC on Linux, where the password has 8
+  characters, a server that is off does not connect and the console closes
+  when the server powers off or is saved); a wrong password fails the VNC handshake with a reason, and an
   unknown, used, expired or foreign token gets HTTP 403 before the
   WebSocket upgrade.
 

@@ -26,8 +26,10 @@ packet of a server passes the appliance.
 
 The server console follows the same path: the agent's DNS answers
 `console.hetzner.internal` with the appliance address, whose port 443 the
-agent forwards as plain TCP to hlabd's console listener on port 8781 of
-the second address (`198.19.0.2:8781`).
+agent forwards as plain TCP to hlabd's console listener on port 8781: on
+Windows the second address of the public range (`198.19.0.2:8781`), on
+Linux `127.0.0.1:8781`, which the appliance reaches as `10.0.2.2:8781`
+through its user network (`cloud.Host.Uplink`).
 [internal/console](../../internal/console) ends TLS there with a
 certificate the HLab CA issues in memory at every cloud start, checks
 the one-minute, one-connection token before the WebSocket upgrade and
@@ -42,6 +44,18 @@ implements over WMI (`Msvm_VideoHead` for the resolution,
 `Msvm_SyntheticMouse`), one COM connection per open console. The cloud builds the console service at every start in
 [internal/cloud/console.go](../../internal/cloud/console.go); the unit
 tests of `internal/console` drive it with a scripted screen.
+
+A platform with its own RFB server implements the other extension,
+`platform.ConsoleDialer` (`DialConsole(ctx, vm)`), and the cloud then sets
+`console.Config.Dial` instead of `Open`. [qemu](../../internal/platform/qemu/console.go)
+sets an 8-character VNC password valid for one minute through QMP and
+connects to the VM's VNC socket; `Issue` dials at once, and
+[the relay](../../internal/console/relay.go) copies the bytes between the
+WebSocket and that connection without parsing them, so on Linux the
+client gets whatever encodings it asks QEMU for. A VM that is off yields a
+URL whose connection closes; the dialed connection is closed after the
+token's minute when unused. A platform with neither extension runs the
+cloud without a console.
 
 The appliance has two adapters on the virtual switch. The first is the
 promiscuous port of the public segment, a private VLAN in which every
@@ -307,7 +321,7 @@ only links the `.syso` files.
 | [internal/agentapi](../../internal/agentapi), [internal/agentclient](../../internal/agentclient) | The documents hlabd pushes to hlab-agent (`Config` to the appliance, `Storage` to the storage VM) with the storage jobs, and the clients that push them. |
 | [internal/sysint](../../internal/sysint) | Service, paths, pipe and installer of the operating system; `RemoveService` writes the one-shot stop override `uninstall-stop` that the cloud reads when it halts (`off` skips halting the servers, `shutdown` shuts them down), and `Prerequisites` reads the machine facts for `internal/prereq` without elevation. |
 | [internal/sysint/linux](../../internal/sysint/linux) | The Linux counterpart of the Windows system integration: the folders of the profile (`/etc/hlab`, `/var/lib/hlab`, `/var/log/hlab`; `-dev` names for the dev profile), the management socket, a service host (signal loop and `sd_notify`, with extended start and stop timeouts), and a service control over D-Bus that starts and stops the unit through systemd; start parameters reach `hlabd` through a group-writable file in the config folder. |
-| [internal/platform/qemu](../../internal/platform/qemu), [internal/platform/qemu/qmp](../../internal/platform/qemu/qmp) | The Linux platform: every VM is a QEMU process (machine `pc-q35`, BIOS boot with QEMU's SeaBIOS, KVM when `/dev/kvm` exists and the setting `[cloud] kvm` allows it) that `hlabd` starts and owns, with a `vm.json` per VM in its folder and its own QMP client for power, state, hot add and remove of adapters and metrics. Adapters are persistent TAP devices on the profile's bridge (access VLAN or trunk); the nftables bridge table lives with the bridge. Disks are qcow2 with child disks; images convert with `qemu-img`. IOPS limits other than 0 and the console answer "not supported on Linux yet". |
+| [internal/platform/qemu](../../internal/platform/qemu), [internal/platform/qemu/qmp](../../internal/platform/qemu/qmp) | The Linux platform: every VM is a QEMU process (machine `pc-q35`, BIOS boot with QEMU's SeaBIOS, KVM when `/dev/kvm` exists and the setting `[cloud] kvm` allows it) that `hlabd` starts and owns, with a `vm.json` per VM in its folder and its own QMP client for power, state, hot add and remove of adapters and metrics. Adapters are persistent TAP devices on the profile's bridge (access VLAN or trunk); the nftables bridge table lives with the bridge. Disks are qcow2 with child disks; images convert with `qemu-img`. The console is `DialConsole` (see the console paragraph above); IOPS limits are set live through QMP `block_set_io_throttle` and reapplied at every start. |
 | [internal/hostnet/linux](../../internal/hostnet/linux) | The Linux host network: `Check` (pure functions over what `ReadProbe` found) lists missing prerequisites and collisions; `Up` adds the host address on a veth link to the bridge and the route to the public range (routing protocol 98), and names of the cloud go to systemd-resolved over D-Bus, reapplied when resolved restarts; `Down` removes what carries the profile's tag. The trust switch is not available yet. |
 | [internal/prereq](../../internal/prereq) | `Missing` turns the machine facts (architecture, Windows build and edition, hardware virtualization, Hyper-V, its PowerShell module, a pending restart) into one English line per missing prerequisite; no Windows calls, so its tests run anywhere. |
 | [internal/uninstall](../../internal/uninstall) | `Run` removes everything of a profile in a fixed order: service, IPv4 forwarding restore, CA trust (thumbprint from `ca\ca.pem` before any file goes), host network, VMs matched by exact name (`<tag>-appliance`, `<tag>-storage`, `<tag>-server-<digits>`), the switch named exactly `<tag>`, files. Every step runs; missing objects are no error, and the error names each existing object that could not be removed. `RemoveFiles` deletes only the folders hlabd creates in a `data_folder` outside the data folder; `RemoveUserData` deletes the tray data of the calling user. |
@@ -321,9 +335,8 @@ interface with five methods that make the host network and the platform,
 open the management listener, report free disk space and describe the
 appliance's uplink (where hlabd listens and how the appliance reaches it). On Linux,
 `main_linux.go` builds the Linux host from `platform/qemu`, `hostnet/linux` and
-`sysint/linux`; it runs the cloud without the console, which the Linux
-platform does not offer yet, and listens on `127.0.0.1:8780` (the console
-port `8781` follows with the console). `platform.Platform`
+`sysint/linux`; it runs the cloud with the console and listens on `127.0.0.1:8780` (API) and
+`127.0.0.1:8781` (console). `platform.Platform`
 has `DiskExt()`, the extension of its disk files, and
 `ImportImage(ctx, src, format, dst)`, which turns a verified download
 (`raw` or `qcow2`) into a base disk; Hyper-V converts it to a dynamic VHDX.

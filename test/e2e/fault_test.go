@@ -6,8 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -47,7 +45,8 @@ type faultFixture struct {
 
 var faultFix faultFixture
 
-// vmDrive is a hard disk drive of a VM as Get-VMHardDiskDrive reports it.
+// vmDrive is a hard disk drive of a VM: on Windows as Get-VMHardDiskDrive
+// reports it, on Linux from vm.json.
 type vmDrive struct {
 	Path               string
 	ControllerNumber   int
@@ -206,13 +205,6 @@ func listFaults(e *env) ([]faultInfo, error) {
 	return body.Faults, nil
 }
 
-// hostPing reports whether one ping from the host to ip gets an answer.
-func hostPing(ip string) bool {
-	ping := filepath.Join(os.Getenv("SystemRoot"), "System32", "PING.EXE")
-	r, _ := command(context.Background(), 30*time.Second, nil, "", ping, "-n", "1", "-w", "1000", ip)
-	return strings.Contains(strings.ToUpper(r.Stdout), "TTL=")
-}
-
 // waitHostPing waits until the host's ping to the server gets an answer.
 func waitHostPing(t *testing.T, srv *server, timeout time.Duration, when string) {
 	t.Helper()
@@ -257,14 +249,6 @@ func (f *faultFixture) fioIOPS(t *testing.T, dev string) float64 {
 		t.Fatalf("fio on %s: no result (%v)\n%s", dev, err, r)
 	}
 	return res.Jobs[0].Read.IOPS
-}
-
-// vmDrives reads the hard disk drives of a VM.
-func vmDrives(name string) ([]vmDrive, error) {
-	var drives []vmDrive
-	script := fmt.Sprintf(`ConvertTo-Json -Compress -InputObject @(Get-VMHardDiskDrive -VMName '%s' | ForEach-Object { [pscustomobject]@{ Path = [string]$_.Path; ControllerNumber = [int]$_.ControllerNumber; ControllerLocation = [int]$_.ControllerLocation; MaximumIOPS = [long]$_.MaximumIOPS } })`, name)
-	err := powershellJSON(context.Background(), script, &drives)
-	return drives, err
 }
 
 // testFAULT10: disk_slow with iops 200 limits the volume and the system
@@ -483,7 +467,7 @@ func (f *faultFixture) restart() error {
 }
 
 // testFAULT06Restart: after the stop and start no fault is listed, no
-// server VM is Paused and the server answers SSH.
+// server is frozen and the server answers SSH.
 func testFAULT06Restart(t *testing.T) {
 	f := sharedFault(t)
 	runFaultRestart(t, f)
@@ -495,14 +479,7 @@ func testFAULT06Restart(t *testing.T) {
 	if len(list) != 0 {
 		t.Errorf("hlab fault list after stop and start: %+v, want none", list)
 	}
-	var paused []string
-	script := fmt.Sprintf(`ConvertTo-Json -Compress -InputObject @(Get-VM -Name '%s-server-*' | Where-Object { [string]$_.State -eq 'Paused' } | ForEach-Object { [string]$_.Name })`, vmPrefix)
-	if err := powershellJSON(context.Background(), script, &paused); err != nil {
-		t.Fatal(err)
-	}
-	if len(paused) != 0 {
-		t.Errorf("server VMs Paused after stop and start: %v, want none", paused)
-	}
+	checkNoFrozenServers(t, f)
 	e.waitSSH(t, f.srv, 5*time.Minute)
 }
 
@@ -538,16 +515,5 @@ func testFAULT09Restart(t *testing.T) {
 func testFAULT10Restart(t *testing.T) {
 	f := sharedFault(t)
 	runFaultRestart(t, f)
-	drives, err := vmDrives(vmName(f.srv.ID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(drives) == 0 {
-		t.Fatal("the server's VM has no drives")
-	}
-	for _, d := range drives {
-		if d.MaximumIOPS != 0 {
-			t.Errorf("drive %s: MaximumIOPS %d after stop and start, want 0", d.Path, d.MaximumIOPS)
-		}
-	}
+	checkNoDiskLimits(t, f)
 }

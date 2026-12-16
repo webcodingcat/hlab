@@ -50,6 +50,7 @@ func linuxParallelRows(t *testing.T) {
 	t.Run("LDNS-04", parallel(testLDNS04))
 	// LHOST-11 uses the per-image servers SRV-23 and SRV-24 share.
 	t.Run("LHOST-11", imageRow(testLHOST11))
+	t.Run("LHOST-10", parallel(testLHOST10))
 }
 
 // testLHOST01: with the cloud running and one server, every QEMU process of

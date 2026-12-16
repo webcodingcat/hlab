@@ -13,9 +13,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -31,6 +33,8 @@ const (
 	hlabExe        = "hlab"
 	sshExe         = "ssh"
 	sshKeygenExe   = "ssh-keygen"
+	sftpExe        = "sftp"
+	scpExe         = "scp"
 	mgmtSocket     = "/run/hlab-dev/hlab.sock"
 )
 
@@ -53,6 +57,42 @@ var portedRows = map[string]bool{
 	"LB-04":                   true,
 	"LB-05":                   true,
 	"META-01":                 true,
+	"SBOX-03":                 true,
+	"SBOX-03/compact":         true,
+	"SBOX-04":                 true,
+	"SBOX-04/smb":             true,
+	"SBOX-04/webdav":          true,
+	"SBOX-04/ftp":             true,
+	"SBOX-05":                 true,
+	"SBOX-06":                 true,
+	"SBOX-07":                 true,
+	"SBOX-11":                 true,
+	"SBOX-12":                 true,
+	"SBOX-12/smb":             true,
+	"SBOX-12/webdav":          true,
+	"SBOX-12/ftp":             true,
+	"SBOX-13":                 true,
+	"SBOX-14":                 true,
+	"SBOX-15":                 true,
+	"SBOX-16":                 true,
+	"SBOX-18":                 true,
+	"SBOX-19":                 true,
+	"MCP-05":                  true,
+	"CON-01":                  true,
+	"FAULT-05":                true,
+	"FAULT-06":                true,
+	"FAULT-06/restart":        true,
+	"FAULT-07/cut":            true,
+	"FAULT-07/loss":           true,
+	"FAULT-07/restart":        true,
+	"FAULT-08/locations":      true,
+	"FAULT-08/server":         true,
+	"FAULT-08/restart":        true,
+	"FAULT-09":                true,
+	"FAULT-09/restart":        true,
+	"FAULT-10":                true,
+	"FAULT-10/restart":        true,
+	"FAULT-11":                true,
 	"SRV-01":                  true,
 	"SRV-02":                  true,
 	"SRV-03":                  true,
@@ -550,4 +590,142 @@ func observeStarted(string) []string              { return nil }
 // password from the environment of the ssh process.
 func askpassScript() (name, content string, mode os.FileMode) {
 	return "askpass.sh", "#!/bin/sh\nprintf '%s\\n' \"$HLAB_E2E_PASSWORD\"\n", 0o700
+}
+
+// newWSL prepares the host itself as the client machine: a login bash and
+// a temporary folder in ~/.cache with a copy of the run's key.
+func newWSL(e *env) (*wslEnv, error) {
+	w := &wslEnv{distro: "host"}
+	key, err := os.ReadFile(e.key)
+	if err != nil {
+		return nil, err
+	}
+	script := "set -e\numask 077\nmkdir -p \"$HOME/.cache\"\n" +
+		"find \"$HOME/.cache\" -maxdepth 1 -name 'hlab-e2e.*' -mmin +1440 -exec rm -rf -- {} +\n" +
+		"d=$(mktemp -d \"$HOME/.cache/hlab-e2e.XXXXXXXX\")\ncat > \"$d/id_ed25519\" <<'HLAB_KEY_EOF'\n" +
+		strings.TrimSpace(strings.ReplaceAll(string(key), "\r", "")) +
+		"\nHLAB_KEY_EOF\nchmod 600 \"$d/id_ed25519\"\nprintf '%s' \"$d\"\n"
+	r, err := w.run(context.Background(), 2*time.Minute, nil, script)
+	if err != nil || !strings.HasPrefix(strings.TrimSpace(r.Stdout), "/") {
+		return nil, fmt.Errorf("copying the test key into %s: %v (exit %d)\nstderr: %s", w.distro, err, r.ExitCode, r.Stderr)
+	}
+	w.dir = strings.TrimSpace(r.Stdout)
+	w.key = w.dir + "/id_ed25519"
+	return w, nil
+}
+
+// run feeds script to a login bash of the host through stdin.
+func (w *wslEnv) run(ctx context.Context, timeout time.Duration, environ []string, script string) (result, error) {
+	return command(ctx, timeout, environ, script, "bash", "-l", "-s")
+}
+
+// storageDataDisk is the data disk of the storage VM.
+func storageDataDisk() string {
+	return filepath.Join(dataFolder(), "storage", "data.qcow2")
+}
+
+// diskUsage is the allocated size of a disk: a qcow2 gives trimmed space
+// back as holes and keeps its length (E97).
+func diskUsage(t *testing.T, path string) int64 {
+	t.Helper()
+	var st syscall.Stat_t
+	if err := syscall.Stat(path, &st); err != nil {
+		t.Fatal(err)
+	}
+	return st.Blocks * 512
+}
+
+// guestMouse is the guest's pointer device name: the QEMU USB tablet.
+const guestMouse = "QEMU QEMU USB Tablet"
+
+// hostPing reports whether one ping from the host to ip gets an answer.
+func hostPing(ip string) bool {
+	r, _ := command(context.Background(), 30*time.Second, nil, "", "ping", "-c", "1", "-W", "1", ip)
+	return r.ExitCode == 0
+}
+
+var hostPingSummaryRe = regexp.MustCompile(`= [\d.]+/([\d.]+)/[\d.]+/([\d.]+) ms`)
+
+// hostPingStats is the average and mdev in ms of ten pings from the host.
+func hostPingStats(t *testing.T, ip string) pingStats {
+	t.Helper()
+	r, err := command(context.Background(), time.Minute, nil, "", "ping", "-c", "10", "-i", "0.2", "-W", "2", "-q", ip)
+	m := hostPingSummaryRe.FindStringSubmatch(r.Stdout)
+	if err != nil || m == nil {
+		t.Fatalf("ping %s from the host: %v\n%s", ip, err, r)
+	}
+	avg, _ := strconv.ParseFloat(m[1], 64)
+	mdev, _ := strconv.ParseFloat(m[2], 64)
+	return pingStats{avg, mdev}
+}
+
+// vmDrives reads the disks of a VM from vm.json: the LUN is the controller
+// location, the limit is not readable (D9) and stays 0.
+func vmDrives(name string) ([]vmDrive, error) {
+	d, err := readVMDef(name)
+	if err != nil {
+		return nil, err
+	}
+	var drives []vmDrive
+	for _, k := range d.Disks {
+		drives = append(drives, vmDrive{Path: k.Path, ControllerLocation: k.LUN})
+	}
+	return drives, nil
+}
+
+// checkNoFrozenServers checks that every fixture server answers ping from
+// the host and A answers SSH; a frozen server would answer neither.
+func checkNoFrozenServers(t *testing.T, f *faultFixture) {
+	t.Helper()
+	srvs := []*server{f.srv}
+	if n, err := f.net(); err == nil {
+		srvs = append(srvs, n.b.server, n.c.server)
+	}
+	for _, s := range srvs {
+		waitHostPing(t, s, 5*time.Minute, "after stop and start")
+	}
+	f.e.waitSSH(t, f.srv, 5*time.Minute)
+}
+
+// checkNoDiskLimits checks that the volume and the system disk read faster
+// than the bound of FAULT-10, so no limit is left; the limit itself is not
+// readable by a normal user (D9).
+func checkNoDiskLimits(t *testing.T, f *faultFixture) {
+	t.Helper()
+	f.e.waitSSH(t, f.srv, 5*time.Minute)
+	vol := volumeDevice(f.volID)
+	f.e.waitDevice(t, f.srv, vol, true)
+	for name, dev := range map[string]string{
+		"volume":      vol,
+		"system disk": `/dev/$(lsblk -n -o PKNAME "$(findmnt -n -o SOURCE /)")`,
+	} {
+		if got := f.fioIOPS(t, dev); got <= 1000 {
+			t.Errorf("IOPS of the %s after stop and start: %.1f, want more than 1000", name, got)
+		}
+	}
+}
+
+// hostSMBReset does nothing on Linux: the host holds no SMB connection.
+func hostSMBReset(t *testing.T, n *faultNetFixture) {}
+
+// hostSMBWorks returns the host's SMB access to the fault box: it lists the share with smbclient.
+func hostSMBWorks(t *testing.T, n *faultNetFixture) func() error {
+	t.Helper()
+	box := n.box
+	return func() error {
+		dir := t.TempDir()
+		creds := filepath.Join(dir, "creds")
+		if err := os.WriteFile(creds, []byte("username="+box.Username+"\npassword="+box.Password+"\n"), 0o600); err != nil {
+			return err
+		}
+		var last result
+		var lastErr error
+		if err := waitFor(2*time.Minute, 5*time.Second, func() (bool, error) {
+			last, lastErr = command(context.Background(), time.Minute, nil, "", "smbclient", "//"+box.Server+"/backup", "-A", creds, "-m", "SMB3", "-c", "ls")
+			return lastErr == nil && last.ExitCode == 0 && !strings.Contains(last.Stdout+last.Stderr, "NT_STATUS_"), nil
+		}); err != nil {
+			return fmt.Errorf("smbclient //%s/backup: %v (last: %v, exit %d, %s)", box.Server, err, lastErr, last.ExitCode, strings.ReplaceAll(last.Stderr, box.Password, "***"))
+		}
+		return nil
+	}
 }
