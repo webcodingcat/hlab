@@ -314,6 +314,11 @@ differs from Windows in three points:
 - A second `request-console` for the same server replaces the password of
   the first; connect with the newest URL and password.
 
+The tray program runs on KDE Plasma under Wayland, with the same icon states,
+menu and window as on Windows. Other desktops are not tested. Your user must
+be in the group `hlab` to read the logs and to save settings from the
+window.
+
 Faults and Storage Boxes work as on Windows. To use a box's share from the
 host, mount it with `mount -t cifs` (package `cifs-utils`); it needs the
 `cifs` module of the running kernel, so reboot after a kernel update before

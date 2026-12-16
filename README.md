@@ -212,6 +212,15 @@ Closing the window only hides it. Starting `hlab-tray.exe` again shows
 the window of the tray that already runs. The tray program does not start
 with Windows.
 
+On Linux the tray program runs in KDE Plasma (Wayland). Start `hlab-tray`
+from a terminal or your application launcher; the icon appears in the
+system tray with the same tooltip and menu, and the window opens as on
+Windows. A second start shows the window of the tray that already runs. The
+tray reads and writes the settings and the custom catalog files in
+`/etc/hlab` (`/etc/hlab-dev` for a development build) and reads the logs, so
+your user must be in the group `hlab` (`hlab-dev`); hlabd gives these
+folders to that group at every start. Other desktops are not tested.
+
 The top bar of the window holds **HLab** (back to the project list), the
 breadcrumb, the cloud state with **Start cloud** or **Stop cloud**, and
 the gear **Administration**; a second click on the gear returns to the
