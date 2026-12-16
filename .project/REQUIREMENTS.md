@@ -604,7 +604,7 @@ What the target vision in IDEA.md will need, not built yet.
 | DOC-07 | all | x |
 | DOC-08 | 16 | x |
 | PLAT-01 | 31 | x |
-| PLAT-02 | 38 |  |
+| PLAT-02 | 38 | x |
 | PLAT-03 | 31 | x |
 | LHOST-01 | 32 | x |
 | LHOST-02 | 33 | x |
@@ -638,7 +638,7 @@ What the target vision in IDEA.md will need, not built yet.
 | LPKG-04 | 37 | x |
 | LPKG-05 | 37 | x |
 | LPKG-06 | 31 | x |
-| LCLI-01 | 38 |  |
-| LCLI-02 | 38 |  |
+| LCLI-01 | 38 | x |
+| LCLI-02 | 38 | x |
 | DOC-09 | all |  |
-| DOC-10 | 38 |  |
+| DOC-10 | 38 | x |

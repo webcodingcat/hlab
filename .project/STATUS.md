@@ -1,4 +1,4 @@
-STATUS: IN_PROGRESS
+STATUS: MANUAL_CHECK
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -7,11 +7,11 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: 38 blocked (2026-12-16) on branch `wcc/phase-38`, not merged: 38-01 (hcloud and OpenTofu client rows on Linux, 52 subtests green) and 38-03 (Linux test VM guide, Linux way in the docs) are done and reviewed; 38-02 (Ansible rows on Linux) waits for Ansible on this machine, and with it the full Linux `task e2e` of the milestone close
+- Phase: 38 done and merged into `wcc/milestone-2` (2026-12-16); milestone 2 built and tagged `wcc-milestone-2`. Full Linux `task e2e` on 81476c3: 269 PASS, 12 Windows-only skips, `CLI-04/tofu` failed once with 423 `locked` under full load and passed three times alone (backlog). The Windows run is the manual check PLAT-02; it also covers UI-01, UI-15 and the UI rows changed by phases 36 and 37
 - Base branch: wcc/milestone-2
-- Last done: 37 hlab now comes as an Arch package: pacman -U installs it with its dependencies and the group hlab, whose members start the cloud from hlab and the tray menu entry without a password while others get a hint how to join; pacman -R removes everything but the data and prints the one command that deletes it, and CI and the release build the package.
+- Last done: 38 On Linux hcloud, OpenTofu and Ansible pass every client row and build the example environment, the full task e2e runs on Linux (only the known locked flake of CLI-04/tofu under full load), and the release checks guide explains the fresh Linux test VM on the Windows host and its manual checks step by step.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: 38 Clients on Linux and both platforms complete
+- Next: all phases of milestone 2 are built
 
 ## Open manual checks
 
@@ -23,6 +23,8 @@ STATUS: IN_PROGRESS
 - LUI-04 (36): tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland
 - DOC-09 (36): documentation says what to do on Windows and on Linux for every step that differs
 - LLIFE-05 (37): shutting the Linux machine down with a running cloud follows the stop behaviour; after the reboot the cloud is stopped
+- PLAT-02 (38): every end-to-end test of milestone 1 still passes on Windows with Hyper-V in the user's full `task e2e` run
+- DOC-10 (38): the release checks guide sets up the fresh CachyOS test VM on the Windows host and walks through the manual Linux checks
 
 ## Open decisions
 
