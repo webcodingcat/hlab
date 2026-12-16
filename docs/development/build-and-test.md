@@ -162,8 +162,8 @@ the reason "Windows only" and the Linux row that covers the requirement
 is `windowsOnlyRows` in the same file). The other rows are skipped with
 "not on Linux yet" until their functions are ported.
 The rows that run are the host rows and the milestone 1 rows listed in
-`portedRows` in `test/e2e/host_linux_test.go` (the client rows CLI-01,
-CLI-02, CLI-04, CLI-05 and CLI-06, CAT-03, META-01, SRV-01 to
+`portedRows` in `test/e2e/host_linux_test.go` (the client rows CLI-01
+to CLI-07, CAT-03, META-01, SRV-01 to
 03, 05, 07 to 12, 15, 16, 19, 21, 23, 24, VOL-02 to 04, LIFE-02 to 04, NET-02
 to 04, PIP-02, FIP-02, FW-02, FW-03, DNS-02, RDNS-02 and LB-02 to 05), the
 console row CON-01, the fault rows FAULT-05 to FAULT-11 (with their
@@ -241,10 +241,7 @@ On Linux the client rows run on the host: the clients are the host's own
 `hcloud`, `tofu` and, for Ansible, a login bash on the host with
 `ansible-core`, `python-hcloud` and the collection installed natively (see
 [Developer setup](setup.md#linux-development-machine)); SSH goes from the
-host only. Of the rows below, `CLI-01`, `CLI-02`, `CLI-05`, `CLI-06` and
-the `hcloud` and `tofu` rows of `CLI-04` run on Linux. The Ansible rows
-(`CLI-03`, `CLI-07` and `CLI-04/ansible`) are skipped there until they
-have run against native Ansible.
+host only. All rows below, `CLI-01` to `CLI-07`, run on Linux as well.
 
 The rows `CLI-01` (hcloud), `CLI-02` (OpenTofu) and `CLI-03` (Ansible in
 WSL2 on Windows) drive one client through every resource type, one subtest per
