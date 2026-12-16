@@ -573,3 +573,35 @@ func testEndAllFaults(t *testing.T) {
 		t.Errorf("EndAllFaults error %q, want the message \"the cloud is not running\"", err)
 	}
 }
+
+// testKVMTray checks the tray's status and tooltip of a running cloud with
+// and without the problem kvm_missing (LHOST-02).
+func testKVMTray(t *testing.T) {
+	const slow = "Cloud running without KVM, servers run slower"
+	kvm := cloudstatus.Problem{Code: "kvm_missing", Message: "/dev/kvm is not usable, servers run slower"}
+	other := cloudstatus.Problem{Code: "dns_conflict", Message: "port 53 is taken"}
+	cases := []struct {
+		name     string
+		problems []cloudstatus.Problem
+		status   string
+	}{
+		{"kvm_missing", []cloudstatus.Problem{kvm}, slow},
+		{"kvm_missing among others", []cloudstatus.Problem{other, kvm}, slow},
+		{"no problem", nil, "Cloud running"},
+		{"other problem", []cloudstatus.Problem{other}, "Cloud running"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := bridge.Tray(bridge.State{State: "running", Problems: tc.problems})
+			if m.Status != tc.status {
+				t.Errorf("status line %q, want %q", m.Status, tc.status)
+			}
+			if want := "HLab: " + tc.status; m.Tooltip != want {
+				t.Errorf("tooltip %q, want %q", m.Tooltip, want)
+			}
+			if m.CloudItem != "Stop cloud" || m.CloudAction != "stop" {
+				t.Errorf("cloud item %q with action %q, want \"Stop cloud\" with action \"stop\"", m.CloudItem, m.CloudAction)
+			}
+		})
+	}
+}

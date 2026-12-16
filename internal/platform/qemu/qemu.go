@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/platform/qemu/qmp"
@@ -18,11 +19,10 @@ const MachineType = "pc-q35-11.1"
 
 // Options configure a Platform.
 type Options struct {
-	DataDir     string // data folder; VMs in <DataDir>/vms/<name>/
-	Tag         string // profile tag: bridge name, "<Tag>-t<n>" TAPs, table bridge <Tag>
-	FirmwareDir string // "" = /usr/share/qemu/firmware
-	QEMU        string // "" = qemu-system-x86_64 from PATH
-	QEMUImg     string // "" = qemu-img from PATH
+	DataDir string // data folder; VMs in <DataDir>/vms/<name>/
+	Tag     string // profile tag: bridge name, "<Tag>-t<n>" TAPs, table bridge <Tag>
+	QEMU    string // "" = qemu-system-x86_64 from PATH
+	QEMUImg string // "" = qemu-img from PATH
 }
 
 // vmRun is the running part of one VM.
@@ -35,35 +35,27 @@ type vmRun struct {
 // Platform runs VMs as QEMU processes.
 type Platform struct {
 	opts Options
-	fw   Firmware // OVMF code staged in <DataDir>/firmware
 
 	mu  sync.Mutex
 	run map[string]*vmRun // by VM name
 	cpu map[string]cpuMark
 
+	noKVM atomic.Bool // UseKVM(false)
+
 	tableMu sync.Mutex // one rebuild of the bridge table at a time
 }
 
-// New finds the firmware, stages its code file and returns the Platform.
+// New removes what earlier versions left of the UEFI firmware and returns the
+// Platform.
 func New(opts Options) (*Platform, error) {
-	if opts.FirmwareDir == "" {
-		opts.FirmwareDir = "/usr/share/qemu/firmware"
-	}
 	if opts.QEMU == "" {
 		opts.QEMU = "qemu-system-x86_64"
 	}
 	if opts.QEMUImg == "" {
 		opts.QEMUImg = "qemu-img"
 	}
-	fw, err := FindFirmware(opts.FirmwareDir)
-	if err != nil {
-		return nil, err
-	}
-	fw, err = fw.stage(filepath.Join(opts.DataDir, "firmware"))
-	if err != nil {
-		return nil, err
-	}
-	p := &Platform{opts: opts, fw: fw, run: map[string]*vmRun{}}
+	p := &Platform{opts: opts, run: map[string]*vmRun{}}
+	p.dropFirmware()
 	p.endStale()
 	return p, nil
 }
@@ -78,4 +70,14 @@ func KVMUsable() bool {
 	}
 	_ = f.Close()
 	return true
+}
+
+// dropFirmware deletes <data>/firmware and each VM's OVMF_VARS.fd, left by
+// versions that booted with UEFI.
+func (p *Platform) dropFirmware() {
+	_ = os.RemoveAll(filepath.Join(p.opts.DataDir, "firmware"))
+	vars, _ := filepath.Glob(filepath.Join(p.opts.DataDir, "vms", "*", "OVMF_VARS.fd"))
+	for _, f := range vars {
+		_ = os.Remove(f)
+	}
 }

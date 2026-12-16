@@ -18,7 +18,7 @@ type VMDef struct {
 	MemoryMB                               int64
 	UserNet                                bool
 	Disks                                  []DiskDev // scsi-hd on scsi0.0, by LUN
-	DVDs                                   []DVDDev  // scsi-cd LUN 100 (slot 0), 101 (slot 1)
+	DVDs                                   []DVDDev  // scsi-cd at scsi-id=0,lun=100 (slot 0), scsi-id=1,lun=0 (slot 1)
 	NICs                                   []NICDev  // virtio-net-pci on root port rpN, each with its TAP name
 	Boot                                   []platform.BootDevice
 }

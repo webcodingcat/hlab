@@ -25,7 +25,10 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 		}
 		return p.start(ctx, name)
 	case platform.PowerSave:
-		return perr(platform.Failed, "Power", errors.New("saving is not supported on Linux yet"))
+		if r == nil {
+			return perr(platform.InvalidState, "Power", errors.New("VM is off"))
+		}
+		return p.save(ctx, name, r)
 	}
 	if r == nil {
 		if op == platform.PowerStop {

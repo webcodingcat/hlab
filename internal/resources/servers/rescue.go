@@ -192,7 +192,13 @@ func (m *Module) bootPower(ctx context.Context, stor *store.Store, id int64, op 
 
 // bootPowerFrom is bootPower; boot false runs a start that resumes a
 // saved VM, which is no boot for the seed hold.
-func (m *Module) bootPowerFrom(ctx context.Context, stor *store.Store, id int64, op platform.PowerOp, boot bool) error {
+func (m *Module) bootPowerFrom(ctx context.Context, stor *store.Store, id int64, op platform.PowerOp, boot bool) (err error) {
+	var discarded error
+	defer func() {
+		if err == nil {
+			err = discarded
+		}
+	}()
 	if op == platform.PowerReboot {
 		rec, err := m.load(stor, id)
 		if err != nil {
@@ -203,7 +209,12 @@ func (m *Module) bootPowerFrom(ctx context.Context, stor *store.Store, id int64,
 		}
 	}
 	isBoot := op == platform.PowerStart || op == platform.PowerReboot || op == platform.PowerReset
-	if err := m.powerVM(ctx, id, op, boot && isBoot); err != nil {
+	if err := m.powerVM(ctx, id, op, boot && isBoot); errors.Is(err, platform.ErrStateDiscarded) {
+		// The server booted from its disk: that is a boot.
+		m.noteBoot(id)
+		discarded = &actions.Error{Code: errSavedStateDiscarded, Message: "the saved state could not be loaded, the server booted from its disk"}
+		slog.Warn("saved state discarded, server booted from its disk", "id", id, "vm", m.vmName(id), "err", err)
+	} else if err != nil {
 		return err
 	}
 	if !isBoot {

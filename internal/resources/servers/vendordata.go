@@ -296,8 +296,12 @@ sys.exit(main())
 
 // volumeRule names hlab volume disks scsi-0HC_Volume_<id> like Hetzner's
 // and starts the volume hook for each.
+// Under QEMU the disk carries a T10 vendor identifier, which udev turns into
+// ID_VENDOR=HC, ID_MODEL=Volume and ID_SERIAL_SHORT=<id>; the second rule
+// takes the ID from there.
 const volumeRule = `# hlab volumes: /dev/disk/by-id/scsi-0HC_Volume_<id> and the automount hook.
 ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", PROGRAM="@PYTHON@ /usr/local/sbin/hlab-volume-id %k", ENV{HLAB_VOLUME_ID}="%c"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{HLAB_VOLUME_ID}!="?*", ENV{ID_VENDOR}=="HC", ENV{ID_MODEL}=="Volume", ENV{ID_SERIAL_SHORT}=="?*", ENV{HLAB_VOLUME_ID}="$env{ID_SERIAL_SHORT}"
 ENV{HLAB_VOLUME_ID}=="?*", SYMLINK+="disk/by-id/scsi-0HC_Volume_$env{HLAB_VOLUME_ID}", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hlab-volume@$env{HLAB_VOLUME_ID}.service"
 `
 

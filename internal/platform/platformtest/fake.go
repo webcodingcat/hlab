@@ -36,6 +36,7 @@ type vm struct {
 	holdShutdown bool
 	sample       *platform.Sample
 	nics         []platform.NICSpec
+	discard      bool           // the next start of a Saved VM discards its state
 	iops         map[string]int // disk path -> MaximumIOPS set with SetDiskIOPS
 }
 
@@ -62,7 +63,7 @@ func NewFake() *Fake {
 		disks: map[string]int64{},
 		res: platform.Resources{
 			MemoryMB: 64 * 1024, FreeMemoryMB: 64 * 1024,
-			LogicalCPUs: 16, FreeDiskBytes: 1 << 40,
+			LogicalCPUs: 16, FreeDiskBytes: 1 << 40, Accelerated: true,
 		},
 		failNext: map[string][]error{},
 		blocks:   map[string][]chan struct{}{},
@@ -306,6 +307,16 @@ func (f *Fake) DeleteVM(ctx context.Context, name string) error {
 	return nil
 }
 
+// DiscardSavedState makes the next start of the Saved VM name run it from
+// its disk and return an error wrapping platform.ErrStateDiscarded.
+func (f *Fake) DiscardSavedState(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if v, ok := f.vms[name]; ok {
+		v.discard = true
+	}
+}
+
 // Power applies op: Start, Reboot, Reset run the VM; Stop turns it off;
 // Shutdown turns it off unless HoldShutdown was called; Save saves it;
 // Pause pauses a Running or Paused VM (InvalidState otherwise); Resume
@@ -321,6 +332,10 @@ func (f *Fake) Power(ctx context.Context, name string, op platform.PowerOp) erro
 	}
 	switch op {
 	case platform.PowerStart, platform.PowerReboot, platform.PowerReset:
+		if op == platform.PowerStart && v.state == platform.StateSaved && v.discard {
+			v.discard, v.state = false, platform.StateRunning
+			return errOf(platform.Failed, "Power", "%w", platform.ErrStateDiscarded)
+		}
 		v.state = platform.StateRunning
 	case platform.PowerStop:
 		v.state = platform.StateOff

@@ -19,6 +19,7 @@ lost.
 ```toml
 [cloud]
 stop_behaviour = "save"
+kvm = true
 
 [network]
 public_range = "198.19.0.0/16"
@@ -43,6 +44,7 @@ log `%ProgramData%\hlab-dev\logs\hlabd.log`.
 | Key | Default | Meaning |
 |---|---|---|
 | `[cloud]` `stop_behaviour` | `"save"` | `"save"` or `"shutdown"`: what happens to running servers when the cloud stops or Windows shuts down; see [Stop behaviour](#stop-behaviour). |
+| `[cloud]` `kvm` | `true` | Linux only: `true` lets QEMU use `/dev/kvm` when it is usable; `false` runs servers in slow emulation. |
 | `[network]` `public_range` | `"198.19.0.0/16"` | IPv4 range of the public addresses; see [Public range](#public-range). |
 | `[storage]` `data_folder` | `<data folder>\data` | Folder of the VM disks, seed ISOs, downloaded images and ISOs, snapshots, backups, volumes, the appliance and the storage VM; see [Data folder](#data-folder). |
 | `[resources]` `reserve_ram_mb` | `4096` | RAM in MB kept free for Windows. Creating, starting or changing the type of a server answers `resource_unavailable` when the server's RAM exceeds the host's free RAM minus this reserve. |
@@ -401,7 +403,7 @@ The folder of `[storage]` `data_folder` holds:
 |---|---|
 | `vms` | The configuration files of the server VMs. |
 | `disks` | Server disks and their seed ISOs, and the rescue disk of a server in rescue. |
-| `images` | Downloaded system images as base disks, the rescue base `rescue-v2.vhdx`, and the snapshots and backups of all projects as `image-<id>.vhdx`. |
+| `images` | Downloaded system images as base disks, the rescue base `rescue-v3` (vhdx on Windows, qcow2 on Linux), and the snapshots and backups of all projects as `image-<id>.vhdx`. |
 | `isos` | Downloaded ISOs of `isos.json`, and own ISOs as `own-<id>-<hash>.iso`. |
 | `volumes` | Volume disks as `volume-<id>.vhdx`. |
 | `cache\debs` | Downloaded packages of `appliance-debs.json` and `storage-debs.json`. |

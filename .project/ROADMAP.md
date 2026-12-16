@@ -15,11 +15,12 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 31 One code base for two platforms (PLAT-01, PLAT-03, LPKG-06)
 - [x] 32 Linux skeleton (LHOST-01, LHOST-03, LHOST-04, LHOST-05, LDNS-01, LLIFE-07)
 - [ ] 33 Servers and disks on Linux. Requirements: LHOST-02, LHOST-06,
-      LLIFE-03, LLIFE-04. Depends on: 32.
+      LHOST-11, LLIFE-03, LLIFE-04. Depends on: 32.
       Success criteria:
       1. every server action, image, ISO, volume, snapshot and backup works on Linux as on Windows
       2. stopping the cloud saves the servers and starting resumes them
       3. without KVM a server still boots, and status says that it runs slower
+      4. every system image, the rescue system, an ISO and the appliance boot with legacy BIOS, and no UEFI firmware is needed any more
 - [ ] 34 Networks, names and trust on Linux. Requirements: LHOST-07,
       LHOST-09, LDNS-02, LDNS-03, LDNS-04. Depends on: 33.
       Success criteria:

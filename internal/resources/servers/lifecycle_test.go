@@ -3,6 +3,8 @@ package servers_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/webcodingcat/hlab/internal/platform/platformtest"
 	"github.com/webcodingcat/hlab/internal/resource"
 	"github.com/webcodingcat/hlab/internal/resources/servers"
+	"github.com/webcodingcat/hlab/internal/store"
 )
 
 // haltTimeout is the short shutdown deadline the lifecycle tests use
@@ -262,8 +265,126 @@ func testLifecycle(t *testing.T) {
 			}
 		}
 	})
-}
 
+	t.Run("LLIFE_04", func(t *testing.T) {
+		p := newRecPlatform()
+		p.SetResources(roomy)
+		clk := newTestClock(time.Date(2026, 12, 15, 3, 0, 0, 0, time.UTC))
+		env, mod, d := newFakeEnv(t, p, func(d *servers.Deps) {
+			shortHalt(d)
+			d.Clock = clk
+			d.SeedHold = seedHold
+		})
+		lc := lifecycleOf(t, mod)
+
+		lost := createdServer(t, env, "lost-state", nil)
+		waitStatus(t, env, lost, "running")
+		lostVM := servers.VMName(d.Settings.VMPrefix, lost)
+		kept := createdServer(t, env, "kept-state", nil)
+		waitStatus(t, env, kept, "running")
+		keptVM := servers.VMName(d.Settings.VMPrefix, kept)
+		clk.Add(seedHold + time.Second)
+
+		if err := lc.Halt(lifeCtx(t), "save", false); err != nil {
+			t.Fatalf("Halt save: %v", err)
+		}
+		wantVMState(t, p.Fake, lostVM, platform.StateSaved)
+		wantVMState(t, p.Fake, keptVM, platform.StateSaved)
+		// The saved state of one VM cannot be loaded (a QEMU update).
+		p.DiscardSavedState(lostVM)
+
+		// A seed swap is due on the server whose state is lost: a boot
+		// delays it by the seed hold.
+		mac := attachInRecord(t, env, lost, 77, 12, "10.0.1.2")
+		err := env.Store.Tx(func(tx store.Tx) error {
+			return servers.Update(tx, lost, func(r *servers.Record) error {
+				r.Hlab.SeedDue = true
+				return nil
+			})
+		})
+		if err != nil {
+			t.Fatalf("set seed_due on server %d: %v", lost, err)
+		}
+
+		startActions := func(id int64) []map[string]any {
+			var out []map[string]any
+			for _, a := range listActions(t, env, fmt.Sprintf("/servers/%d/actions", id)) {
+				if a["command"] == "start_server" {
+					out = append(out, a)
+				}
+			}
+			return out
+		}
+		lostBefore, keptBefore := len(startActions(lost)), len(startActions(kept))
+
+		logs := apitest.CaptureLog(t)
+		n := len(p.dvdSets(0))
+		waiters := clk.waiting()
+		if err := lc.Restore(lifeCtx(t), "save"); err != nil {
+			t.Fatalf("Restore save with a discarded state: %v", err)
+		}
+
+		wantVMState(t, p.Fake, lostVM, platform.StateRunning)
+		wantVMState(t, p.Fake, keptVM, platform.StateRunning)
+		tickWatch(t, mod)
+		for _, id := range []int64{lost, kept} {
+			if got := getServer(t, env, id).Status; got != "running" {
+				t.Errorf("server %d status after Restore: %q, want running", id, got)
+			}
+		}
+
+		// The start from disk counts as a boot: the seed hold runs.
+		for _, s := range p.dvdSets(0)[n:] {
+			if s.vm == lostVM {
+				t.Errorf("SetDVD on slot 0 of %s within the seed hold after the boot from disk: %+v, want none", lostVM, s)
+			}
+		}
+		if !seedDue(t, env, lost) {
+			t.Error("seed_due cleared within the seed hold after the boot from disk, want set")
+		}
+		waitWaiter(clk, waiters)
+		clk.Add(seedHold + time.Second)
+		waitSeedInserted(t, env, p, lostVM, lost, n, mac)
+
+		acts := startActions(lost)
+		if len(acts) != lostBefore+1 {
+			t.Fatalf("start_server actions of server %d: %d after Restore, want %d (one new)", lost, len(acts), lostBefore+1)
+		}
+		var act map[string]any
+		for _, a := range acts {
+			if a["status"] == "error" {
+				act = a
+			}
+		}
+		if act == nil {
+			t.Fatalf("start_server actions of server %d after Restore %v, want one with status error", lost, acts)
+		}
+		if act["finished"] == nil {
+			t.Errorf("start_server action %v not finished", act)
+		}
+		errObj, _ := act["error"].(map[string]any)
+		if errObj["code"] != "saved_state_discarded" {
+			t.Errorf("start_server action error %v, want code saved_state_discarded", act["error"])
+		}
+		if msg, _ := errObj["message"].(string); !strings.Contains(msg, "booted from its disk") {
+			t.Errorf("start_server action error message %q does not say the server booted from its disk", msg)
+		}
+		if got := len(startActions(kept)); got != keptBefore {
+			t.Errorf("start_server actions of the resumed server %d: %d after Restore, want %d (none new)", kept, got, keptBefore)
+		}
+
+		idWord := regexp.MustCompile(fmt.Sprintf(`(^|[^0-9])%d([^0-9]|$)`, lost))
+		warned := false
+		for _, line := range strings.Split(logs.String(), "\n") {
+			if strings.Contains(line, "level=WARN") && (idWord.MatchString(line) || strings.Contains(line, lostVM)) {
+				warned = true
+			}
+		}
+		if !warned {
+			t.Errorf("no warning in the log naming server %d (%s):\n%s", lost, lostVM, logs.String())
+		}
+	})
+}
 
 func shortHalt(d *servers.Deps) { d.HaltTimeout = haltTimeout }
 

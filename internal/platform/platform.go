@@ -4,6 +4,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"time"
@@ -288,7 +289,20 @@ type Resources struct {
 	MemoryMB, FreeMemoryMB int64
 	LogicalCPUs            int
 	FreeDiskBytes          int64
+	// Accelerated is false when VMs run without hardware acceleration (QEMU
+	// without KVM); Hyper-V is always accelerated.
+	Accelerated bool
 }
+
+// Accelerator is implemented by a platform whose VMs can run without
+// hardware acceleration. UseKVM(false) forbids KVM at the next start.
+type Accelerator interface {
+	UseKVM(on bool)
+}
+
+// ErrStateDiscarded is wrapped in the error of a PowerStart whose saved state
+// could not be loaded: the VM was booted from disk instead and is running.
+var ErrStateDiscarded = errors.New("saved state discarded, booted from disk")
 
 // ErrorKind classifies a platform error; the action worker maps it to a
 // Hetzner error code.

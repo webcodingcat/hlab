@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/webcodingcat/hlab/internal/actions"
 	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/resource"
 	"github.com/webcodingcat/hlab/internal/store"
@@ -169,7 +170,11 @@ func (m *Module) Restore(ctx context.Context, behaviour string) error {
 			continue
 		}
 		// A start of a Saved VM resumes it and is no boot.
-		if err := m.bootPowerFrom(ctx, m.d.Store, r.ID, platform.PowerStart, st == platform.StateOff); err != nil {
+		err = m.bootPowerFrom(ctx, m.d.Store, r.ID, platform.PowerStart, st == platform.StateOff)
+		var ae *actions.Error
+		if errors.As(err, &ae) && ae.Code == errSavedStateDiscarded {
+			m.recordDiscarded(r, ae)
+		} else if err != nil {
 			slog.Error("start server at restore", "id", r.ID, "err", err)
 			continue
 		}
@@ -179,6 +184,21 @@ func (m *Module) Restore(ctx context.Context, behaviour string) error {
 	}
 	m.swapDueSeeds(ctx)
 	return nil
+}
+
+// recordDiscarded records the start of server r whose saved state was
+// discarded as a finished start_server action in error.
+func (m *Module) recordDiscarded(r Record, ae *actions.Error) {
+	err := m.d.Store.Tx(func(tx store.Tx) error {
+		a, err := m.acts.Start(tx, r.Hlab.ProjectID, actPowerOn.command, []actions.Ref{{ID: r.ID, Type: refType}})
+		if err != nil {
+			return err
+		}
+		return m.acts.Fail(tx, []*actions.Action{a}, ae)
+	})
+	if err != nil {
+		slog.Error("record the discarded saved state of a server", "id", r.ID, "err", err)
+	}
 }
 
 // swapDueSeeds swaps the seed of every server with seed_due, as an hlabd

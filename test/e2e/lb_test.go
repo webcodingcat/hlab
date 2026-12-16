@@ -344,11 +344,6 @@ func (e *env) lbHealth(id int64) (map[int64]map[int]string, error) {
 	return out, nil
 }
 
-// curlHost runs curl.exe on the host with args.
-func curlHost(args ...string) (result, error) {
-	return command(context.Background(), time.Minute, nil, "", "curl.exe", append([]string{"-sS", "--max-time", "20"}, args...)...)
-}
-
 // answers fetches url n times from the host, one connection each, and
 // returns the bodies (the answering server's hostname).
 func answers(t *testing.T, n int, url string, extra ...string) []string {
@@ -402,7 +397,7 @@ func testLB03(t *testing.T) {
 	want := "301 https://www." + f.zone + "/"
 	var last string
 	if err := waitFor(dnsWait, 3*time.Second, func() (bool, error) {
-		r, _ := curlHost("-o", "NUL", "-w", "%{http_code} %{redirect_url}", url)
+		r, _ := curlHost("-o", os.DevNull, "-w", "%{http_code} %{redirect_url}", url)
 		last = strings.TrimSpace(r.Stdout)
 		return last == want, nil
 	}); err != nil {

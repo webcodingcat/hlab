@@ -294,6 +294,9 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if c.plat, err = c.d.Host.NewPlatform(set.Storage.DataFolder, c.tag); err != nil {
 		return err
 	}
+	if err := c.applyKVM(ctx); err != nil {
+		return err
+	}
 	if err := c.openState(ctx, params); err != nil {
 		return err
 	}
@@ -822,4 +825,33 @@ func (c *Cloud) diskExt() string {
 		return ""
 	}
 	return c.plat.DiskExt()
+}
+
+// problemKVMMissing is the non-fatal problem of a platform whose VMs run
+// without hardware acceleration.
+const problemKVMMissing = "kvm_missing"
+
+// applyKVM passes the setting [cloud] kvm to a platform that can run without
+// KVM and adds the problem kvm_missing when the VMs will not be accelerated.
+func (c *Cloud) applyKVM(ctx context.Context) error {
+	a, ok := c.plat.(platform.Accelerator)
+	if !ok {
+		return nil
+	}
+	a.UseKVM(c.set.Cloud.KVM)
+	res, err := c.plat.HostResources(ctx)
+	if err != nil {
+		return fmt.Errorf("read the host resources: %w", err)
+	}
+	if res.Accelerated {
+		return nil
+	}
+	cause := "/dev/kvm is not usable"
+	if !c.set.Cloud.KVM {
+		cause = "kvm = false in settings.toml"
+	}
+	msg := cause + ", servers run slower"
+	slog.Warn("host problem", "code", problemKVMMissing, "message", msg)
+	c.problems = append(c.problems, hostnet.Problem{Code: problemKVMMissing, Message: msg})
+	return nil
 }

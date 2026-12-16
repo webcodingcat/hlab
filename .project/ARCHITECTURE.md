@@ -1560,15 +1560,14 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 
 - One QEMU process per VM, child of hlabd, running as root:
   `qemu-system-x86_64 -machine <pinned q35 type>,accel=kvm|tcg -cpu
-  host|max -display none -S`, UEFI through two pflash drives (a copy of
-  the OVMF code file in the data folder, made once per version of the
-  firmware descriptor, and one VARS file per VM), one
+  host|max -display none -S`, legacy BIOS (QEMU's own SeaBIOS, no
+  pflash drives and no firmware files of hlab's own), one
   `virtio-scsi-pci` controller, QMP on a Unix socket in the VM's
   folder (`-object monitor-qmp`, since `-mon` is deprecated), VNC on a
   Unix socket there (`password=on`). hlabd starts the guest with `cont`.
-  Guests run without Secure Boot on Linux, as Hetzner's servers do: Arch
-  ships no firmware variables with enrolled keys (E55). The firmware files are read from the descriptors
-  in `/usr/share/qemu/firmware/`.
+  Every VM boots this way, servers and hlab's own, because Hetzner's
+  x86 cloud servers do (E77); no image has a boot mode of its own. Windows
+  stays on Generation 2 VMs, so UEFI with Secure Boot.
 - A small QMP client of our own (`platform/qemu/qmp`): greeting,
   `qmp_capabilities`, commands by `id`, events demultiplexed by a reader
   goroutine, a deadline on every command and every awaited event.
@@ -1580,14 +1579,21 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   lists the folders. A VM is Off when no process holds its QMP socket.
   Stale QEMU processes of the profile (pid files in the folders) are
   ended at cloud start.
+- Every VM has COM1 on a null backend (`-serial null`): Debian 12 hangs
+  at boot without a serial port (E76), as on Hyper-V.
 - Devices: disks are `scsi-hd` on `scsi0.0` with `scsi-id=0,lun=<lun>`
   and `-blockdev` nodes (qcow2 over file, `discard=unmap`); the DVD slots
-  are `scsi-cd` at LUN 100 (cidata) and 101 (user ISO), kept apart from
-  disk LUNs; the rescue disk is not a SCSI disk on Linux: the firmware
-  boots only LUNs 0-7 (E52), so `AttachDisk` with the rescue LUN 63
-  attaches it as `virtio-blk` on a reserved root port with
-  `bootindex=0` (the guest sees `/dev/vda`, the server disk stays the
-  first SCSI disk); NICs are `virtio-net-pci` on pre-created `pcie-root-port`s
+  are `scsi-cd`: slot 0 (cidata) at `scsi-id=0,lun=100`, slot 1 (user
+  ISO) at `scsi-id=1,lun=0`, always present and empty until a medium is
+  inserted (chosen when OVMF never booted LUN 101, E71; SeaBIOS boots it
+  there too, E81); its boot index follows
+  the boot order, changed on a running VM with `qom-set` and applied at
+  the next reset (E82); the rescue disk is not a SCSI disk on Linux (chosen
+  when OVMF booted only LUNs 0-7, E52; kept under SeaBIOS so the guest sees
+  the same disks, E80), so `AttachDisk` with the rescue LUN 63
+  attaches it as `virtio-blk` on a reserved root port (the guest sees `/dev/vda`, the server disk stays the
+  first SCSI disk); every disk, DVD and the rescue disk gets
+  `bootindex` = its position in the boot order plus 1; NICs are `virtio-net-pci` on pre-created `pcie-root-port`s
   (hot-plug needs them), each on a TAP device the platform creates.
   Hot-add and hot-remove are `blockdev-add`/`device_add` and
   `device_del` (wait for `DEVICE_DELETED`) then `blockdev-del`/`netdev_del`.
@@ -1602,24 +1608,31 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `qemu-img convert`), `ResizeDisk` is `qemu-img resize` on a stopped and
   `block_resize` on a running VM, `Snapshot` is `blockdev-backup` with
   `sync=full` to a new qcow2 on a running VM and `qemu-img convert` on a
-  stopped one, `SetDiskIOPS` is `block_set_io_throttle` by device `id`
-  (re-applied after a hot-add), `CompactDisk` is a no-op.
+  stopped one, `SetDiskIOPS` will be `block_set_io_throttle` by device `id`
+  (re-applied after a hot-add) from phase 35; until then 0 is a no-op and
+  other values refuse, `CompactDisk` is a no-op.
 - Power: `PowerStop` is `quit`, `PowerShutdown` `system_powerdown`,
   `PowerReset` `system_reset`, `PowerPause`/`PowerResume` `stop`/`cont`.
   `PowerSave` is `stop`, `migrate` to `<vm folder>/state` (file channel,
   `multifd` and `mapped-ram`, written as `state.tmp` and renamed when
-  complete), `quit`; `PowerStart` of a Saved VM starts
+  complete) with `<vm folder>/state.json` next to it (accelerator, CPU
+  model, machine type, QEMU version, size), `quit`; `PowerStart` of a Saved VM starts
   QEMU with `-incoming defer`, runs `migrate-incoming` and `cont` and
   deletes the state file. A state whose recorded accelerator, CPU model
   or machine type no longer fits, or whose load fails (a `failed` migration status, or the
   QEMU process ending, which a damaged file causes, E54), is deleted and
   the VM boots from its disk; `Power` returns `platform.ErrStateDiscarded`
-  next to success, which the servers module writes to the log and the
-  status message (LLIFE-04). `SetStopAction` is a no-op: at a host
+  next to success, which the servers module writes to the log and to a
+  finished `start_server` action with error `saved_state_discarded`; the
+  appliance and the storage VM only log it (LLIFE-04). `SetStopAction` is a no-op: at a host
   shutdown hlabd gets SIGTERM and runs the same stop as `hlab cloud stop`.
-- KVM: used when `/dev/kvm` opens; otherwise `accel=tcg` with `-cpu max`,
-  and `HostResources` reports `Accelerated: false`, which
-  `/mgmt/v1/status` passes on as the non-fatal problem `kvm_missing`.
+- KVM: chosen at every VM start (`ChooseAccel`): used when `/dev/kvm`
+  opens and the setting `[cloud] kvm` is true (passed through the
+  optional interface `platform.Accelerator`, `UseKVM`); otherwise
+  `accel=tcg` with `-cpu max`, and `HostResources` reports
+  `Accelerated: false`, from which the cloud (`applyKVM` after the
+  platform is created) adds the non-fatal problem `kvm_missing` to
+  `/mgmt/v1/status`.
 - Metrics: `query-blockstats`, TAP counters from netlink and the CPU time
   of the QEMU process.
 - Network: `EnsureSwitch` creates the VLAN-aware bridge and the veth pair
@@ -1660,10 +1673,10 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   there.
 - `Check`: range collision as on Windows; the other profile running;
   missing prerequisites (`qemu_missing`, `qemu_img_missing`,
-  `firmware_missing`, `kernel_feature_missing` for bridge VLAN filtering,
+  `kernel_feature_missing` for bridge VLAN filtering,
   TAP or nftables for bridges), all fatal, several reported together in
   one refusal, one line each; `names_not_resolved` not fatal while only
-  the `resolved` mode exists (phase 32); `kvm_missing` not fatal; `firewall_blocks`: when
+  the `resolved` mode exists (phase 32); `firewall_blocks`: when
   `br_netfilter` passes bridged frames to a forward chain that drops
   (ufw, firewalld, Docker), the message names the firewall and the
   command that allows traffic on the bridge (for ufw `sudo ufw route
@@ -1775,7 +1788,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 
 - One package `hlab`, `PKGBUILD` and `hlab.install` in `packaging/arch/`,
   packaging the binaries `task build` made; `task package` runs
-  `makepkg`. Depends on `qemu-system-x86`, `qemu-img`, `edk2-ovmf`,
+  `makepkg`. Depends on `qemu-system-x86`, `qemu-img`,
   `gtk4`, `webkitgtk-6.0`, `libx11` (Wails links it also under
   Wayland, E59), `polkit`.
 - Files: `/usr/bin/{hlab,hlabd,hlab-tray}`, `/usr/lib/hlab/hlab-agent`,
@@ -1811,8 +1824,8 @@ root rights.
 - Linux hosts beyond Arch/CachyOS: another package format next to
   `packaging/arch/` with the same files; another init system implements
   `sysint.ServiceControl` and ships its service file; a host without
-  polkit keeps `sudo`. The firmware descriptors, the resolver detection
-  and the trust store path are the three places that differ per
+  polkit keeps `sudo`. The resolver detection
+  and the trust store path are the two places that differ per
   distribution, each behind one function.
 - Desktops beyond KDE Plasma: the tray needs a StatusNotifierItem host;
   nothing else in the tray is specific to Plasma.

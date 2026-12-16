@@ -158,13 +158,17 @@ normal user may read (links, routes, resolver entries, forwarding sysctls,
 `/proc`); the LHOST-05 rows need internet access. The Windows-only rows
 (Hyper-V, PowerShell, WSL2, the tray) do not exist on Linux, and the other
 rows are skipped with "not on Linux yet" until their functions are ported.
-The rows that run are the host rows:
+The rows that run are the host rows and the milestone 1 rows listed in
+`portedRows` in `test/e2e/host_linux_test.go` (CAT-03, META-01, SRV-01 to
+03, 05, 07 to 12, 15, 16, 19, 21, 23, 24, VOL-02 to 04 and LIFE-02 to 04):
 
 ```
 task e2e -- -run 'TestE2E/(LHOST|LDNS|LLIFE)'
 ```
 
-They check that the QEMU processes are children of `hlabd` and use KVM, the
+The host rows check that the QEMU processes are children of `hlabd` and use
+KVM (LHOST-02 turns KVM off through `[cloud] kvm` and checks that the VMs
+run emulated; LHOST-11 checks that VMs boot with BIOS), the
 host link, the bridge and its isolation, internet access of the appliance
 and the loopback listeners of the API, name resolution while the cloud runs
 and after it stops, and a stop and start of the cloud that leaves nothing

@@ -31,6 +31,152 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: leftover UEFI files are deleted at start
+
+- Type: decision
+- Phase: phase 33
+- What: `qemu.New` deletes `<data>/firmware/` and every VM's `OVMF_VARS.fd` left by earlier versions.
+- Why: Nothing hlab wrote for UEFI should stay behind after the switch to legacy BIOS.
+- Cost of change: low
+
+## 2026-12-16 Linux: saved states from UEFI are discarded, disks need no migration
+
+- Type: decision
+- Phase: phase 33
+- What: A state saved under UEFI no longer matches the device set and is discarded through the LLIFE-04 path, the VM boots from its disk.
+- Why: Disks first booted under UEFI boot under SeaBIOS (E78), so no migration is needed.
+- Cost of change: low
+
+## 2026-12-16 Linux: no start check for SeaBIOS
+
+- Type: decision
+- Phase: phase 33
+- What: The Linux start check has no firmware check any more; SeaBIOS comes with QEMU (Arch: `seabios`, a dependency of `qemu-system-x86`).
+- Why: LHOST-03 no longer names firmware.
+- Cost of change: low
+
+## 2026-12-16 Linux: no strict boot
+
+- Type: decision
+- Phase: phase 33
+- What: QEMU runs without `-boot strict=on`, so a VM whose boot devices all fail falls through to the NIC's iPXE ROM for about 10 s.
+- Why: No requirement asks for strict boot (E81).
+- Cost of change: low
+
+## 2026-12-16 Servers boot with legacy BIOS on Linux, Windows stays on Generation 2 (Q30)
+
+- Type: change
+- Phase: change
+- What: on the Linux host every VM boots with legacy BIOS through QEMU's own SeaBIOS instead of UEFI, and hlab no longer needs or copies UEFI firmware there; Windows keeps Generation 2 VMs, so UEFI with Secure Boot, and is not changed.
+- Why: the user checked real Hetzner cloud servers, which run with BIOS only, Debian 13 included (E77); it also avoids the crash of rocky-8 and alma-8 under Arch's UEFI firmware (E75). On Windows the user decided that Generation 2 VMs are needed; every image boots there, and the difference to Hetzner is a documented deviation.
+- Cost of change: high
+- Replaces: 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
+
+## 2026-12-16 Linux: rescue disk as virtio-blk, guests kept off the user network, saved state renamed into place
+
+- Type: decision
+- Phase: spec
+- What: the rescue disk is a virtio-blk device (`/dev/vda`) whose boot index, like every disk's and DVD's, is its position in the boot order plus 1 instead of a SCSI disk at LUN 63; the agent masquerades guest traffic on the user-mode uplink and drops forwarded packets to `10.0.2.0/24`; a saved state is written to `state.tmp` and renamed, and a QEMU process that ends while loading counts as a failed load.
+- Why: the parts of the replaced entry of 2026-12-14 that still hold (E49, E52, E54); the layout chosen for UEFI stays under BIOS so the guest sees the same disks.
+- Cost of change: medium
+- Replaces: 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
+
+## 2026-12-16 Linux: every QEMU VM has COM1 on a null backend
+
+- Type: decision
+- Phase: phase 33
+- What: Every QEMU VM gets COM1 with its output discarded (`-serial null`).
+- Why: Debian 12 hangs at boot without a serial port (E76), the same reason Hyper-V VMs get COM1; it is no debug channel.
+- Cost of change: low
+
+## 2026-12-15 Linux: the data folder belongs to the service group
+
+- Type: decision
+- Phase: phase 33
+- What: On Linux hlabd keeps the data folder at `root:<service group>` (`hlab` or `hlab-dev`) mode 0750, like `/var/lib/hlab`, so members of the group can read the VM folders.
+- Why: The end-to-end tests run without root as members of the group and read `vm.json`; the files inside are already world-readable, only the folder itself was `root:root`.
+- Cost of change: low
+
+## 2026-12-15 Linux: saved state checked by accelerator, CPU, machine type and file, not QEMU version
+
+- Type: decision
+- Phase: phase 33
+- What: A saved state is loaded only when accelerator, CPU model, machine type, file and size match; the QEMU version is not compared, a failed load (deadlines: save 10 min, load 2 min) boots from disk.
+- Why: A QEMU update that breaks a load is caught by the load outcome and falls back to the disk boot that LLIFE-04 asks for.
+- Cost of change: low
+
+## 2026-12-15 Linux: user ISO drive at scsi-id=1, lun 0
+
+- Type: decision
+- Phase: phase 33
+- What: DVD slot 1 is a `scsi-cd` at `scsi-id=1,lun=0`, always on the command line and empty until a medium goes in, with its boot index following the server's boot order (applied on a running VM by `qom-set` and the next reset).
+- Why: The firmware never boots LUN 101, LUN 1-7 collides with volume LUNs and `ide-cd` cannot be hot-plugged (E71, E72); vm.json keeps its format.
+- Cost of change: low
+
+## 2026-12-15 Linux: settings key [cloud] kvm
+
+- Type: decision
+- Phase: phase 33
+- What: `settings.toml` gets an optional `[cloud] kvm` key, default true and ignored on Windows; false runs every VM emulated.
+- Why: LHOST-02 must be shown end to end without root on a machine whose `/dev/kvm` works, and settings.toml is group-writable while the service unit is not.
+- Cost of change: medium
+
+## 2026-12-15 Linux: KVM or emulation chosen at every VM start
+
+- Type: decision
+- Phase: phase 33
+- What: The accelerator is chosen at every VM start, not at creation, and written to vm.json so the saved-state check can compare it.
+- Why: The appliance and existing servers were created under KVM and must follow a host whose KVM changed.
+- Cost of change: low
+
+## 2026-12-15 Linux: a discarded saved state is reported on the start action
+
+- Type: decision
+- Phase: phase 33
+- What: A discarded saved state leaves the server running as a boot, logs a warning and records a finished `start_server` action with error code `saved_state_discarded` and a message that it booted from its disk; the appliance and storage VM only log it.
+- Why: LLIFE-04 asks for the action and the log, and Hetzner actions carry a message only as an error.
+- Cost of change: low
+
+## 2026-12-15 Linux: volume identity from the disk file name
+
+- Type: decision
+- Phase: phase 33
+- What: The QEMU platform derives a volume's identity from its disk file name through `disks.VolumeID(path)` instead of a sidecar file.
+- Why: No extra file state and no orphans after a volume is deleted.
+- Cost of change: low
+
+## 2026-12-15 Linux: SetDiskIOPS with 0 is a no-op until phase 35
+
+- Type: decision
+- Phase: phase 33
+- What: On Linux `SetDiskIOPS` with 0 does nothing until disk limits arrive in phase 35.
+- Why: Otherwise every cloud start would log one warning per server.
+- Cost of change: low
+
+## 2026-12-15 Linux: LIFE end-to-end rows without Windows host checks
+
+- Type: decision
+- Phase: phase 33
+- What: LIFE-02, LIFE-03, LIFE-04 and LIFE-04/netplan_private run on Linux with the full fixture except SBOX-07 (phase 35) and skip their Windows host checks; LIFE-07 stays Windows-only.
+- Why: The Linux LLIFE-07 row already covers the host checks there.
+- Cost of change: low
+
+## 2026-12-15 Linux: tray KVM warning checked by unit tests until phase 36
+
+- Type: decision
+- Phase: phase 33
+- What: The tray's KVM warning is checked by unit tests of the menu text and the window's warning pill until the Linux tray end-to-end tests arrive.
+- Why: There is no Linux tray end-to-end harness before phase 36.
+- Cost of change: low
+
+## 2026-12-15 Linux: CAT-03 runs as part of LHOST-06
+
+- Type: decision
+- Phase: phase 33
+- What: The end-to-end row of CAT-03 is ported as the catalog part of LHOST-06.
+- Why: LHOST-06 promises images and ISOs work as on Windows.
+- Cost of change: low
+
 ## 2026-12-15 Linux: the cloud runs without a console until phase 35
 
 - Type: decision
@@ -45,14 +191,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 32
 - What: `powershellJSON`, `services`, `isElevated`, `vmDisks`, `vmExists` and the askpass helpers stay in `test/e2e/main_test.go` because they compile on Linux; only what does not compile (winio, service guards, elevation check) moved into `host_windows_test.go`, and the rows ported to Linux in later phases split them when they need to.
 - Why: moving them now touches about ten row files without changing what any test checks.
-- Cost of change: low
-
-## 2026-12-15 Linux: 32-bit UEFI builds are recognised by name
-
-- Type: decision
-- Phase: phase 32
-- What: the firmware search skips descriptors whose description or executable path names "ia32", because the descriptor format marks a 32-bit UEFI build for x86_64 no other way.
-- Why: Arch ships `81-edk2-ovmf-ia32-on-x86_64-4m.json` with the same target and features as the x64 build, and cloud images need x64 UEFI.
 - Cost of change: low
 
 ## 2026-12-15 Linux: Down deletes only routes on the profile's own links
@@ -108,7 +246,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 32
-- What: QEMU VMs use machine `pc-q35-11.1`, 8 PCIe root ports (the last kept for the rescue disk of phase 33), OVMF code copied per descriptor content hash to `<data>/firmware/`, and `vm.json` written atomically.
+- What: QEMU VMs use machine `pc-q35-11.1`, 8 PCIe root ports (the last kept for the rescue disk of phase 33), and `vm.json` written atomically.
 - Why: E67 lists the machine types; a fixed layout keeps hot plug and rescue predictable.
 - Cost of change: low
 
@@ -140,7 +278,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: assumption
 - Phase: phase 32
-- What: A start with missing QEMU, qemu-img, UEFI firmware, TAP, bridge VLAN filtering or nftables for bridges is refused with one line per item naming the Arch package or kernel option.
+- What: A start with missing QEMU, qemu-img, TAP, bridge VLAN filtering or nftables for bridges is refused with one line per item naming the Arch package or kernel option.
 - Why: LHOST-03 asks for named missing prerequisites; Arch is the target.
 - Cost of change: low
 
@@ -350,14 +488,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: spec
 - What: the design for names through systemd-resolved (routing-only domains on `hlab-host`), the polkit rule for the group `hlab` on the one unit, `Type=notify` with `KillMode=mixed` and `EXTEND_TIMEOUT_USEC`, and the CA as a trust anchor with `update-ca-trust` stand as drafted.
 - Why: the user ran both elevated checks on 2026-12-15 and every line came out as expected (E56, E57); a new group member can start and stop at once, only the socket needs a new login.
-- Cost of change: medium
-
-## 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
-
-- Type: decision
-- Phase: spec
-- What: on Linux guests boot UEFI without Secure Boot; the rescue disk is a virtio-blk device with `bootindex=0` (`/dev/vda`) instead of a SCSI disk at LUN 63; the agent masquerades guest traffic on the user-mode uplink and drops forwarded packets to `10.0.2.0/24`; a saved state is written to `state.tmp` and renamed, and a QEMU process that ends while loading counts as a failed load.
-- Why: the feasibility check found that Arch ships no firmware variables with enrolled keys (E55), that OVMF boots only LUNs 0-7 (E52), that guests could otherwise reach the host's loopback services through the appliance (E49), and that a truncated state file crashes QEMU (E54); Hetzner's servers run without Secure Boot as well.
 - Cost of change: medium
 
 ## 2026-12-14 Windows end-to-end tests run twice in milestone 2
@@ -4481,7 +4611,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: 04 (04-09)
-- What: The cached base is `<data>\images\rescue-v2.vhdx`; the name is bumped whenever the preparation changes.
+- What: The cached base is `<data>/images/rescue-v3.<ext>` (vhdx on Windows, qcow2 on Linux; v3 since phase 33 reinstalls the BIOS GRUB of the rescue disk); the name is bumped whenever the preparation changes.
 - Why: Existing installs prepare the base again instead of keeping a stale one.
 - Cost of change: low
 

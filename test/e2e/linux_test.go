@@ -4,11 +4,13 @@ package e2e
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -29,6 +31,7 @@ const hlabRouteProtocol = 98
 func linuxSerialRows(t *testing.T) {
 	t.Run("LDNS-01/stopped", logged(testLDNS01Stopped))
 	t.Run("LLIFE-07", logged(testLLIFE07))
+	t.Run("LHOST-02", logged(testLHOST02))
 }
 
 // linuxParallelRows registers the other Linux rows; they run in parallel
@@ -40,6 +43,8 @@ func linuxParallelRows(t *testing.T) {
 	t.Run("LHOST-05/internet", parallel(testLHOST05Internet))
 	t.Run("LHOST-05/loopback", parallel(testLHOST05Loopback))
 	t.Run("LDNS-01/running", parallel(testLDNS01Running))
+	// LHOST-11 uses the per-image servers SRV-23 and SRV-24 share.
+	t.Run("LHOST-11", imageRow(testLHOST11))
 }
 
 // testLHOST01: with the cloud running and one server, every QEMU process of
@@ -499,4 +504,203 @@ func testLLIFE07(t *testing.T) {
 	if c.startSSH != nil {
 		t.Errorf("after the start the shared server does not answer SSH: %v", c.startSSH)
 	}
+}
+
+// kvmSettingRe matches the kvm key of the [cloud] section, the only key of
+// that name in settings.toml.
+var kvmSettingRe = regexp.MustCompile(`(?m)^[ \t]*kvm[ \t]*=.*$`)
+
+// testLHOST02: with kvm = false in settings.toml and the cloud stopped and
+// started, `hlab cloud status` prints a problem saying servers run slower, a
+// server created with the hcloud CLI boots, answers SSH and runs accel=tcg;
+// with the setting restored and the cloud restarted the problem is gone and
+// QEMU runs accel=kvm.
+func testLHOST02(t *testing.T) {
+	e := sharedEnv(t)
+	path := settingsPath()
+	orig, err := os.ReadFile(path)
+	existed := err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	restored := false
+	restore := func() error {
+		if existed {
+			return os.WriteFile(path, orig, 0o644)
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	// A row that fails before the restore leaves the cloud with KVM again
+	// for the rows after it.
+	t.Cleanup(func() {
+		if restored {
+			return
+		}
+		if err := restore(); err != nil {
+			t.Errorf("restore %s: %v", path, err)
+			return
+		}
+		if err := restartCloud(); err != nil {
+			t.Errorf("restart with the settings restored: %v", err)
+		}
+	})
+
+	if err := writeKVMSetting(path, orig, false); err != nil {
+		t.Fatalf("write kvm = false to %s: %v", path, err)
+	}
+	if err := restartCloud(); err != nil {
+		t.Fatalf("restart with kvm = false: %v", err)
+	}
+	status := cloudStatusText(t)
+	if !strings.Contains(status, "servers run slower") {
+		t.Errorf("hlab cloud status with kvm = false prints no problem saying servers run slower:\n%s", status)
+	}
+
+	takeServerSlots(t, 1)
+	srv := ownServer(t, e, "lhost02")
+	if r, err := e.ssh(srv, 2*time.Minute, "", "true"); err != nil || r.ExitCode != 0 {
+		t.Errorf("ssh root@%s with kvm = false: %v\n%s", srv.IPv4, err, r)
+	}
+	if accel, err := vmAccel(vmName(srv.ID)); err != nil {
+		t.Errorf("with kvm = false: %v", err)
+	} else if accel != "tcg" {
+		t.Errorf("with kvm = false the QEMU process of %s runs accel=%s, want tcg", srv.Name, accel)
+	}
+
+	restored = true
+	if err := restore(); err != nil {
+		t.Fatalf("restore %s: %v", path, err)
+	}
+	if err := restartCloud(); err != nil {
+		t.Fatalf("restart with the settings restored: %v", err)
+	}
+	status = cloudStatusText(t)
+	if strings.Contains(status, "servers run slower") {
+		t.Errorf("hlab cloud status with the settings restored still prints the problem:\n%s", status)
+	}
+	procs, err := qemuProcesses()
+	if err != nil {
+		t.Fatalf("QEMU processes: %v", err)
+	}
+	if len(procs) == 0 {
+		t.Fatal("with the settings restored no QEMU process of the profile runs")
+	}
+	for _, p := range procs {
+		if m := argAfter(p.Args, "-machine"); !slices.Contains(strings.Split(m, ","), "accel=kvm") {
+			t.Errorf("with the settings restored QEMU process %d (%s) runs -machine %q, want accel=kvm", p.PID, argAfter(p.Args, "-name"), m)
+		}
+	}
+}
+
+// writeKVMSetting writes cur to path with [cloud] kvm set to on, keeping
+// the rest.
+func writeKVMSetting(path string, cur []byte, on bool) error {
+	line := fmt.Sprintf("kvm = %t", on)
+	var next string
+	switch text := string(cur); {
+	case kvmSettingRe.MatchString(text):
+		next = kvmSettingRe.ReplaceAllLiteralString(text, line)
+	case cloudSectionRe.MatchString(text):
+		loc := cloudSectionRe.FindStringIndex(text)
+		next = text[:loc[1]] + "\n" + line + text[loc[1]:]
+	default:
+		next = text + "\n[cloud]\n" + line + "\n"
+	}
+	return os.WriteFile(path, []byte(next), 0o644)
+}
+
+// restartCloud stops the cloud, waits until hlabd has ended, so the next
+// start reads settings.toml again, and starts it.
+func restartCloud() error {
+	ctx := context.Background()
+	if r, err := runHlab(ctx, 10*time.Minute, "cloud", "stop"); err != nil || r.ExitCode != 0 {
+		return fmt.Errorf("hlab cloud stop: %v\n%s", err, r)
+	}
+	if err := waitCloudState("stopped", 10*time.Minute); err != nil {
+		return err
+	}
+	if err := waitFor(5*time.Minute, 2*time.Second, func() (bool, error) {
+		pid, err := hlabdPID()
+		return err == nil && pid == 0, nil
+	}); err != nil {
+		return fmt.Errorf("hlabd did not end after the stop: %w", err)
+	}
+	if r, err := runHlab(ctx, 10*time.Minute, "cloud", "start"); err != nil || r.ExitCode != 0 {
+		return fmt.Errorf("hlab cloud start: %v\n%s", err, r)
+	}
+	return waitCloudState("running", 15*time.Minute)
+}
+
+// cloudStatusText is the output of `hlab cloud status`.
+func cloudStatusText(t *testing.T) string {
+	t.Helper()
+	r, err := runHlab(context.Background(), time.Minute, "cloud", "status")
+	if err != nil {
+		t.Fatalf("hlab cloud status: %v\n%s", err, r)
+	}
+	return r.Stdout + r.Stderr
+}
+
+// vmAccel returns the accelerator of the QEMU process of the VM.
+func vmAccel(vm string) (string, error) {
+	procs, err := qemuProcesses()
+	if err != nil {
+		return "", fmt.Errorf("QEMU processes: %w", err)
+	}
+	for _, p := range procs {
+		name, _, _ := strings.Cut(strings.TrimPrefix(argAfter(p.Args, "-name"), "guest="), ",")
+		if name != vm {
+			continue
+		}
+		for _, opt := range strings.Split(argAfter(p.Args, "-machine"), ",") {
+			if a, ok := strings.CutPrefix(opt, "accel="); ok {
+				return a, nil
+			}
+		}
+		return "", fmt.Errorf("QEMU process %d of %s has no accel in -machine %q", p.PID, vm, argAfter(p.Args, "-machine"))
+	}
+	return "", fmt.Errorf("no QEMU process of %s", vm)
+}
+
+// biosProbe prints "efi" or "bios" for /sys/firmware/efi and then the DMI
+// BIOS vendor.
+const biosProbe = "if [ -d /sys/firmware/efi ]; then echo efi; else echo bios; fi; cat /sys/class/dmi/id/bios_vendor"
+
+// checkLegacyBIOS fails the test unless the server has no
+// /sys/firmware/efi and reports the DMI BIOS vendor SeaBIOS.
+func checkLegacyBIOS(t *testing.T, e *env, s *server) {
+	t.Helper()
+	r, err := e.ssh(s, time.Minute, "", biosProbe)
+	if err != nil {
+		t.Fatalf("firmware probe on %s: %v\n%s", s.Name, err, r)
+	}
+	lines := strings.Split(strings.TrimSpace(r.Stdout), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("firmware probe on %s printed %q, want two lines", s.Name, r.Stdout)
+	}
+	if mode := strings.TrimSpace(lines[0]); mode != "bios" {
+		t.Errorf("%s has /sys/firmware/efi (%s), want a legacy BIOS boot", s.Name, mode)
+	}
+	if vendor := strings.TrimSpace(lines[1]); vendor != "SeaBIOS" {
+		t.Errorf("%s reports DMI BIOS vendor %q, want SeaBIOS", s.Name, vendor)
+	}
+}
+
+// testLHOST11: on Linux the shared server and the server of every system
+// image of CAT-06 and CAT-09 boot with legacy BIOS: no /sys/firmware/efi,
+// DMI BIOS vendor SeaBIOS.
+func testLHOST11(t *testing.T) {
+	e := sharedEnv(t)
+	startImageRow(t, e)
+	t.Run("shared", logged(func(t *testing.T) {
+		e, s := sharedServer(t)
+		checkLegacyBIOS(t, e, s)
+	}))
+	runImageCases(t, imageNames, func(t *testing.T, key string) {
+		f := imageFixture(t, key)
+		checkLegacyBIOS(t, e, f.srv)
+	})
 }

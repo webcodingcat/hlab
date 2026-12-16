@@ -87,7 +87,7 @@ Versions as of 2026-12-14 (`research/linux-host.md`, DECISIONS.md
 "Linux stack").
 
 - QEMU 11.1.4 (`qemu-system-x86` and `qemu-img` of Arch Linux and
-  CachyOS; `edk2-ovmf` 202611 comes with it), driven over QMP by a
+  CachyOS; SeaBIOS comes with it), driven over QMP by a
   client of our own; no libvirt. KVM of the running kernel when
   available.
 - Go modules added for the Linux host: `github.com/godbus/dbus/v5`
@@ -251,7 +251,7 @@ appear here, only names.
 - Linux development machine (milestone 2): CachyOS or Arch Linux, x86-64,
   KDE Plasma 6 under Wayland, `/dev/kvm` usable and nested virtualization
   on (for the package test VM), at least 16 GB RAM and 100 GB free disk;
-  packages `qemu-system-x86`, `qemu-img`, `edk2-ovmf`, `gtk4`,
+  packages `qemu-system-x86`, `qemu-img`, `gtk4`,
   `webkitgtk-6.0`, `libx11`, `polkit`, `base-devel`, `go`, `nodejs`, `npm`, `go-task`,
   `golangci-lint`, `github-cli`, `hcloud`, `opentofu`, `ansible-core`
   with the collection, `rsync`, `borg`, `smbclient`, `cifs-utils`,

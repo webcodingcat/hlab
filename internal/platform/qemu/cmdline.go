@@ -19,19 +19,41 @@ const (
 	UserNetMAC = "02:48:4c:00:00:03"
 )
 
-// VarsPath is the VM's own copy of the firmware variables.
-func VarsPath(dir string) string { return filepath.Join(dir, "OVMF_VARS.fd") }
-
 // volumeID is the volume ID in the last 6 bytes of a page83 identity.
 func volumeID(p [16]byte) uint64 {
 	return binary.BigEndian.Uint64(append([]byte{0, 0}, p[10:]...))
 }
 
+// RescueLUN is the LUN of the rescue disk; it is a virtio-blk disk on rp8.
+const RescueLUN = 63
+
+// diskDeviceArg is the -device value of disk k without a boot index.
+func diskDeviceArg(k DiskDev) string {
+	if k.LUN == RescueLUN {
+		return fmt.Sprintf("virtio-blk-pci,id=dev-%s,drive=%s,bus=rp8", k.ID, k.ID)
+	}
+	dev := fmt.Sprintf("scsi-hd,id=dev-%s,drive=%s,bus=scsi0.0,scsi-id=0,lun=%d", k.ID, k.ID, k.LUN)
+	if k.Page83 != [16]byte{} {
+		dev += fmt.Sprintf(",vendor=HC,product=Volume,device_id=%d", volumeID(k.Page83))
+	}
+	return dev
+}
+
+// page83 is the identity of volume id (the layout of volumes.Page83).
+func page83(id int64) [16]byte {
+	b := [16]byte{0x48, 0x4C, 0x41, 0x42, 0x00, 0x00, 0x40, 0x00, 0x80, 0x00}
+	for i := range 6 {
+		b[15-i] = byte(id >> (8 * i))
+	}
+	return b
+}
+
 // CommandLine builds the QEMU arguments (without the binary) from d: -machine
-// <Machine>,accel=<Accel> -cpu <CPU> -nodefaults -display none -S, two pflash
-// drives (code copy, per-VM VARS), QMP over -object monitor-qmp on <dir>/qmp.sock,
-// root ports, virtio-scsi, devices of d, -netdev user for UserNet, pid file.
-func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
+// <Machine>,accel=<Accel> -cpu <CPU> -nodefaults -display none -S, COM1 on a
+// null backend, no firmware drive (q35 without pflash boots QEMU's SeaBIOS), QMP over -object
+// monitor-qmp on <dir>/qmp.sock, root ports, virtio-scsi, devices of d,
+// -netdev user for UserNet, pid file.
+func CommandLine(d VMDef, dir string, vhost bool) []string {
 	a := []string{
 		"-name", d.Name,
 		"-machine", d.Machine + ",accel=" + d.Accel + ",smm=off",
@@ -39,9 +61,11 @@ func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 		"-m", strconv.FormatInt(d.MemoryMB, 10),
 		"-smp", strconv.Itoa(d.CPUs),
 		"-nodefaults", "-display", "none", "-S",
+		// COM1, output discarded: without a serial port Debian 12 hangs at
+		// 100% CPU before it mounts its root file system (on Hyper-V every VM
+		// has COM1 for the same reason).
+		"-serial", "null",
 		"-pidfile", filepath.Join(dir, "qemu.pid"),
-		"-drive", "if=pflash,unit=0,format=raw,readonly=on,file=" + fw.Code,
-		"-drive", "if=pflash,unit=1,format=raw,file=" + VarsPath(dir),
 		"-chardev", "socket,id=qmp0,path=" + filepath.Join(dir, "qmp.sock") + ",server=on,wait=off",
 		"-object", "monitor-qmp,id=mon0,chardev=qmp0",
 	}
@@ -66,14 +90,13 @@ func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 		a = append(a,
 			"-blockdev", "driver=file,node-name=f-"+k.ID+",filename="+k.Path+",discard=unmap",
 			"-blockdev", "driver=qcow2,node-name="+k.ID+",file=f-"+k.ID+",discard=unmap")
-		dev := fmt.Sprintf("scsi-hd,id=dev-%s,drive=%s,bus=scsi0.0,scsi-id=0,lun=%d", k.ID, k.ID, k.LUN)
-		if k.Page83 != [16]byte{} {
-			dev += fmt.Sprintf(",vendor=HC,product=Volume,device_id=%d", volumeID(k.Page83))
-		}
-		a = append(a, "-device", dev+boot("disk", k.LUN))
+		a = append(a, "-device", diskDeviceArg(k)+boot("disk", k.LUN))
 	}
-	for _, v := range d.DVDs {
+	for _, v := range dvdDrives(d) {
 		dev := fmt.Sprintf("scsi-cd,id=dev-%s,bus=scsi0.0,scsi-id=0,lun=%d", v.ID, 100+v.Slot)
+		if v.Slot == 1 {
+			dev = "scsi-cd,id=dev-" + v.ID + ",bus=scsi0.0,scsi-id=1,lun=0"
+		}
 		if v.Path != "" {
 			a = append(a,
 				"-blockdev", "driver=file,node-name=f-"+v.ID+",filename="+v.Path+",read-only=on",
@@ -95,4 +118,16 @@ func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 			"-device", "virtio-net-pci,id=dev-up,netdev=up,mac="+UserNetMAC+",bus=rp7")
 	}
 	return a
+}
+
+// dvdDrives are the DVDs of d plus the slot 1 drive, which is always present
+// (empty when vm.json holds no medium for it).
+func dvdDrives(d VMDef) []DVDDev {
+	out := append([]DVDDev(nil), d.DVDs...)
+	for _, v := range out {
+		if v.Slot == 1 {
+			return out
+		}
+	}
+	return append(out, DVDDev{ID: "dvd1", Slot: 1})
 }

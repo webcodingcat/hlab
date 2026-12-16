@@ -28,9 +28,8 @@ type Overlap struct {
 
 // Probe is what ReadProbe found on the host.
 type Probe struct {
-	QEMU, QEMUImg    bool  // found on PATH
-	FirmwareErr      error // from qemu.FindFirmware
-	Tun              bool  // /dev/net/tun is a character device
+	QEMU, QEMUImg    bool // found on PATH
+	Tun              bool // /dev/net/tun is a character device
 	BridgeVLAN       Feature
 	NFTBridge        Feature
 	Overlaps         []Overlap // host addresses and routes inside the public range
@@ -49,9 +48,6 @@ func CheckProblems(cfg hostnet.Config, p Probe) []hostnet.Problem {
 	}
 	if !p.QEMUImg {
 		fatal(hostnet.ProblemQEMUImgMissing, "qemu-img is not installed; install the package qemu-img")
-	}
-	if p.FirmwareErr != nil {
-		fatal(hostnet.ProblemFirmwareMissing, "UEFI firmware is missing; install the package edk2-ovmf (%v)", p.FirmwareErr)
 	}
 	if !p.Tun {
 		fatal(hostnet.ProblemKernelFeatureMissing, "/dev/net/tun is missing; the kernel needs CONFIG_TUN (load the tun module)")

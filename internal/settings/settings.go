@@ -29,6 +29,8 @@ type Settings struct {
 // Cloud is the table [cloud].
 type Cloud struct {
 	StopBehaviour string `toml:"stop_behaviour" json:"stop_behaviour"` // "save" | "shutdown"
+	// KVM lets QEMU use /dev/kvm; false runs the VMs without acceleration.
+	KVM bool `toml:"kvm" json:"kvm"`
 }
 
 // Network is the table [network].
@@ -60,7 +62,7 @@ type Logging struct {
 // Defaults returns the settings without a settings file.
 func Defaults() Settings {
 	return Settings{
-		Cloud:     Cloud{StopBehaviour: "save"},
+		Cloud:     Cloud{StopBehaviour: "save", KVM: true},
 		Network:   Network{PublicRange: netip.MustParsePrefix("198.19.0.0/16")},
 		Storage:   Storage{DataFolder: profile.DefaultDataFolder()},
 		Resources: Resources{ReserveRAMMB: 4096, ReserveDiskGB: 50},

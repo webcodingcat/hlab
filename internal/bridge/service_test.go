@@ -325,6 +325,7 @@ func TestBridge(t *testing.T) {
 
 	t.Run("UI-14", testStorageBoxTypes)
 	t.Run("UI-01/tray", testTray)
+	t.Run("LHOST_02", testKVMTray)
 	t.Run("UI-01/pending", testPending)
 	t.Run("UI-01/control", testControl)
 	t.Run("UI-01/banner", testBanner)

@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -759,8 +758,7 @@ func (c *lifeCycle) run(f *lifeFixture, behaviour string) error {
 		}
 		c.status[s.ID] = st
 	}
-	if err := powershellJSON(context.Background(),
-		fmt.Sprintf(`ConvertTo-Json -InputObject ([string](Get-VM -Name '%s').State)`, vmName(f.c.ID)), &c.cState); err != nil {
+	if c.cState, err = vmState(vmName(f.c.ID)); err != nil {
 		return err
 	}
 	c.fixture = f.check()
@@ -789,109 +787,6 @@ func readBoot(e *env, s *server) (boot, error) {
 		return boot{}, fmt.Errorf("uptime of %s: %w", s.Name, err)
 	}
 	return boot{id: fields[0], uptime: up}, nil
-}
-
-// forwardingEntry is an adapter's IPv4 forwarding as hostnet-restore.json
-// records it and Get-NetIPInterface reports it.
-type forwardingEntry struct {
-	Alias      string `json:"alias"`
-	Forwarding string `json:"forwarding"`
-}
-
-// readRestoreFile reads the forwarding values the running cloud recorded
-// before changing them.
-func readRestoreFile() ([]forwardingEntry, error) {
-	path := filepath.Join(os.Getenv("ProgramData"), "hlab-dev", "hostnet-restore.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read %s while the cloud runs: %w", path, err)
-	}
-	var st struct {
-		Forwarding []forwardingEntry `json:"forwarding"`
-	}
-	if err := json.Unmarshal(data, &st); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return st.Forwarding, nil
-}
-
-// publicRoutes lists the next hops of routes of the public range via the
-// hlab adapter.
-func publicRoutes() ([]string, error) {
-	var hops []string
-	err := powershellJSON(context.Background(), `ConvertTo-Json -Compress -InputObject @(Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue |`+
-		` Where-Object { $_.InterfaceAlias -eq '`+hostAdapter+`' -and $_.DestinationPrefix -eq '`+publicRange+`' } |`+
-		` ForEach-Object { [string]$_.NextHop })`, &hops)
-	return hops, err
-}
-
-func observeStopped(recorded []forwardingEntry) []string {
-	var msgs []string
-	fail := func(format string, a ...any) { msgs = append(msgs, fmt.Sprintf(format, a...)) }
-
-	if hops, err := publicRoutes(); err != nil {
-		fail("read routes: %v", err)
-	} else if len(hops) != 0 {
-		fail("routes of %s via %s exist: next hops %v", publicRange, hostAdapter, hops)
-	}
-	if rules, err := taggedNRPTRules(); err != nil {
-		fail("read NRPT rules: %v", err)
-	} else if len(rules) != 0 {
-		fail("%d NRPT rules tagged %s exist: %+v", len(rules), nrptTag, rules)
-	}
-
-	if !slices.ContainsFunc(recorded, func(r forwardingEntry) bool { return r.Alias == hostAdapter }) {
-		fail("hostnet-restore.json of the running cloud does not record %s: %+v", hostAdapter, recorded)
-	}
-	var now []forwardingEntry
-	if err := powershellJSON(context.Background(), `ConvertTo-Json -Compress -InputObject @(Get-NetIPInterface -AddressFamily IPv4 -ErrorAction SilentlyContinue |`+
-		` ForEach-Object { [pscustomobject]@{ alias = [string]$_.InterfaceAlias; forwarding = [string]$_.Forwarding } })`, &now); err != nil {
-		fail("read forwarding: %v", err)
-		return msgs
-	}
-	for _, r := range recorded {
-		i := slices.IndexFunc(now, func(n forwardingEntry) bool { return n.Alias == r.Alias })
-		if i < 0 {
-			continue // the adapter is gone (WSL stopped), nothing to restore
-		}
-		if now[i].Forwarding != r.Forwarding {
-			fail("forwarding on %s is %s, hostnet-restore.json recorded %s", r.Alias, now[i].Forwarding, r.Forwarding)
-		}
-	}
-	return msgs
-}
-
-func observeStarted(zone string) []string {
-	var msgs []string
-	fail := func(format string, a ...any) { msgs = append(msgs, fmt.Sprintf(format, a...)) }
-
-	var hops []string
-	if err := waitFor(2*time.Minute, 3*time.Second, func() (bool, error) {
-		var err error
-		hops, err = publicRoutes()
-		return err == nil && slices.Contains(hops, applianceDNS), nil
-	}); err != nil {
-		fail("no route of %s via %s to %s (next hops %v): %v", publicRange, hostAdapter, applianceDNS, hops, err)
-	}
-
-	want := append(slices.Clone(baseNamespaces), "."+zone)
-	var rules []nrptRule
-	if err := waitFor(2*time.Minute, 3*time.Second, func() (bool, error) {
-		var err error
-		rules, err = taggedNRPTRules()
-		if err != nil {
-			return false, nil
-		}
-		for _, ns := range want {
-			if len(rulesFor(rules, ns)) != 1 {
-				return false, nil
-			}
-		}
-		return true, nil
-	}); err != nil {
-		fail("NRPT rules tagged %s do not hold exactly one rule each for %v: %+v: %v", nrptTag, want, rules, err)
-	}
-	return msgs
 }
 
 var (
@@ -944,10 +839,6 @@ func restoreSettings() error {
 		return os.Remove(settingsPath())
 	}
 	return os.WriteFile(settingsPath(), s.orig, 0o644)
-}
-
-func settingsPath() string {
-	return filepath.Join(os.Getenv("ProgramData"), "hlab-dev", "settings.toml")
 }
 
 // releaseLifeFixture deletes the LIFE fixture once, gives back its slots

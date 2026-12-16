@@ -36,7 +36,34 @@ const (
 // portedRows are the milestone 1 rows that run on Linux; every other row
 // skips until the phases 33 to 38 port it. The rows of linux_test.go are
 // not part of it.
-var portedRows = map[string]bool{}
+var portedRows = map[string]bool{
+	"CAT-03":                  true,
+	"META-01":                 true,
+	"SRV-01":                  true,
+	"SRV-02":                  true,
+	"SRV-03":                  true,
+	"SRV-05":                  true,
+	"SRV-07":                  true,
+	"SRV-08":                  true,
+	"SRV-08/own_snapshot":     true,
+	"SRV-09":                  true,
+	"SRV-10":                  true,
+	"SRV-11":                  true,
+	"SRV-12":                  true,
+	"SRV-15":                  true,
+	"SRV-16":                  true,
+	"SRV-19":                  true,
+	"SRV-21":                  true,
+	"SRV-23":                  true,
+	"SRV-24":                  true,
+	"VOL-02":                  true,
+	"VOL-03":                  true,
+	"VOL-04":                  true,
+	"LIFE-02":                 true,
+	"LIFE-03":                 true,
+	"LIFE-04":                 true,
+	"LIFE-04/netplan_private": true,
+}
 
 // rowSkipped reports whether the row is skipped on this host, and why.
 func rowSkipped(name string) (string, bool) {
@@ -356,4 +383,154 @@ func takeHostSnapshot() (hostSnapshot, error) {
 		})
 	}
 	return s, nil
+}
+
+// wantDiskFormat is the format of a server disk on this host.
+const wantDiskFormat = "qcow2"
+
+func settingsPath() string { return "/etc/hlab-dev/settings.toml" }
+
+func defaultDataFolder() string { return "/var/lib/hlab-dev/data" }
+
+// vmDef is the part of vm.json the harness reads.
+type vmDef struct {
+	Disks []struct {
+		Path string
+		LUN  int
+	}
+	DVDs []struct {
+		Path string
+		Slot int
+	}
+	Boot []struct {
+		Kind string
+		Slot int
+	}
+}
+
+func vmDir(name string) string { return filepath.Join(dataFolder(), "vms", name) }
+
+func readVMDef(name string) (vmDef, error) {
+	var d vmDef
+	b, err := os.ReadFile(filepath.Join(vmDir(name), "vm.json"))
+	if err != nil {
+		return d, err
+	}
+	return d, json.Unmarshal(b, &d)
+}
+
+func vmExists(name string) (bool, error) {
+	_, err := os.Stat(filepath.Join(vmDir(name), "vm.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// vmDisks reads the disks from vm.json and their format and size from
+// qemu-img info.
+func vmDisks(name string) ([]diskInfo, error) {
+	d, err := readVMDef(name)
+	if err != nil {
+		return nil, err
+	}
+	var disks []diskInfo
+	for _, dk := range d.Disks {
+		out, err := exec.Command("qemu-img", "info", "-U", "--output=json", dk.Path).Output()
+		if err != nil {
+			return nil, fmt.Errorf("qemu-img info %s: %w", dk.Path, err)
+		}
+		var info struct {
+			Format      string `json:"format"`
+			VirtualSize int64  `json:"virtual-size"`
+			ActualSize  int64  `json:"actual-size"`
+		}
+		if err := json.Unmarshal(out, &info); err != nil {
+			return nil, fmt.Errorf("qemu-img info %s: %w", dk.Path, err)
+		}
+		disks = append(disks, diskInfo{Path: dk.Path, Format: info.Format, Thin: info.ActualSize < info.VirtualSize})
+	}
+	return disks, nil
+}
+
+// vmState is "Running" while the QEMU process of the pid file lives,
+// "Saved" with a state file and no process, else "Off".
+func vmState(name string) (string, error) {
+	dir := vmDir(name)
+	pidFile := filepath.Join(dir, "qemu.pid")
+	if b, err := os.ReadFile(pidFile); err == nil {
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 1 {
+			if cl, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); err == nil && strings.Contains(string(cl), pidFile) {
+				return "Running", nil
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "state")); err == nil {
+		return "Saved", nil
+	}
+	return "Off", nil
+}
+
+// firstBootDevice is the first entry of the boot order in vm.json: kind
+// "dvd" or "disk", its slot and the path of its medium.
+func firstBootDevice(vm string) (string, int, string, error) {
+	d, err := readVMDef(vm)
+	if err != nil {
+		return "", 0, "", err
+	}
+	if len(d.Boot) == 0 {
+		return "", 0, "", fmt.Errorf("vm.json of %s has no boot order", vm)
+	}
+	b := d.Boot[0]
+	switch b.Kind {
+	case "dvd":
+		for _, dvd := range d.DVDs {
+			if dvd.Slot == b.Slot {
+				return b.Kind, b.Slot, dvd.Path, nil
+			}
+		}
+	case "disk":
+		for _, dk := range d.Disks {
+			if dk.LUN == b.Slot {
+				return b.Kind, b.Slot, dk.Path, nil
+			}
+		}
+	}
+	return b.Kind, b.Slot, "", nil
+}
+
+// hostLookup asks the host resolver for the A records of a name or, for an
+// IP address, its PTR names; only DNS answers.
+func hostLookup(query string, ptr bool) ([]string, error) {
+	if !ptr {
+		return resolveHost(context.Background(), query)
+	}
+	out, err := exec.Command("getent", "-s", "dns", "hosts", query).Output()
+	if err != nil {
+		return nil, fmt.Errorf("getent hosts %s: %w", query, err)
+	}
+	var names []string
+	for _, f := range strings.Fields(string(out))[1:] {
+		names = append(names, strings.TrimSuffix(f, "."))
+	}
+	return names, nil
+}
+
+// curlHost runs curl on the host with args.
+func curlHost(args ...string) (result, error) {
+	return command(context.Background(), time.Minute, nil, "", "curl", append([]string{"-sS", "--max-time", "20"}, args...)...)
+}
+
+// The host observations of the LIFE cycle (restore file, route, NRPT)
+// exist on Windows only; LLIFE-07 covers them on Linux.
+type forwardingEntry struct{}
+
+func readRestoreFile() ([]forwardingEntry, error) { return nil, nil }
+func observeStopped([]forwardingEntry) []string   { return nil }
+func observeStarted(string) []string              { return nil }
+
+// askpassScript is the askpass script of a password login: it prints the
+// password from the environment of the ssh process.
+func askpassScript() (name, content string, mode os.FileMode) {
+	return "askpass.sh", "#!/bin/sh\nprintf '%s\\n' \"$HLAB_E2E_PASSWORD\"\n", 0o700
 }

@@ -1711,7 +1711,7 @@ So the Hetzner name appears without a guest rule; the shared volume hook must ma
 - Result: refuted for a SCSI LUN above 7; confirmed for virtio-blk
 - Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
 - By: experiment
-- Status: valid
+- Status: superseded (OVMF; under SeaBIOS the rescue disk boots by its boot index and SCSI LUNs above 7 boot too, see E80, E82)
 
 Ubuntu system disk at LUN 0 (`bootindex=2`), Debian 13 rescue
 overlay with `bootindex=1` at various addresses. Firmware boot entry read from the serial log
@@ -1775,7 +1775,7 @@ the password after the relay connected (`connected:"keep"` leaves existing clien
 - Result: confirmed; a truncated state file crashes QEMU
 - Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
 - By: experiment
-- Status: valid
+- Status: valid (rechecked under SeaBIOS with a hot-added NIC and disk in E83)
 
 Ubuntu 24.04, UEFI pflash, KVM `-cpu host`, 2 vCPU; while running a
 NIC (`netdev_add {type:"user", id:"n1"}` + `device_add virtio-net-pci ... bus:"rp1"`) and a disk
@@ -1837,7 +1837,7 @@ after `completed`, and by checking the file size against the recorded size befor
 - Result: confirmed for boot under KVM and TCG; Secure Boot is not active with Arch's firmware files
 - Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
 - By: experiment
-- Status: valid
+- Status: superseded (Linux VMs boot with legacy BIOS since 2026-12-16, see E77)
 
 Firmware from `/usr/share/qemu/firmware/60-edk2-ovmf-x86_64-4m.json`
 (`OVMF_CODE.4m.fd` + `OVMF_VARS.4m.fd`) and `50-edk2-ovmf-x86_64-secure-4m.json`
@@ -2406,3 +2406,224 @@ isolated, `pvid 10 untagged`) as a VLAN-10 peer.
 4. Over QMP: `qmp_capabilities`, `cont`; SSH via `127.0.0.1:2201` with the key from meta-data;
    checks `cloud-init status --long`, `/run/cloud-init/ds-identify.log`, `ip -br addr`, `ip -4 route`;
    then hot-add/remove as in A1 and `system_powerdown`.
+
+## E68 Snapshot of a running VM with `blockdev-backup sync=full`
+
+- Result: confirmed; the target is a standalone qcow2 with the state at job start (crash-consistent)
+- Checked on: 2026-12-15, QEMU / qemu-img 11.1.4 on CachyOS (kernel 7.3.8), KVM, no root
+- By: experiment
+- Status: valid
+
+Target: `qemu-img create -f qcow2 <t> <exact virtual size of the source>` plus `blockdev-add`
+(qcow2 over file); a different size is refused at once ("Source and target image have different
+sizes"). A pair of `blockdev-create` jobs also works, each needs `job-dismiss`. Run
+`blockdev-backup {job-id, device:<node>, target, sync:"full", auto-dismiss:false}` and poll
+`query-jobs` until `concluded`: success has no `error` field; a failure (EIO/ENOSPC injected with
+`blkdebug` on the target) gives `BLOCK_JOB_ERROR`, `aborting`, `BLOCK_JOB_COMPLETED` with `error`,
+then `concluded` with the same `error`; cancel reads "Operation canceled". A brief `paused` at the
+start is normal. Clean up with `job-dismiss`, then `blockdev-del`. With the default auto-dismiss the
+job vanishes on its end and the error is only in the event. A VM quit during the job leaves a
+partial target: delete the target unless the job concluded without error. 20 GiB virtual with
+4.77 GiB written took 5-10 s (source mostly in page cache). The target has no backing file, passes
+`qemu-img check`, and boots with the data intact (ext4 replays its journal once). Its size on disk is
+about the used space (the base image's compressed clusters are written uncompressed).
+Repeat: Ubuntu 24.04 / Debian 13 cloud images as a qcow2 child, layout of E51/E52/E55, the QMP
+sequence above, verify with `qemu-img info/check/compare` and by booting the target (`md5sum -c`).
+
+## E69 `block_resize` of a running `scsi-hd` behind virtio-scsi reaches the guest at once
+
+- Result: confirmed on Ubuntu 24.04 and Debian 13
+- Checked on: 2026-12-15, QEMU 11.1.4 on CachyOS, KVM
+- By: experiment
+- Status: valid
+
+`block_resize {node-name, size}` returns in 0.02 s; without a rescan `blockdev --getsize64` on
+`/dev/disk/by-id/scsi-0HC_Volume_<id>` shows the new size at the first poll (~0.2 s; kernel logs
+"Capacity data has changed"). Works mounted; online `resize2fs` then grows the filesystem. The system
+disk grows the same way. Repeat: attach a qcow2 volume as `scsi-hd` with the HC serial, resize by node
+name, poll the size over SSH.
+
+## E70 `qemu-img resize` and `qemu-img convert -O qcow2` of a stopped child with a backing file
+
+- Result: confirmed; resize keeps the backing file, convert gives a standalone image; both boot
+- Checked on: 2026-12-15, qemu-img 11.1.4 on CachyOS
+- By: experiment
+- Status: valid
+
+Resize takes 0.03 s; convert 2-4 s, `qemu-img compare` reports identical, right size, no backing
+file. While a QEMU process holds the image both fail with `Failed to get "write" lock`, so "stopped"
+means the QEMU process has exited. Growing the root partition is the guest's: Ubuntu grows it only
+when cloud-init runs with its seed attached, Debian also without (hlab keeps cidata attached).
+Repeat: stop the VM of E68, run both commands, boot the results and check `md5sum -c`.
+
+## E71 OVMF boots a second DVD drive at `scsi-id=1,lun=0`, LUN 7 or AHCI, never at LUN 101
+
+- Result: confirmed for `scsi-cd` at `scsi-id=1,lun=0` (`Scsi(0x1,0x0)`), `scsi-cd` at LUN 7 and
+  `ide-cd` on q35's AHCI; at `scsi-id=0,lun=101` the firmware never boots it and falls back to the disk
+- Checked on: 2026-12-15, QEMU 11.1.4, non-secure `OVMF_CODE.4m.fd`, machine of
+  `internal/platform/qemu/cmdline.go`, Ubuntu 24.04 cloud image, cidata from `cidata.BuildFile`,
+  `ubuntu-22.04.5-live-server-amd64.iso` (sha256 verified)
+- By: experiment
+- Status: superseded (OVMF; under SeaBIOS slot 1 at `scsi-id=1,lun=0` boots, see E81)
+
+In every layout the server disk stays `sda` (root `sda1`) and cloud-init finds cidata at LUN 100 by its
+label. The guest names the ISO drive `sr1`, HCTL `0:0:1:0` at `scsi-id=1`; `sr0` at LUN 7; `sr1` (sata)
+as `ide-cd`. Which CD is `sr0` differs by layout, so cidata is not always `sr0`. LUN 1-7 collides with
+the volume LUNs; `ide.0` refuses hot-plug. The firmware's choice is read from the serial log
+(`BdsDxe: loading BootNNNN "<desc>" from <path>` / `starting`). After its first boot the guest
+registers an "Ubuntu" boot entry in the VM's VARS, so later disk boots show that entry instead of
+"QEMU HARDDISK". Repeat: start the machine with the candidate drive (e.g.
+`-device scsi-cd,id=dev-uiso,bus=scsi0.0,scsi-id=1,lun=0,bootindex=0`), insert the ISO (E73),
+`system_reset`, wait at most 60 s for `BdsDxe: starting` and check its device path.
+
+## E72 A boot order changed on a running VM applies at the next `system_reset`
+
+- Result: confirmed for `qom-set ... bootindex` on `scsi-hd`, `scsi-cd` and `ide-cd`, and for
+  `device_del` plus `device_add` of a `scsi-cd`
+- Checked on: 2026-12-15, as E71
+- By: experiment
+- Status: superseded (OVMF; rechecked under SeaBIOS in E82)
+
+Two devices cannot share a bootindex value (QEMU refuses). Repeat: start with the ISO drive at
+`bootindex=2`, change it by each way, one `system_reset` each, deadline 20-60 s per firmware line.
+
+## E73 A medium inserted into an empty drive boots after reset; eject plus reset returns to the disk
+
+- Result: confirmed; an empty drive with `bootindex=0` is skipped by the firmware
+- Checked on: 2026-12-15, as E71
+- By: experiment
+- Status: superseded (OVMF; under SeaBIOS no stall in 25 resets, see E81)
+
+Insert: `blockdev-add` file node (read-only) and raw node, `blockdev-open-tray {id, force:true}`,
+`blockdev-insert-medium {id, node-name}`, `blockdev-close-tray {id}`, `system_reset`. Eject:
+open tray (force), `blockdev-remove-medium`, close tray, `blockdev-del` both nodes, `system_reset`
+(QMP `eject {id, force:true}` gives the same result). Unexplained: 3 of about 25 resets, while 4-6
+VMs ran, left OVMF stuck at its logo with no `BdsDxe` line for 60 s, 1-2 s after the guest's boot
+loader started; once another reset recovered, once it stayed stuck through 5 more (only a new QEMU
+process would help); a repeat of 20 resets with 2 VMs had none. Wait for the boot after every reset
+with a deadline. Repeat: the sequences above on the machine of E71.
+
+## E74 Ubuntu 22.04.5 live server boots under OVMF without Secure Boot
+
+- Result: confirmed; GRUB 2.06 "Try or Install Ubuntu Server" shows (also on the serial console),
+  about 75 s later the live console ("ubuntu-server tty1") is on the screen
+- Checked on: 2026-12-15, as E71
+- By: experiment
+- Status: superseded (Linux VMs boot with legacy BIOS since 2026-12-16, see E77)
+
+Kernel output goes to the screen only, so on the serial console the evidence ends at the GRUB menu.
+Not checked: whether the live ISO's cloud-init applies hlab's seed from the cidata drive. Repeat: E71
+with a VGA device added and QMP `screendump` after a few seconds and after ~75 s.
+
+## E75 rocky-8 and alma-8 do not boot under Arch's edk2-ovmf 202611
+
+- Result: refuted that every catalog image boots on the Linux host: rocky-8 (shim 15.8, grub2 2.02-156.el8) and alma-8 (shim 16.1, grub2 2.02-170.el8_10.3) page-fault on an instruction fetch (I:1, P:1) right after `BdsDxe: starting Boot0002`
+- Checked on: 2026-12-16, QEMU 11.1.4, edk2-ovmf 202611 (`OVMF_CODE.4m.fd`, non-secure) on CachyOS, KVM
+- By: experiment
+- Status: superseded (Linux VMs boot with legacy BIOS since 2026-12-16, see E77)
+
+In both images grubx64.efi has the NX_COMPAT flag but only 0x200 section alignment; on Rocky 8 the fault
+address is grub's entry point (load address + 0x400), so shim's use of the EFI memory attribute protocol
+leaves grub's code non-executable. `-fw_cfg name=opt/org.tianocore/UninstallMemAttrProtocol,string=y`
+changes nothing: edk2 202611 no longer reads it (left: EFIShellSupport, EnableLegacyLoader,
+FirmwareSetupSupport, IPv4/IPv6(PXE)Support, ISCSISupport, PagingLevel, SDCardSupport,
+UsbStorageSupport, VirtioNetSupport, X-Cpuhp-Bugcheck-Override, opt/ovmf/PcdSetNxForStack,
+opt/ovmf/X-PciMmio64Mb). `-cpu host,-nx` gets past shim to the grub menu, but the el8 4.18 kernel's EFI
+stub then faults writing to a read-only page. Repeat: boot the Rocky-8 GenericCloud image as a qcow2
+child with the machine of `internal/platform/qemu/cmdline.go` plus `-serial file:<log>`, wait at most
+60 s for the fault dump on the serial log.
+
+## E76 Debian 12 needs a serial port to boot under QEMU
+
+- Result: confirmed; without a serial port Debian 12 spins at 100% CPU and never mounts its root, with `-serial null` or a serial file it reaches login in about 25 s (also with TAP and vhost)
+- Checked on: 2026-12-16, QEMU 11.1.4 on CachyOS, KVM, debian-12 genericcloud image
+- By: experiment
+- Status: valid
+
+Same cause as on Hyper-V (DECISIONS 2026-11-18). Repeat: boot the image with and without `-serial null`,
+wait at most 2 min for SSH.
+
+## E77 Hetzner's x86 cloud servers boot with legacy BIOS
+
+- Result: confirmed; a Hetzner cloud server has no `/sys/firmware/efi`, Debian 13 included
+- Checked on: 2026-12-16, real Hetzner Cloud
+- By: the user
+- Status: valid
+
+Repeat on a server: `[ -d /sys/firmware/efi ] && echo UEFI || echo BIOS`. The user reported BIOS; the
+server types tried were not noted.
+
+## E78 Every catalog system image boots under SeaBIOS, rocky-8 and alma-8 included
+
+- Result: confirmed; all 16 images reach cloud-init `done` from the seed at LUN 100 and have no `/sys/firmware/efi` (DMI BIOS vendor `SeaBIOS`)
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2 (Arch package `seabios`), CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` without the pflash drives (q35 loads `bios-256k.bin` itself, no `-bios` needed), seeds from `cidata.BuildFile`, images and ISO checked against their checksum files
+- By: experiment
+- Status: valid
+
+Times to cloud-init done 17-38 s for most; rocky-8 24.3 s, alma-8 22.1 s (the E75 crash is UEFI only);
+debian-12 133 s, a 2-minute `systemd-networkd-wait-online` timeout that a control run under OVMF showed
+too; ubuntu-26.04 ends `degraded done` (interface rename fails, not firmware). Ubuntu 24.04 and Debian 13
+disks first booted under UEFI boot under SeaBIOS as well. Repeat: qcow2 child of the image
+(`qemu-img create -f qcow2 -b <image> -F qcow2 disk.qcow2 20G`), the machine above plus
+`-serial file:<log>` and `-fw_cfg name=etc/sercon-port,file=<2 bytes f8 03>` (mirrors SeaBIOS's
+`Booting from ...` to COM1), `cont`, SSH within 3 min, `cloud-init status --wait`,
+`[ -d /sys/firmware/efi ] && echo UEFI || echo BIOS`.
+
+## E79 The appliance boots under SeaBIOS
+
+- Result: confirmed; agent up at 14 s, cloud-init done at 31 s (TCG: 89 s and 180 s)
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2 (Arch package `seabios`), CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` without the pflash drives (q35 loads `bios-256k.bin` itself, no `-bios` needed), seeds from `cidata.BuildFile`, images and ISO checked against their checksum files
+- By: experiment
+- Status: valid
+
+Built as appliance.go does: a 10 GiB child of the catalog debian-13 image plus the service's cidata.iso.
+Repeat: as E78 with that disk and seed.
+
+## E80 The rescue disk as virtio-blk on rp8 boots by its boot index under SeaBIOS
+
+- Result: confirmed cold (bootindex 1) and hot (`device_add` plus `system_reset`); removing it plus a reset boots the server disk; the server disk stays `/dev/sda`, the rescue system runs from `/dev/vda1`; the same under TCG
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2 (Arch package `seabios`), CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` without the pflash drives (q35 loads `bios-256k.bin` itself, no `-bios` needed), seeds from `cidata.BuildFile`, images and ISO checked against their checksum files
+- By: experiment
+- Status: valid
+
+Repeat: E78's machine plus the rescue disk as `virtio-blk-pci` on `rp8`, wait at most 60 s (KVM) or
+240 s (TCG) for `Booting from Hard Disk` on COM1, then SSH and `lsblk`.
+
+## E81 SeaBIOS boots the ISO in DVD slot 1 at `scsi-id=1,lun=0`
+
+- Result: confirmed cold with a medium (GRUB after 0.5 s, installer on screen at 100 s), after insert into the empty drive plus `system_reset` (5 of 5), eject plus reset returns to the disk (5 of 5, QMP `eject` too); an empty drive with a boot index is skipped at no measurable cost; the same under TCG (2 of 2); no reset stall in 17 resets under KVM (up to 6 VMs running) and 8 under TCG
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2 (Arch package `seabios`), CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` without the pflash drives (q35 loads `bios-256k.bin` itself, no `-bios` needed), seeds from `cidata.BuildFile`, images and ISO checked against their checksum files
+- By: experiment
+- Status: valid
+
+When nothing in the boot order boots, SeaBIOS falls through to the virtio-net iPXE ROM and gives up after
+about 10 s (`-boot strict=on` would stop after about 1 s; no requirement needs it). Repeat: the insert and
+eject sequences of E73 on E78's machine with `ubuntu-22.04.5-live-server-amd64.iso`, deadline 60 s per
+`Booting from DVD/CD` line.
+
+## E82 SeaBIOS follows bootindex, applies a live `qom-set` at the next reset, and sees every LUN
+
+- Result: confirmed; bootindex on `scsi-hd`, `scsi-cd` and `virtio-blk` is followed from cold; `qom-set` of bootindex on a running VM takes effect at the next `system_reset` (3 of 3); volumes at LUN 1, 5, 7, 8 and 63 appear as `scsi-0HC_Volume_*` and cloud-init finds cidata at LUN 100; unlike OVMF, SeaBIOS also boots SCSI disks at LUN 8, 63 and 100
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2 (Arch package `seabios`), CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` without the pflash drives (q35 loads `bios-256k.bin` itself, no `-bios` needed), seeds from `cidata.BuildFile`, images and ISO checked against their checksum files
+- By: experiment
+- Status: valid
+
+Repeat: E72's steps on E78's machine.
+
+## E83 Saved state with a hot-added NIC and disk under SeaBIOS
+
+- Result: confirmed; save 8.8 s (state file 2056 MiB apparent, 1311 MiB allocated), load 0.33 s, SSH 1.65 s after `cont`; RAM checksum, uptime and a tick file continue; both hot-added devices are present
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2 (Arch package `seabios`), CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` without the pflash drives (q35 loads `bios-256k.bin` itself, no `-bios` needed), seeds from `cidata.BuildFile`, images and ISO checked against their checksum files
+- By: experiment
+- Status: valid
+
+Repeat: E54's sequence on E78's machine after `device_add` of a virtio-net NIC and a scsi-hd disk.
+
+## E84 Without KVM the BIOS boot works the same
+
+- Result: confirmed with accel=tcg and `-cpu max`: Debian 13 reaches cloud-init done in 89.7 s, Ubuntu 24.04 in 178.1 s, rescue and ISO behave as under KVM
+- Checked on: 2026-12-16, QEMU 11.1.4, SeaBIOS 1.17.0-2 (Arch package `seabios`), CachyOS kernel 7.3.8, KVM; the machine of `internal/platform/qemu/cmdline.go` without the pflash drives (q35 loads `bios-256k.bin` itself, no `-bios` needed), seeds from `cidata.BuildFile`, images and ISO checked against their checksum files
+- By: experiment
+- Status: valid
+
+Repeat: E78, E80 and E81 with `accel=tcg` and `-cpu max`, boot deadline 8 min.

@@ -104,7 +104,9 @@ func (c *Cloud) ensureStorageVM(ctx context.Context) error {
 	default:
 		return err
 	}
-	if err := c.plat.Power(ctx, name, platform.PowerStart); err != nil {
+	if err := c.plat.Power(ctx, name, platform.PowerStart); errors.Is(err, platform.ErrStateDiscarded) {
+		slog.Warn("saved state discarded, booted from its disk", "vm", name, "err", err)
+	} else if err != nil {
 		return err
 	}
 	slog.Info("storage VM started", "vm", name)

@@ -6,7 +6,22 @@ package disks
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
+
+// VolumeID is the volume ID of a volume disk path (volume-<id>.<ext>); ok is
+// false for any other path.
+func VolumeID(path string) (id int64, ok bool) {
+	name := filepath.Base(path)
+	rest, found := strings.CutPrefix(name, "volume-")
+	if !found {
+		return 0, false
+	}
+	num, _, _ := strings.Cut(rest, ".")
+	id, err := strconv.ParseInt(num, 10, 64)
+	return id, err == nil && id > 0
+}
 
 // Server is the system disk of server id: <data>/disks/server-<id>.<ext>.
 func Server(data string, id int64, ext string) string {

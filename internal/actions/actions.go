@@ -167,6 +167,23 @@ func (m *Manager) Succeed(tx store.Tx, acts []*Action) error {
 	return nil
 }
 
+// Fail marks the running actions acts, created in tx, as finished with
+// status error and err, for work that ended before it was handed to Run.
+func (m *Manager) Fail(tx store.Tx, acts []*Action, err error) error {
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, a := range acts {
+		sa, gerr := store.GetAction(tx, a.ID)
+		if gerr != nil {
+			return gerr
+		}
+		sa.Status, sa.Finished, sa.Error = StatusError, now, errorJSON(err)
+		if gerr := store.UpdateAction(tx, sa); gerr != nil {
+			return gerr
+		}
+	}
+	return nil
+}
+
 // create stores a running action for s without checking locks.
 func create(tx store.Tx, projectID int64, s Spec) (*Action, error) {
 	resources := s.Resources
