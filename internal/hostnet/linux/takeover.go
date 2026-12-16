@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const restoreFile = "hostnet-restore.json"
@@ -20,6 +22,8 @@ type restoreRecord struct {
 	Target  string      `json:"target,omitempty"`  // symlink target; "" for a regular file
 	Content []byte      `json:"content,omitempty"` // content, also read through a symlink
 	Perm    fs.FileMode `json:"perm,omitempty"`
+
+	Resolvconf bool `json:"resolvconf,omitempty"` // names were added through resolvconf; nothing else to put back
 }
 
 func (h *HostNet) recordPath() string {
@@ -92,13 +96,15 @@ func (h *HostNet) writeOurs(appliance netip.Addr) error {
 }
 
 // restore puts back what the record holds and deletes the record.
-func (h *HostNet) restore() error {
+func (h *HostNet) restore(ctx context.Context) error {
 	rec, ok := h.readRecord()
 	if !ok {
 		return nil
 	}
 	var err error
 	switch {
+	case rec.Resolvconf:
+		err = h.resolvconfDelete(ctx)
 	case !rec.Exists:
 		err = os.Remove(h.opts.ResolvConf)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -137,4 +143,31 @@ func originalServers(conf []byte) []netip.Addr {
 		}
 	}
 	return out
+}
+
+// keepOurs rewrites the resolver file whenever another program has replaced
+// it, every RewriteEvery, until ctx ends.
+func (h *HostNet) keepOurs(ctx context.Context, appliance netip.Addr) {
+	every := h.opts.RewriteEvery
+	if every <= 0 {
+		every = 5 * time.Second
+	}
+	want := "nameserver " + appliance.String() + "\n"
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		// Down cancels ctx under the lock, so no rewrite follows the restore.
+		h.mu.Lock()
+		if ctx.Err() == nil {
+			if b, _ := os.ReadFile(h.opts.ResolvConf); string(b) != want {
+				_ = h.writeOurs(appliance)
+			}
+		}
+		h.mu.Unlock()
+	}
 }

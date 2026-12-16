@@ -90,7 +90,7 @@ func (h *HostNet) choose(ctx context.Context) {
 		return
 	}
 	h.chosen = true
-	_ = h.restore()
+	_ = h.restore(ctx)
 	if h.opts.Resolver != nil {
 		h.mode, h.resolver = ModeResolved, h.opts.Resolver
 		return
@@ -140,8 +140,22 @@ func (h *HostNet) Up(ctx context.Context, cfg hostnet.Config) error {
 	h.mu.Lock()
 	h.cfg, h.up = cfg, true
 	h.mu.Unlock()
-	if mode := h.Mode(ctx); mode == ModeNetworkManager || mode == ModeDirect {
-		return h.takeOver(cfg.ApplianceAddr)
+	switch h.Mode(ctx) {
+	case ModeResolvconf:
+		return h.resolvconfAdd(ctx, cfg.ApplianceAddr)
+	case ModeNetworkManager, ModeDirect:
+		if err := h.takeOver(cfg.ApplianceAddr); err != nil {
+			return err
+		}
+		wctx, cancel := context.WithCancel(context.Background())
+		h.mu.Lock()
+		if h.cancel != nil {
+			h.cancel()
+		}
+		h.cancel = cancel
+		h.mu.Unlock()
+		go h.keepOurs(wctx, cfg.ApplianceAddr)
+		return nil
 	}
 	r := h.resolverMode(ctx)
 	if r == nil {
@@ -276,7 +290,7 @@ func (h *HostNet) Down(ctx context.Context) error {
 			}
 		}
 	}
-	if err := h.restore(); err != nil {
+	if err := h.restore(ctx); err != nil {
 		errs = append(errs, err)
 	}
 	links, err := h.opts.Net.Links()
