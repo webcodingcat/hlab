@@ -24,6 +24,7 @@ func TestCloud(t *testing.T) {
 	testReload(t)
 	testFaults(t)
 	testKVM(t)
+	testFirewall(t)
 	t.Run("INST-06/start-deadline", func(t *testing.T) {
 		state := t.TempDir()
 		var lv slog.LevelVar

@@ -20,7 +20,8 @@ import (
 )
 
 // lbFixtureUsers is the number of rows using the shared load balancer
-// fixture (LB-02, LB-03, LB-04, LB-05, CERT-04).
+// fixture (LB-02, LB-03, LB-04, LB-05, and CERT-04 on Windows or LDNS-04
+// on Linux).
 const lbFixtureUsers = 5
 
 // lbUserData serves the guest's hostname on port 80 and, from a second
