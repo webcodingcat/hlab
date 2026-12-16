@@ -476,6 +476,12 @@ func TestActions(t *testing.T) {
 		var targetAtAlias string
 		e.m.Run(alias.ID, e.statusAtStart(batch[0].ID, &targetAtAlias))
 
+		// Release the work above first: the pool has four workers and the
+		// three holders below need to run beside it.
+		g.open()
+		bg.open()
+		e.waitIdle(t, "aside actions and the actions they wait behind")
+
 		// Locked while a running action holds the server as its own.
 		holders := []struct {
 			name  string
@@ -501,12 +507,10 @@ func TestActions(t *testing.T) {
 			}
 		}
 
-		g.open()
-		bg.open()
 		for _, hg := range gates {
 			hg.open()
 		}
-		e.waitIdle(t, "aside actions and the actions they wait behind")
+		e.waitIdle(t, "holders")
 		mu.Lock()
 		if want := []int64{attach.ID, network.ID, assign.ID}; !slices.Equal(order, want) {
 			t.Errorf("work order %v, want the order of creation %v", order, want)
