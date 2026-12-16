@@ -17,11 +17,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 33 Servers and disks on Linux (LHOST-02, LHOST-06, LHOST-11, LLIFE-03, LLIFE-04)
 - [x] 34 Networks, names and trust on Linux (LHOST-07, LHOST-09, LDNS-02, LDNS-03, LDNS-04)
 - [x] 35 Console, faults, Storage Boxes and MCP on Linux (LHOST-08, LHOST-10)
-- [ ] 36 Tray on KDE Plasma. Requirements: LUI-01, LUI-02, LUI-03, LUI-04.
-      Depends on: 35.
-      Success criteria:
-      1. the tray icon appears in Plasma's system tray, shows the status and starts and stops the cloud
-      2. the window offers every view and the server console works in it
+- [x] 36 Tray on KDE Plasma (LUI-01, LUI-02, LUI-03, LUI-04)
 - [ ] 37 Package, group and removal. Requirements: LLIFE-01, LLIFE-02,
       LLIFE-05, LLIFE-06, LPKG-01, LPKG-02, LPKG-03, LPKG-04, LPKG-05.
       Depends on: 36.

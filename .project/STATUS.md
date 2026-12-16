@@ -7,11 +7,11 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: 35 done and merged into `wcc/milestone-2` (2026-12-16) on the Linux machine; `task build`, `task test`, `task lint` and the full Linux `task e2e -- -v` green (1123 s, LHOST-10 after a reboot in 70 s); the Windows end-to-end rows did not run, and phases 34 and 35 changed shared e2e helpers (dns, lb, network fixtures, host, clients, storagebox, life, fault_net), `cloud.Start` and the settings writer, so the next Windows run checks them
+- Phase: 36 done and merged into `wcc/milestone-2` (2026-12-16) on the Linux machine; `task build`, `task test`, `task lint` and the phase's Linux e2e rows green (LUI-01, LUI-03, LHOST-02 with /tray, LLIFE-07 and the 12 UI rows now run on Linux); the Windows rows did not run, and phase 36 compares the console origin with its scheme on Windows too and changed the shared UI harness (runSpec, startTray, fixtures.ts), so the next Windows run checks UI-01, UI-15 and the UI rows
 - Base branch: wcc/milestone-2
-- Last done: 35 On Linux a VNC client shows a server's screen through request_console, every fault including disk speed limits can be set and ended, and Storage Boxes work over all protocols and mount on the host over SMB.
+- Last done: 36 On KDE Plasma the HLab icon sits in the system tray, shows the cloud's state, starts and stops the cloud and opens the window with every view and a working server console; hlabd now stops cleanly on Linux and keeps its config, catalog and log files readable for the hlab group.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: 36 Tray on KDE Plasma
+- Next: 37 Package, group and removal
 
 ## Open manual checks
 

@@ -627,10 +627,10 @@ What the target vision in IDEA.md will need, not built yet.
 | LLIFE-05 | 37 |  |
 | LLIFE-06 | 37 |  |
 | LLIFE-07 | 32 | x |
-| LUI-01 | 36 |  |
-| LUI-02 | 36 |  |
-| LUI-03 | 36 |  |
-| LUI-04 | 36 |  |
+| LUI-01 | 36 | x |
+| LUI-02 | 36 | x |
+| LUI-03 | 36 | x |
+| LUI-04 | 36 | x |
 | LPKG-01 | 37 |  |
 | LPKG-02 | 37 |  |
 | LPKG-03 | 37 |  |
