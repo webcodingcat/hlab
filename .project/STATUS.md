@@ -1,4 +1,4 @@
-STATUS: IN_PROGRESS
+STATUS: BLOCKED
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -7,7 +7,7 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: 37 done and merged into `wcc/milestone-2` (2026-12-16) on the Linux machine; `task build`, `task test`, `task lint`, all six package rows in the Arch test VM (`task e2e:package`) and LUI-01 green; the new CI `package` job and the split release workflow could not be run locally (no docker here) and are first checked by the CI run of this push; the Windows rows did not run, and phases 36 and 37 changed the shared UI harness and the tray state, so the next Windows run checks UI-01, UI-15 and the UI rows
+- Phase: 38 blocked (2026-12-16) on branch `wcc/phase-38`, not merged: 38-01 (hcloud and OpenTofu client rows on Linux, 52 subtests green) and 38-03 (Linux test VM guide, Linux way in the docs) are done and reviewed; 38-02 (Ansible rows on Linux) waits for Ansible on this machine, and with it the full Linux `task e2e` of the milestone close
 - Base branch: wcc/milestone-2
 - Last done: 37 hlab now comes as an Arch package: pacman -U installs it with its dependencies and the group hlab, whose members start the cloud from hlab and the tray menu entry without a password while others get a hint how to join; pacman -R removes everything but the data and prints the one command that deletes it, and CI and the release build the package.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
@@ -36,5 +36,5 @@ STATUS: IN_PROGRESS
 
 ## If BLOCKED
 
-- none
+- 38-02 Ansible rows on Linux (phase 38): Ansible is not installed on the Linux development machine and installing it needs root. Action: the user runs `sudo pacman -S --needed ansible-core python-hcloud`, then `ansible-galaxy collection install 'hetzner.hcloud:==7.2.0'` (not the full `ansible` package); then phase 38 resumes with 38-02 and the full Linux `task e2e`.
 
