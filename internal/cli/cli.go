@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -605,6 +606,9 @@ func caTrust(c *call) error {
 	text := "the HLab CA is no longer trusted on this host\n"
 	if body.On {
 		text = "the HLab CA is trusted on this host\n"
+		if runtime.GOOS == "linux" {
+			text += "browsers with their own certificate store (Firefox, Chromium) do not use the system store\n"
+		}
 	}
 	return c.out(body, text)
 }
