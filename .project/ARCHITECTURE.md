@@ -227,6 +227,16 @@ Inside `hlabd` (Go packages under `internal/`):
   (*Action, error)` returns `locked` only for the `refuse` refs and lets the
   action queue behind the others (the queuing actions are listed in
   `api.Deviations()`);
+  `Manager.StartAside(tx, projectID, command, resources, refuse []Ref)
+  (*Action, error)` returns `locked` only while a running action holds a
+  `refuse` ref as its own (Start: all its resources, StartAll: its lock
+  refs, StartQueued and StartAside: their refuse refs) and waits behind
+  actions that merely queue on it;
+  `Manager.StartBackground(tx, projectID, command, resources []Ref)
+  (*Action, error)` starts work nobody asked for (the daily backup): once
+  running it makes no lock check answer `locked`, but later actions on its
+  resources still wait for it in `Run`; what each action holds is kept in
+  memory only;
   `actions.Run(id, func(ctx, progress func(int)) error)` first waits,
   without holding a worker, until every running action with a lower ID that
   shares a ref has finished (also for actions from `Start` and `StartAll`),
