@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: openresolv entry recorded in hostnet-restore.json
+
+- Type: decision
+- Phase: phase 34
+- What: In resolvconf mode hlab writes a record with `resolvconf: true` to hostnet-restore.json, so the next start after a crash runs `resolvconf -f -d <tag>-host`.
+- Why: The existing restore file already covers crash cleanup, so no second state file is needed.
+- Cost of change: low
+
 ## 2026-12-16 Linux: resolver modes told apart in a fixed order
 
 - Type: decision
