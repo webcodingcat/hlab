@@ -85,6 +85,15 @@ type Console interface {
 	OpenConsole(ctx context.Context, vm string) (ConsoleConn, error)
 }
 
+// ConsoleDialer is a hypervisor that serves RFB itself (QEMU's VNC).
+type ConsoleDialer interface {
+	// DialConsole sets a fresh VNC password of vm, valid for one minute,
+	// and connects to its RFB server; conn starts with the server's
+	// ProtocolVersion. NotFound for an unknown VM, InvalidState when it
+	// does not run.
+	DialConsole(ctx context.Context, vm string) (conn net.Conn, password string, err error)
+}
+
 // ConsoleConn is one open console of a VM. Calls are serialized by the
 // caller; Close may be called from another goroutine.
 type ConsoleConn interface {

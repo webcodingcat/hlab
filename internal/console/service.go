@@ -22,16 +22,23 @@ import (
 // tokenTTL is how long an issued URL may be used to start a connection.
 const tokenTTL = time.Minute
 
+// dialTimeout bounds the hypervisor's dial in Issue.
+const dialTimeout = 10 * time.Second
+
 const (
-	passwordLength   = 32
-	passwordAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	passwordLength     = 32
+	dialPasswordLength = 8
+	passwordAlphabet   = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 )
 
 // Config configures a Service.
 type Config struct {
-	Host    string          // "console.hetzner.internal"
-	Cert    tls.Certificate // issued by the hlab CA at cloud start
-	Open    func(ctx context.Context, vm string) (platform.ConsoleConn, error)
+	Host string          // "console.hetzner.internal"
+	Cert tls.Certificate // issued by the hlab CA at cloud start
+	Open func(ctx context.Context, vm string) (platform.ConsoleConn, error)
+	// Dial, when set, is used instead of Open: Issue dials, the response
+	// carries its password, the WebSocket is relayed byte for byte.
+	Dial    func(ctx context.Context, vm string) (net.Conn, string, error)
 	Clock   scheduler.Clock // nil = real clock; token TTL one minute
 	Session SessionOptions
 }
@@ -57,6 +64,8 @@ type ticket struct {
 	vm       string
 	password string
 	expires  time.Time
+	conn     net.Conn // dialed at Issue; nil without Dial or when the VM did not run
+	dialed   bool     // Dial was used (conn nil: console unavailable)
 }
 
 // New returns a Service; Issue works without Cert and Open.
@@ -77,27 +86,80 @@ func New(cfg Config) *Service {
 }
 
 // Issue returns wss://<Host>/?server_id=<id>&token=<uuid> and a password
-// of 32 random letters and digits; the token is valid for one connection
-// started within one minute.
+// of 32 random letters and digits (the dial's password with Dial); the
+// token is valid for one connection started within one minute. A dialed
+// connection that is not used by then is closed.
 func (s *Service) Issue(serverID int64, vm string) (wssURL, password string, err error) {
 	token, err := newUUID()
 	if err != nil {
 		return "", "", err
 	}
-	password, err = newPassword()
+	length := passwordLength
+	if s.cfg.Dial != nil {
+		length = dialPasswordLength // QEMU's VNC checks only 8 characters
+	}
+	password, err = newPassword(length)
 	if err != nil {
 		return "", "", err
 	}
+	var conn net.Conn
+	if s.cfg.Dial != nil {
+		ctx, cancel := context.WithTimeout(s.base, dialTimeout)
+		c, pw, derr := s.cfg.Dial(ctx, vm)
+		cancel()
+		var perr *platform.Error
+		switch {
+		case derr == nil:
+			conn, password = c, pw
+		case errors.As(derr, &perr) && perr.Kind == platform.InvalidState:
+			// The VM does not run: the URL works, the connection closes.
+		default:
+			return "", "", derr
+		}
+	}
 	now := s.clock.Now()
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		if conn != nil {
+			_ = conn.Close()
+		}
+		return "", "", errors.New("console service closed")
+	}
 	for t, tk := range s.tokens {
 		if now.After(tk.expires) {
 			delete(s.tokens, t)
+			if tk.conn != nil {
+				_ = tk.conn.Close()
+			}
 		}
 	}
-	s.tokens[token] = ticket{serverID: serverID, vm: vm, password: password, expires: now.Add(tokenTTL)}
+	s.tokens[token] = ticket{serverID: serverID, vm: vm, password: password, expires: now.Add(tokenTTL),
+		conn: conn, dialed: s.cfg.Dial != nil}
 	s.mu.Unlock()
+	if conn != nil {
+		go s.expire(token)
+	}
 	return fmt.Sprintf("wss://%s/?server_id=%d&token=%s", s.cfg.Host, serverID, token), password, nil
+}
+
+// expire closes the dialed connection of token when it is still unused
+// after the token's minute.
+func (s *Service) expire(token string) {
+	select {
+	case <-s.clock.After(tokenTTL):
+	case <-s.base.Done():
+		return
+	}
+	s.mu.Lock()
+	tk, ok := s.tokens[token]
+	if ok {
+		delete(s.tokens, token)
+	}
+	s.mu.Unlock()
+	if ok && tk.conn != nil {
+		_ = tk.conn.Close()
+	}
 }
 
 // take consumes the token if it is known, unexpired and issued for serverID.
@@ -152,6 +214,9 @@ func (s *Service) Handler() http.Handler {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		if tk.conn != nil {
+			defer func() { _ = tk.conn.Close() }()
+		}
 		// Outside clients (hcloud users' own VNC clients) send any origin.
 		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 		if err != nil {
@@ -166,6 +231,14 @@ func (s *Service) Handler() http.Handler {
 		}
 		defer s.unregister(serverID, key)
 
+		if tk.dialed {
+			if tk.conn == nil {
+				_ = ws.Close(websocket.StatusInternalError, "console unavailable")
+				return
+			}
+			relay(ctx, websocket.NetConn(ctx, ws, websocket.MessageBinary), tk.conn)
+			return
+		}
 		src, err := s.cfg.Open(ctx, tk.vm)
 		if err != nil {
 			_ = ws.Close(websocket.StatusInternalError, "console unavailable")
@@ -211,6 +284,9 @@ func (s *Service) CloseServer(serverID int64) {
 	for t, tk := range s.tokens {
 		if tk.serverID == serverID {
 			delete(s.tokens, t)
+			if tk.conn != nil {
+				_ = tk.conn.Close()
+			}
 		}
 	}
 }
@@ -220,6 +296,11 @@ func (s *Service) Close() error {
 	s.mu.Lock()
 	s.closed = true
 	srv := s.srv
+	for _, tk := range s.tokens {
+		if tk.conn != nil {
+			_ = tk.conn.Close()
+		}
+	}
 	s.tokens = map[string]ticket{}
 	s.mu.Unlock()
 	s.stop()
@@ -242,10 +323,10 @@ func newUUID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
-// newPassword returns passwordLength random letters and digits.
-func newPassword() (string, error) {
+// newPassword returns length random letters and digits.
+func newPassword(length int) (string, error) {
 	n := big.NewInt(int64(len(passwordAlphabet)))
-	b := make([]byte, passwordLength)
+	b := make([]byte, length)
 	for i := range b {
 		v, err := rand.Int(rand.Reader, n)
 		if err != nil {
