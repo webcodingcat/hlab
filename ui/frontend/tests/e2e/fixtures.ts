@@ -8,7 +8,14 @@ import { execFile } from "node:child_process";
 
 export { expect };
 
-const appOrigin = "http://wails.localhost";
+/**
+ * With HLAB_E2E_SERVER_URL (Linux) the tests drive the test build of the
+ * tray in Wails server mode from Playwright's own headless Chromium; else
+ * they connect over CDP to the tray's window (Windows).
+ */
+const serverURL = process.env.HLAB_E2E_SERVER_URL;
+export const onServer = !!serverURL;
+export const appOrigin = serverURL ?? "http://wails.localhost";
 
 /** env returns a variable the Go harness sets, failing the test without it. */
 export function env(name: string): string {
@@ -27,8 +34,9 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   // One CDP connection per worker; the configuration runs one worker.
   cdp: [
     async ({}, use) => {
-      const port = env("HLAB_E2E_CDP_PORT");
-      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+      const browser = onServer
+        ? await chromium.launch({ headless: true })
+        : await chromium.connectOverCDP(`http://127.0.0.1:${env("HLAB_E2E_CDP_PORT")}`);
       await use(browser);
       // On a CDP connection this only disconnects; the tray keeps running.
       await browser.close();
@@ -38,9 +46,10 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
   // The tray window's own page, reloaded so no state leaks between tests.
   page: async ({ cdp }, use) => {
-    const context = cdp.contexts()[0];
+    const context = onServer ? await cdp.newContext() : cdp.contexts()[0];
     if (!context) throw new Error("the tray WebView exposes no browser context");
     let page = context.pages().find((p) => p.url().startsWith(appOrigin));
+    if (onServer) page ??= await context.newPage();
     if (!page) {
       page = await context.waitForEvent("page", {
         predicate: (p) => p.url().startsWith(appOrigin),
@@ -50,11 +59,23 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     await page.goto(`${appOrigin}/`);
     await page.waitForLoadState("domcontentloaded");
     await use(page);
+    if (onServer) await context.close();
   },
 });
 
 /** bound calls a Go method bound in the tray by its fully qualified name. */
 export async function bound<T>(page: Page, fqn: string, ...args: unknown[]): Promise<T> {
+  if (onServer) {
+    // The server build answers a POST to /wails/runtime (object 0 is Call,
+    // method 0 is ByName); the page's origin is the server's.
+    const res = await page.request.post(`${appOrigin}/wails/runtime`, {
+      headers: { "x-wails-client-id": "e2e" },
+      data: { object: 0, method: 0, args: { "call-id": String(Date.now()) + Math.random(), methodName: fqn, args } },
+    });
+    const text = await res.text();
+    if (!res.ok()) throw new Error(`${fqn}: HTTP ${res.status()}: ${text}`);
+    return (text ? JSON.parse(text) : null) as T;
+  }
   // A string expression: the app bundle does not set window.wails, only the
   // runtime script served by the tray does. That second runtime replaces the
   // handlers in window._wails (event dispatch among them), so the app's

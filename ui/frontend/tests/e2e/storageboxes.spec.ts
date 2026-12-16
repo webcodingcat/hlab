@@ -156,7 +156,7 @@ function keyLogin(user: string, server: string): Promise<boolean> {
   const dir = mkdtempSync(join(tmpdir(), "hlab-ui12-"));
   const batch = join(dir, "batch");
   writeFileSync(batch, "pwd\n");
-  const sftp = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "OpenSSH", "sftp.exe");
+  const sftp = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "OpenSSH", "sftp.exe") : "sftp";
   const args = [
     "-o", "BatchMode=yes",
     "-o", "PreferredAuthentications=publickey",
