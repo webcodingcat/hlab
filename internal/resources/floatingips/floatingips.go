@@ -345,7 +345,7 @@ func (m *Module) create(w http.ResponseWriter, req *http.Request) {
 				return err
 			}
 			refs := []actions.Ref{{ID: r.ID, Type: refType}, {ID: srv.ID, Type: "server"}}
-			if action, err = acts.Start(tx, p.ID, "assign_floating_ip", refs); err != nil {
+			if action, err = acts.StartQueued(tx, p.ID, "assign_floating_ip", refs, refs[:1]); err != nil {
 				return err
 			}
 		}
