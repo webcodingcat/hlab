@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-16 Deviations document up to about 350 lines
+
+- Type: change
+- Phase: phase B5
+- What: SPEC.md "Documentation" D4 allows `docs/deviations.md` about 350 lines at most instead of 250.
+- Why: the document now covers two hosts and the extra lines are needed by DOC-09; the user's answer to Q31.
+- Cost of change: low
+
 ## 2026-12-16 StartAside for actions that wait beside sibling actions
 
 - Type: decision
