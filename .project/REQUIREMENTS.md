@@ -611,15 +611,15 @@ What the target vision in IDEA.md will need, not built yet.
 | LHOST-04 | 32 | x |
 | LHOST-05 | 32 | x |
 | LHOST-06 | 33 | x |
-| LHOST-07 | 34 |  |
+| LHOST-07 | 34 | x |
 | LHOST-08 | 35 |  |
-| LHOST-09 | 34 |  |
+| LHOST-09 | 34 | x |
 | LHOST-10 | 35 |  |
 | LHOST-11 | 33 | x |
 | LDNS-01 | 32 | x |
-| LDNS-02 | 34 |  |
-| LDNS-03 | 34 |  |
-| LDNS-04 | 34 |  |
+| LDNS-02 | 34 | x |
+| LDNS-03 | 34 | x |
+| LDNS-04 | 34 | x |
 | LLIFE-01 | 37 |  |
 | LLIFE-02 | 37 |  |
 | LLIFE-03 | 33 | x |

@@ -15,12 +15,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 31 One code base for two platforms (PLAT-01, PLAT-03, LPKG-06)
 - [x] 32 Linux skeleton (LHOST-01, LHOST-03, LHOST-04, LHOST-05, LDNS-01, LLIFE-07)
 - [x] 33 Servers and disks on Linux (LHOST-02, LHOST-06, LHOST-11, LLIFE-03, LLIFE-04)
-- [ ] 34 Networks, names and trust on Linux. Requirements: LHOST-07,
-      LHOST-09, LDNS-02, LDNS-03, LDNS-04. Depends on: 33.
-      Success criteria:
-      1. private networks, firewalls, floating IPs, load balancers, certificates and DNS zones work on Linux as on Windows
-      2. a blocking ufw is named with the command that allows hlab
-      3. the trust switch makes the host trust a managed certificate
+- [x] 34 Networks, names and trust on Linux (LHOST-07, LHOST-09, LDNS-02, LDNS-03, LDNS-04)
 - [ ] 35 Console, faults, Storage Boxes and MCP on Linux. Requirements:
       LHOST-08, LHOST-10. Depends on: 34.
       Success criteria:
