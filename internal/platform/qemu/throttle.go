@@ -15,10 +15,14 @@ type throttleKey struct{ vm, path string }
 func (p *Platform) setThrottle(ctx context.Context, r *vmRun, k DiskDev, max int) error {
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	return r.conn.Execute(cctx, "block_set_io_throttle", map[string]any{
-		"id": "dev-" + k.ID, "iops": max, "iops_size": 8192,
+	args := map[string]any{
+		"id": "dev-" + k.ID, "iops": max,
 		"bps": 0, "bps_rd": 0, "bps_wr": 0, "iops_rd": 0, "iops_wr": 0,
-	}, nil)
+	}
+	if max > 0 {
+		args["iops_size"] = 8192 // QEMU refuses a size without a limit
+	}
+	return r.conn.Execute(cctx, "block_set_io_throttle", args, nil)
 }
 
 // applyThrottles sets the recorded limits of the VM's disks on the running r.

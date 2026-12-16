@@ -115,8 +115,14 @@ func Write(path string, s Settings) error {
 	if err := toml.NewEncoder(&b).Encode(s); err != nil {
 		return fmt.Errorf("encode settings: %w", err)
 	}
+	_, statErr := os.Stat(path)
 	if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if statErr != nil {
+		if err := markNew(path); err != nil {
+			return fmt.Errorf("permissions of %s: %w", path, err)
+		}
 	}
 	return nil
 }

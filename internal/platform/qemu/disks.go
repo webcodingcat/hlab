@@ -49,6 +49,9 @@ func (p *Platform) ImportImage(ctx context.Context, src, format, dst string) err
 	return nil
 }
 
+// hugeDisk is the size from which a new disk gets 2 MiB clusters.
+const hugeDisk = 1 << 40
+
 // CreateDisk creates the qcow2 disk path of sizeBytes. With from it is a
 // copy-on-write child of that disk and sizeBytes (when above 0) grows it.
 // The disk identity (page83) is given to the guest by the command line.
@@ -57,6 +60,11 @@ func (p *Platform) CreateDisk(ctx context.Context, path string, sizeBytes int64,
 		return err
 	}
 	args := []string{"create", "-f", "qcow2"}
+	if from == "" && sizeBytes >= hugeDisk {
+		// An fstrim of a huge disk touches every L2 table; 64 KiB clusters
+		// would grow the file by gigabytes (the storage VM's data disk).
+		args = append(args, "-o", "cluster_size=2M")
+	}
 	if from != "" {
 		abs, err := filepath.Abs(from)
 		if err != nil {
@@ -196,5 +204,26 @@ func (p *Platform) SetDiskIOPS(ctx context.Context, vm, path string, max int) er
 	return nil
 }
 
-// CompactDisk does nothing: qcow2 stays thin.
-func (p *Platform) CompactDisk(ctx context.Context, path string) error { return nil }
+// CompactDisk rewrites the detached disk path without its unused clusters
+// and empty L2 tables (the fstrim of the guest leaves them), through a
+// temporary file that is renamed at the end.
+func (p *Platform) CompactDisk(ctx context.Context, path string) error {
+	size, err := p.virtualSize(ctx, path)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	args := []string{"convert", "-f", "qcow2", "-O", "qcow2"}
+	if size >= hugeDisk {
+		args = append(args, "-o", "cluster_size=2M")
+	}
+	if err := p.qemuImg(ctx, append(args, path, tmp)...); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}

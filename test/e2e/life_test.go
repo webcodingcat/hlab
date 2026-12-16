@@ -822,7 +822,7 @@ func setStopBehaviour(behaviour string) error {
 	default:
 		next = text + "\n[cloud]\n" + line + "\n"
 	}
-	return os.WriteFile(path, []byte(next), 0o644)
+	return replaceFile(path, []byte(next))
 }
 
 // restoreSettings puts the dev settings back as found before the first
@@ -838,7 +838,7 @@ func restoreSettings() error {
 	if !s.existed {
 		return os.Remove(settingsPath())
 	}
-	return os.WriteFile(settingsPath(), s.orig, 0o644)
+	return replaceFile(settingsPath(), s.orig)
 }
 
 // releaseLifeFixture deletes the LIFE fixture once, gives back its slots

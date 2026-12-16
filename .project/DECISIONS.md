@@ -31,6 +31,30 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: CompactDisk rewrites the detached qcow2
+
+- Type: decision
+- Phase: phase 35
+- What: On QEMU `CompactDisk` rewrites the detached disk with `qemu-img convert` to a temp file and renames it over the original.
+- Why: Trimmed qcow2 files keep their L2 tables, and SBOX-03/compact needs the file to shrink on Linux.
+- Cost of change: low
+
+## 2026-12-16 Linux: qcow2 disks of 1 TiB or more get 2 MiB clusters
+
+- Type: decision
+- Phase: phase 35
+- What: A new qcow2 disk without parent of 1 TiB or more is created with `cluster_size=2M`.
+- Why: With 64 KiB clusters the guest's fstrim over a 64 TiB Storage Box data disk allocated about 8 GB of L2 tables and ran past its timeout.
+- Cost of change: low
+
+## 2026-12-16 Linux settings files keep their mode when hlabd rewrites them
+
+- Type: decision
+- Phase: phase 35
+- What: On Linux `settings.Save` copies the mode and group of the file it replaces, and a new settings or own-types file gets 0664 regardless of the umask.
+- Why: ARCHITECTURE documents `/etc/hlab` files as 0664 for the tray, but every rewrite by hlabd left settings.toml at 0600 root.
+- Cost of change: low
+
 ## 2026-12-16 Linux: SBOX-22 stays Windows-only, LHOST-10 is its Linux counterpart
 
 - Type: decision

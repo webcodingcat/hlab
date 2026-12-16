@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -67,86 +66,6 @@ func sharedWSL(t *testing.T) (*env, *wslEnv) {
 		t.Fatalf("WSL2 setup: %v", wslErr)
 	}
 	return e, wslVal
-}
-
-func newWSL(e *env) (*wslEnv, error) {
-	distro, err := selectDistro()
-	if err != nil {
-		return nil, err
-	}
-	w := &wslEnv{distro: distro}
-
-	r, err := w.run(context.Background(), 2*time.Minute, nil, `. /etc/os-release; printf '%s %s' "$ID" "$VERSION_ID"`)
-	if err != nil {
-		return nil, fmt.Errorf("os-release of distro %s: %v\n%s", distro, err, r)
-	}
-	if id, ver, _ := strings.Cut(strings.TrimSpace(r.Stdout), " "); id != "ubuntu" || !atLeast(ver, 24, 4) {
-		return nil, fmt.Errorf("distro %s is %q, want Ubuntu 24.04 or newer (set %s)", distro, r.Stdout, distroEnv)
-	}
-
-	key, err := os.ReadFile(e.key)
-	if err != nil {
-		return nil, err
-	}
-	// The directory lives in the home directory, not in /tmp: /tmp is a
-	// tmpfs under systemd and WSL2 stops an idle distro, which empties it
-	// between two steps of the run. Copies older than a day are left over
-	// from runs that ended without teardown.
-	script := "set -e\numask 077\nmkdir -p \"$HOME/.cache\"\n" +
-		"find \"$HOME/.cache\" -maxdepth 1 -name 'hlab-e2e.*' -mmin +1440 -exec rm -rf -- {} +\n" +
-		"d=$(mktemp -d \"$HOME/.cache/hlab-e2e.XXXXXXXX\")\ncat > \"$d/id_ed25519\" <<'HLAB_KEY_EOF'\n" +
-		strings.TrimSpace(strings.ReplaceAll(string(key), "\r", "")) +
-		"\nHLAB_KEY_EOF\nchmod 600 \"$d/id_ed25519\"\nprintf '%s' \"$d\"\n"
-	r, err = w.run(context.Background(), 2*time.Minute, nil, script)
-	if err != nil || !strings.HasPrefix(strings.TrimSpace(r.Stdout), "/") {
-		return nil, fmt.Errorf("copying the test key into distro %s: %v (exit %d)\nstderr: %s", distro, err, r.ExitCode, r.Stderr)
-	}
-	w.dir = strings.TrimSpace(r.Stdout)
-	w.key = w.dir + "/id_ed25519"
-	return w, nil
-}
-
-// selectDistro returns HLAB_E2E_WSL_DISTRO or the one registered distro
-// whose name starts with Ubuntu; never the default distro implicitly.
-func selectDistro() (string, error) {
-	if d := strings.TrimSpace(os.Getenv(distroEnv)); d != "" {
-		return d, nil
-	}
-	environ := append(os.Environ(), "WSL_UTF8=1")
-	r, err := command(context.Background(), time.Minute, environ, "", "wsl.exe", "--list", "--quiet")
-	if err != nil {
-		return "", fmt.Errorf("wsl.exe --list --quiet: %v\n%s", err, r)
-	}
-	// Without WSL_UTF8 support the list comes as UTF-16; dropping the zero
-	// bytes leaves the ASCII names.
-	out := strings.NewReplacer("\x00", "", "\uFEFF", "", "\r", "").Replace(r.Stdout)
-	var found []string
-	for _, line := range strings.Split(out, "\n") {
-		if name := strings.TrimSpace(line); strings.HasPrefix(name, "Ubuntu") {
-			found = append(found, name)
-		}
-	}
-	if len(found) != 1 {
-		return "", fmt.Errorf("found %d WSL2 distros starting with Ubuntu (%v); set %s to the one to use", len(found), found, distroEnv)
-	}
-	return found[0], nil
-}
-
-// atLeast compares a VERSION_ID like 24.04 with major.minor.
-func atLeast(ver string, major, minor int) bool {
-	maj, mnr, _ := strings.Cut(ver, ".")
-	a, err1 := strconv.Atoi(maj)
-	b, err2 := strconv.Atoi(mnr)
-	if err1 != nil || err2 != nil {
-		return false
-	}
-	return a > major || a == major && b >= minor
-}
-
-// run feeds script to a login bash in the selected distro through stdin, so
-// nothing needs quoting for wsl.exe and the user's PATH (uv tools) applies.
-func (w *wslEnv) run(ctx context.Context, timeout time.Duration, environ []string, script string) (result, error) {
-	return command(ctx, timeout, environ, script, "wsl.exe", "-d", w.distro, "-e", "bash", "-l", "-s")
 }
 
 // removeWSLDir deletes the temporary directory with the key copy.

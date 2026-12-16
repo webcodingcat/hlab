@@ -190,7 +190,7 @@ func (c *Cloud) writeStorageISO(ctx context.Context) error {
 	files[appliance.AgentFile] = agentBin
 	files[appliance.SecretFile] = []byte(secret + "\n")
 	files[appliance.TransitFile] = []byte(addr.String() + "\n")
-	if err := os.MkdirAll(c.storageDir(), 0o750); err != nil {
+	if err := os.MkdirAll(c.storageDir(), 0o755); err != nil {
 		return err
 	}
 	if err := os.Remove(c.storageISO()); err != nil && !errors.Is(err, os.ErrNotExist) {
