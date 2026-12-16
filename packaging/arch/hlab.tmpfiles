@@ -1,0 +1,3 @@
+d /etc/hlab 2775 root hlab -
+d /var/lib/hlab 0750 root hlab -
+d /var/log/hlab 0750 root hlab -

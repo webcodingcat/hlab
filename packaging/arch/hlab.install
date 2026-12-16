@@ -1,0 +1,11 @@
+post_install() {
+    echo "Add your user to the group hlab and log in again: sudo usermod -aG hlab \$USER"
+}
+
+post_upgrade() {
+    echo "A running cloud keeps using the old version until it is stopped; the next start uses the new one."
+}
+
+pre_remove() {
+    hlabd uninstall-cleanup || true
+}

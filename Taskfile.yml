@@ -64,6 +64,12 @@ tasks:
     cmds:
       - go run ./tools/installer {{.VERSION}}
 
+  package:
+    desc: "Build the Arch package into bin/ (Linux; VERSION=x.y.z, default 0.0.0)"
+    deps: [frontend:build]
+    cmds:
+      - go run ./tools/package {{if eq .VERSION "dev"}}0.0.0{{else}}{{.VERSION}}{{end}}
+
   lint:
     desc: "Lint Go code (default ./..., or the packages after --; on Linux also as GOOS=windows) and type-check the frontend"
     cmds:
@@ -115,7 +121,12 @@ tasks:
   e2e:
     desc: "Run the end-to-end tests against real Hyper-V and clients; filter with -- -run <regexp>"
     cmds:
-      - go test -tags e2e -count=1 -timeout 120m ./test/e2e/... {{.CLI_ARGS}}
+      - go test -tags e2e -count=1 -timeout 120m -p 1 ./test/e2e/... ./test/archpkg/... {{.CLI_ARGS}}
+
+  e2e:package:
+    desc: "Run the Arch package test in an Arch VM (Linux); filter with -- -run <regexp>"
+    cmds:
+      - go test -tags e2e -count=1 -timeout 60m ./test/archpkg/... {{.CLI_ARGS}}
 
   e2e:elevated:
     desc: "Run the elevated installer suite (administrator terminal; refuses while a release hlab is installed); filter with -- -run <regexp>"
