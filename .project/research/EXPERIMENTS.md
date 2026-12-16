@@ -2514,3 +2514,31 @@ with a deadline. Repeat: the sequences above on the machine of E71.
 Kernel output goes to the screen only, so on the serial console the evidence ends at the GRUB menu.
 Not checked: whether the live ISO's cloud-init applies hlab's seed from the cidata drive. Repeat: E71
 with a VGA device added and QMP `screendump` after a few seconds and after ~75 s.
+
+## E75 rocky-8 and alma-8 do not boot under Arch's edk2-ovmf 202611
+
+- Result: refuted that every catalog image boots on the Linux host: rocky-8 (shim 15.8, grub2 2.02-156.el8) and alma-8 (shim 16.1, grub2 2.02-170.el8_10.3) page-fault on an instruction fetch (I:1, P:1) right after `BdsDxe: starting Boot0002`
+- Checked on: 2026-12-16, QEMU 11.1.4, edk2-ovmf 202611 (`OVMF_CODE.4m.fd`, non-secure) on CachyOS, KVM
+- By: experiment
+- Status: valid
+
+In both images grubx64.efi has the NX_COMPAT flag but only 0x200 section alignment; on Rocky 8 the fault
+address is grub's entry point (load address + 0x400), so shim's use of the EFI memory attribute protocol
+leaves grub's code non-executable. `-fw_cfg name=opt/org.tianocore/UninstallMemAttrProtocol,string=y`
+changes nothing: edk2 202611 no longer reads it (left: EFIShellSupport, EnableLegacyLoader,
+FirmwareSetupSupport, IPv4/IPv6(PXE)Support, ISCSISupport, PagingLevel, SDCardSupport,
+UsbStorageSupport, VirtioNetSupport, X-Cpuhp-Bugcheck-Override, opt/ovmf/PcdSetNxForStack,
+opt/ovmf/X-PciMmio64Mb). `-cpu host,-nx` gets past shim to the grub menu, but the el8 4.18 kernel's EFI
+stub then faults writing to a read-only page. Repeat: boot the Rocky-8 GenericCloud image as a qcow2
+child with the machine of `internal/platform/qemu/cmdline.go` plus `-serial file:<log>`, wait at most
+60 s for the fault dump on the serial log.
+
+## E76 Debian 12 needs a serial port to boot under QEMU
+
+- Result: confirmed; without a serial port Debian 12 spins at 100% CPU and never mounts its root, with `-serial null` or a serial file it reaches login in about 25 s (also with TAP and vhost)
+- Checked on: 2026-12-16, QEMU 11.1.4 on CachyOS, KVM, debian-12 genericcloud image
+- By: experiment
+- Status: valid
+
+Same cause as on Hyper-V (DECISIONS 2026-11-18). Repeat: boot the image with and without `-serial null`,
+wait at most 2 min for SSH.

@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: every QEMU VM has COM1 on a null backend
+
+- Type: decision
+- Phase: phase 33
+- What: Every QEMU VM gets COM1 with its output discarded (`-serial null`).
+- Why: Debian 12 hangs at boot without a serial port (E76), the same reason Hyper-V VMs get COM1; it is no debug channel.
+- Cost of change: low
+
 ## 2026-12-15 Linux: the data folder belongs to the service group
 
 - Type: decision

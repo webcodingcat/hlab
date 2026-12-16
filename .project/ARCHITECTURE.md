@@ -1580,6 +1580,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   lists the folders. A VM is Off when no process holds its QMP socket.
   Stale QEMU processes of the profile (pid files in the folders) are
   ended at cloud start.
+- Every VM has COM1 on a null backend (`-serial null`): Debian 12 hangs
+  at boot without a serial port (E76), as on Hyper-V.
 - Devices: disks are `scsi-hd` on `scsi0.0` with `scsi-id=0,lun=<lun>`
   and `-blockdev` nodes (qcow2 over file, `discard=unmap`); the DVD slots
   are `scsi-cd`: slot 0 (cidata) at `scsi-id=0,lun=100`, slot 1 (user
