@@ -44,9 +44,11 @@ const (
 var portedRows = map[string]bool{
 	"CLI-01":                  true,
 	"CLI-02":                  true,
+	"CLI-03":                  true,
 	"CLI-04":                  true,
 	"CLI-05":                  true,
 	"CLI-06":                  true,
+	"CLI-07":                  true,
 	"CAT-03":                  true,
 	"NET-02":                  true,
 	"NET-03":                  true,
@@ -153,21 +155,12 @@ var windowsOnlyRows = map[string]string{
 	"INST-01": "Windows only; LPKG-01 in test/archpkg covers it on Linux",
 }
 
-// waitingRows are subtests of a ported row that wait for a later phase.
-var waitingRows = map[string]string{
-	"CLI-04/ansible": "waits for the Ansible rows of phase 38 (native Ansible)",
-}
-
 // rowSkipped reports whether the row is skipped on this host, and why.
 func rowSkipped(name string) (string, bool) {
-	if why, ok := waitingRows[name]; ok {
-		return why, true
-	}
 	if portedRows[name] {
 		return "", false
 	}
-	// A subtest of a row ("CLI-04/hcloud") runs with its ported row; only
-	// waitingRows, checked above, skip single subtests.
+	// A subtest of a row ("CLI-04/hcloud") runs with its ported row.
 	if i := strings.Index(name, "/"); i >= 0 && portedRows[name[:i]] {
 		return "", false
 	}
