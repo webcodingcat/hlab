@@ -26,6 +26,10 @@ type Route struct {
 	Protocol int
 }
 
+// ErrLinkGone is what DeleteLink answers for a link that no longer exists,
+// for example the other end of a veth pair deleted before.
+var ErrLinkGone = errors.New("link gone")
+
 // NetOps is the part of netlink used here; tests pass a fake.
 type NetOps interface {
 	Links() ([]Link, error)
@@ -55,9 +59,19 @@ func (netlinkOps) Links() ([]Link, error) {
 func (netlinkOps) DeleteLink(name string) error {
 	l, err := netlink.LinkByName(name)
 	if err != nil {
+		var nf netlink.LinkNotFoundError
+		if errors.As(err, &nf) {
+			return fmt.Errorf("delete link %s: %w", name, ErrLinkGone)
+		}
 		return err
 	}
-	return netlink.LinkDel(l)
+	if err := netlink.LinkDel(l); err != nil {
+		if errors.Is(err, syscall.ENODEV) {
+			return fmt.Errorf("delete link %s: %w", name, ErrLinkGone)
+		}
+		return err
+	}
+	return nil
 }
 
 func (netlinkOps) SetAddr(link string, p netip.Prefix) error {
