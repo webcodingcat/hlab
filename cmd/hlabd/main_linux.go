@@ -62,7 +62,7 @@ func uninstallCleanup() int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hlabd: uninstall-cleanup could not remove:\n- %s\n", strings.ReplaceAll(err.Error(), "\n", "\n- "))
 	}
-	fmt.Println("hlab keeps its settings, state, logs and data. To delete them:")
+	fmt.Println("To delete the kept settings, state and logs of HLab, run:")
 	fmt.Println(uninstall.DeleteCommand(paths, dataFolder))
 	if err != nil {
 		return 1
