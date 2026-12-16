@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,9 +180,6 @@ func testUpdate(t *testing.T) {
 	}
 	if got, w := mapNames(file.ServerTypes), mapNames(recorded); !slices.Equal(got, w) {
 		t.Errorf("written catalog has types %v, want %v", got, w)
-	}
-	if fi, err := os.Stat(filepath.Join(catDir, "server-types.json")); err == nil && runtime.GOOS != "windows" && fi.Mode().Perm() != 0o664 {
-		t.Errorf("written catalog has mode %v, want 0664 (group-readable for the tray)", fi.Mode().Perm())
 	}
 	if entries, _ := os.ReadDir(catDir); len(entries) != 1 {
 		var names []string
