@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -53,6 +54,27 @@ var portedRows = map[string]bool{
 	"LB-04":                   true,
 	"LB-05":                   true,
 	"META-01":                 true,
+	"SBOX-03":                 true,
+	"SBOX-03/compact":         true,
+	"SBOX-04":                 true,
+	"SBOX-04/smb":             true,
+	"SBOX-04/webdav":          true,
+	"SBOX-04/ftp":             true,
+	"SBOX-05":                 true,
+	"SBOX-06":                 true,
+	"SBOX-07":                 true,
+	"SBOX-11":                 true,
+	"SBOX-12":                 true,
+	"SBOX-12/smb":             true,
+	"SBOX-12/webdav":          true,
+	"SBOX-12/ftp":             true,
+	"SBOX-13":                 true,
+	"SBOX-14":                 true,
+	"SBOX-15":                 true,
+	"SBOX-16":                 true,
+	"SBOX-18":                 true,
+	"SBOX-19":                 true,
+	"MCP-05":                  true,
 	"SRV-01":                  true,
 	"SRV-02":                  true,
 	"SRV-03":                  true,
@@ -550,4 +572,47 @@ func observeStarted(string) []string              { return nil }
 // password from the environment of the ssh process.
 func askpassScript() (name, content string, mode os.FileMode) {
 	return "askpass.sh", "#!/bin/sh\nprintf '%s\\n' \"$HLAB_E2E_PASSWORD\"\n", 0o700
+}
+
+// newWSL prepares the host itself as the client machine: a login bash and
+// a temporary folder in ~/.cache with a copy of the run's key.
+func newWSL(e *env) (*wslEnv, error) {
+	w := &wslEnv{distro: "host"}
+	key, err := os.ReadFile(e.key)
+	if err != nil {
+		return nil, err
+	}
+	script := "set -e\numask 077\nmkdir -p \"$HOME/.cache\"\n" +
+		"find \"$HOME/.cache\" -maxdepth 1 -name 'hlab-e2e.*' -mmin +1440 -exec rm -rf -- {} +\n" +
+		"d=$(mktemp -d \"$HOME/.cache/hlab-e2e.XXXXXXXX\")\ncat > \"$d/id_ed25519\" <<'HLAB_KEY_EOF'\n" +
+		strings.TrimSpace(strings.ReplaceAll(string(key), "\r", "")) +
+		"\nHLAB_KEY_EOF\nchmod 600 \"$d/id_ed25519\"\nprintf '%s' \"$d\"\n"
+	r, err := w.run(context.Background(), 2*time.Minute, nil, script)
+	if err != nil || !strings.HasPrefix(strings.TrimSpace(r.Stdout), "/") {
+		return nil, fmt.Errorf("copying the test key into %s: %v (exit %d)\nstderr: %s", w.distro, err, r.ExitCode, r.Stderr)
+	}
+	w.dir = strings.TrimSpace(r.Stdout)
+	w.key = w.dir + "/id_ed25519"
+	return w, nil
+}
+
+// run feeds script to a login bash of the host through stdin.
+func (w *wslEnv) run(ctx context.Context, timeout time.Duration, environ []string, script string) (result, error) {
+	return command(ctx, timeout, environ, script, "bash", "-l", "-s")
+}
+
+// storageDataDisk is the data disk of the storage VM.
+func storageDataDisk() string {
+	return filepath.Join(dataFolder(), "storage", "data.qcow2")
+}
+
+// diskUsage is the allocated size of a disk: a qcow2 gives trimmed space
+// back as holes and keeps its length (E97).
+func diskUsage(t *testing.T, path string) int64 {
+	t.Helper()
+	var st syscall.Stat_t
+	if err := syscall.Stat(path, &st); err != nil {
+		t.Fatal(err)
+	}
+	return st.Blocks * 512
 }

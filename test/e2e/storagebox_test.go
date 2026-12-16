@@ -495,15 +495,15 @@ func testSBOX03Compact(t *testing.T) {
 		t.FailNow()
 	}
 
-	disk := filepath.Join(dataFolder(), "storage", "data.vhdx")
-	before := fileSize(t, disk)
+	disk := storageDataDisk()
+	before := diskUsage(t, disk)
 	src := randomFile(t, t.TempDir(), "compact.bin", compactData)
 	if r, err := hostSFTP(owner, fmt.Sprintf("put %s compact.bin\n", sftpPath(src))); err != nil {
 		t.Fatalf("sftp put compact.bin: %v\n%s", err, r)
 	}
 	var grown int64
 	if err := waitFor(compactFlushTimeout, 5*time.Second, func() (bool, error) {
-		grown = fileSize(t, disk)
+		grown = diskUsage(t, disk)
 		return grown-before >= compactData/2, nil
 	}); err != nil {
 		t.Fatalf("precondition: %s grew from %d to %d bytes after writing %d bytes, want at least half of them: %v", disk, before, grown, compactData, err)
@@ -514,7 +514,7 @@ func testSBOX03Compact(t *testing.T) {
 	}
 	runLifeCycle(t, f, "shutdown")
 
-	after := fileSize(t, disk)
+	after := diskUsage(t, disk)
 	if after > before+compactTolerance {
 		t.Errorf("%s is %d bytes after the box was deleted and the cloud stopped with shutdown; it was %d bytes before the %d bytes were written and %d with them, want at most %d",
 			disk, after, before, compactData, grown, before+compactTolerance)
