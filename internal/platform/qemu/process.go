@@ -104,6 +104,7 @@ func (p *Platform) launch(ctx context.Context, name string, d VMDef, dir string,
 	}
 	_, vhostErr := os.Stat("/dev/vhost-net")
 	_ = os.Remove(filepath.Join(dir, "qmp.sock"))
+	_ = os.Remove(filepath.Join(dir, "vnc.sock"))
 	logf, err := os.OpenFile(filepath.Join(dir, "qemu.log"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return perr(platform.Failed, "Power", err)
