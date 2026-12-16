@@ -253,7 +253,8 @@ func checkAliases(subnets []Subnet, gw netip.Addr, used map[netip.Addr]bool, ips
 
 // serverChange runs one network action of server id on network netID. The
 // request checks f on the current server record and starts the action
-// command, refused while the server has an action and queued behind the
+// command, refused while the server has an action of its own (one that only
+// queues on it is waited for) and queued behind the
 // actions holding the network. The work applies f again to the state the
 // earlier actions left, stores it, syncs the server's adapters, seed and
 // agent document, and only then lets the API show the new private_net. An
@@ -270,7 +271,7 @@ func (m *Module) serverChange(w http.ResponseWriter, req *http.Request, id, netI
 			return err
 		}
 		server := actions.Ref{ID: id, Type: serverRefType}
-		if action, err = acts.StartQueued(tx, p.ID, command, []actions.Ref{server, {ID: netID, Type: refType}}, []actions.Ref{server}); err != nil {
+		if action, err = acts.StartAside(tx, p.ID, command, []actions.Ref{server, {ID: netID, Type: refType}}, []actions.Ref{server}); err != nil {
 			return err
 		}
 		return f(tx, &r)
