@@ -52,6 +52,7 @@ func TestQEMU(t *testing.T) {
 	t.Run("LHOST_06_DVD", testDVD)
 	t.Run("LHOST_06_BootOrder", testBootOrder)
 	t.Run("LLIFE_04", testSaveState)
+	t.Run("LHOST_11", testLegacyBIOS)
 	t.Run("LHOST_01", func(t *testing.T) {
 		fw := Firmware{
 			Descriptor:   "/usr/share/qemu/firmware/60-edk2-ovmf-x86_64-4m.json",
@@ -386,6 +387,83 @@ func testDVD(t *testing.T) {
 				if _, ok := dvdAt(args, 0, 100); !ok {
 					t.Errorf("slot 0 not at scsi-id=0,lun=100")
 				}
+			}
+		})
+	}
+}
+
+// testLegacyBIOS: every kind of VM boots QEMU's own SeaBIOS (no pflash, no
+// -bios, no firmware or VARS file) and has COM1 on a null backend.
+func testLegacyBIOS(t *testing.T) {
+	const cidata = "/data/vms/hlabdev-srv-1/cidata.iso"
+	disk0 := DiskDev{ID: "d0", Path: "/data/servers/1.qcow2", LUN: 0}
+	cases := []struct {
+		name string
+		def  func(d *VMDef)
+	}{
+		{name: "server with disk, cidata and empty slot 1", def: func(d *VMDef) {
+			d.Disks = []DiskDev{disk0}
+			d.DVDs = []DVDDev{{ID: "dvd0", Path: cidata, Slot: 0}, {ID: "dvd1", Slot: 1}}
+			d.Boot = []platform.BootDevice{{Kind: "disk", Slot: 0}}
+		}},
+		{name: "server with rescue disk", def: func(d *VMDef) {
+			d.Disks = []DiskDev{disk0, {ID: "rescue", Path: "/data/rescue/rescue.qcow2", LUN: 63}}
+			d.DVDs = []DVDDev{{ID: "dvd1", Slot: 1}}
+			d.Boot = []platform.BootDevice{{Kind: "disk", Slot: 63}, {Kind: "disk", Slot: 0}}
+		}},
+		{name: "server with ISO", def: func(d *VMDef) {
+			d.Disks = []DiskDev{disk0}
+			d.DVDs = []DVDDev{{ID: "dvd1", Path: "/data/isos/ubuntu-24.04.iso", Slot: 1}}
+			d.Boot = []platform.BootDevice{{Kind: "dvd", Slot: 1}, {Kind: "disk", Slot: 0}}
+		}},
+		{name: "appliance with user network", def: func(d *VMDef) {
+			d.Name = "hlabdev-appliance"
+			d.UserNet = true
+			d.Disks = []DiskDev{{ID: "d0", Path: "/data/appliance/appliance.qcow2", LUN: 0}}
+			d.Boot = []platform.BootDevice{{Kind: "disk", Slot: 0}}
+		}},
+		{name: "tcg", def: func(d *VMDef) {
+			d.Accel, d.CPU = "tcg", "max"
+			d.Disks = []DiskDev{disk0}
+			d.DVDs = []DVDDev{{ID: "dvd1", Slot: 1}}
+			d.Boot = []platform.BootDevice{{Kind: "disk", Slot: 0}}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := baseDef()
+			tc.def(&d)
+			args := CommandLine(d, t.TempDir(), false)
+			t.Logf("args: %q", args)
+
+			for _, v := range values(args, "-drive") {
+				if _, kv := props("x," + v); kv["if"] == "pflash" {
+					t.Errorf("pflash drive %q", v)
+				}
+			}
+			for _, v := range values(args, "-blockdev") {
+				if strings.Contains(v, "pflash") {
+					t.Errorf("pflash blockdev %q", v)
+				}
+			}
+			for _, v := range values(args, "-machine") {
+				if _, kv := props(v); kv["pflash0"] != "" || kv["pflash1"] != "" {
+					t.Errorf("-machine %q names a pflash node", v)
+				}
+			}
+			if hasArg(args, "-bios") {
+				t.Errorf("-bios given: %q", values(args, "-bios"))
+			}
+			for _, a := range args {
+				l := strings.ToLower(a)
+				for _, w := range []string{"ovmf", "edk2", "vars", ".fd"} {
+					if strings.Contains(l, w) {
+						t.Errorf("argument %q names a firmware or VARS file", a)
+					}
+				}
+			}
+			if s := values(args, "-serial"); len(s) != 1 || s[0] != "null" {
+				t.Errorf("-serial %q; want once, null", s)
 			}
 		})
 	}

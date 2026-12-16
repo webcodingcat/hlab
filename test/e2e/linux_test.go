@@ -43,6 +43,8 @@ func linuxParallelRows(t *testing.T) {
 	t.Run("LHOST-05/internet", parallel(testLHOST05Internet))
 	t.Run("LHOST-05/loopback", parallel(testLHOST05Loopback))
 	t.Run("LDNS-01/running", parallel(testLDNS01Running))
+	// LHOST-11 uses the per-image servers SRV-23 and SRV-24 share.
+	t.Run("LHOST-11", imageRow(testLHOST11))
 }
 
 // testLHOST01: with the cloud running and one server, every QEMU process of
@@ -661,4 +663,44 @@ func vmAccel(vm string) (string, error) {
 		return "", fmt.Errorf("QEMU process %d of %s has no accel in -machine %q", p.PID, vm, argAfter(p.Args, "-machine"))
 	}
 	return "", fmt.Errorf("no QEMU process of %s", vm)
+}
+
+// biosProbe prints "efi" or "bios" for /sys/firmware/efi and then the DMI
+// BIOS vendor.
+const biosProbe = "if [ -d /sys/firmware/efi ]; then echo efi; else echo bios; fi; cat /sys/class/dmi/id/bios_vendor"
+
+// checkLegacyBIOS fails the test unless the server has no
+// /sys/firmware/efi and reports the DMI BIOS vendor SeaBIOS.
+func checkLegacyBIOS(t *testing.T, e *env, s *server) {
+	t.Helper()
+	r, err := e.ssh(s, time.Minute, "", biosProbe)
+	if err != nil {
+		t.Fatalf("firmware probe on %s: %v\n%s", s.Name, err, r)
+	}
+	lines := strings.Split(strings.TrimSpace(r.Stdout), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("firmware probe on %s printed %q, want two lines", s.Name, r.Stdout)
+	}
+	if mode := strings.TrimSpace(lines[0]); mode != "bios" {
+		t.Errorf("%s has /sys/firmware/efi (%s), want a legacy BIOS boot", s.Name, mode)
+	}
+	if vendor := strings.TrimSpace(lines[1]); vendor != "SeaBIOS" {
+		t.Errorf("%s reports DMI BIOS vendor %q, want SeaBIOS", s.Name, vendor)
+	}
+}
+
+// testLHOST11: on Linux the shared server and the server of every system
+// image of CAT-06 and CAT-09 boot with legacy BIOS: no /sys/firmware/efi,
+// DMI BIOS vendor SeaBIOS.
+func testLHOST11(t *testing.T) {
+	e := sharedEnv(t)
+	startImageRow(t, e)
+	t.Run("shared", logged(func(t *testing.T) {
+		e, s := sharedServer(t)
+		checkLegacyBIOS(t, e, s)
+	}))
+	runImageCases(t, imageNames, func(t *testing.T, key string) {
+		f := imageFixture(t, key)
+		checkLegacyBIOS(t, e, f.srv)
+	})
 }
