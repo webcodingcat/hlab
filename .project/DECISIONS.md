@@ -4611,7 +4611,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: 04 (04-09)
-- What: The cached base is `<data>\images\rescue-v2.vhdx`; the name is bumped whenever the preparation changes.
+- What: The cached base is `<data>/images/rescue-v3.<ext>` (vhdx on Windows, qcow2 on Linux; v3 since phase 33 reinstalls the BIOS GRUB of the rescue disk); the name is bumped whenever the preparation changes.
 - Why: Existing installs prepare the base again instead of keeping a stale one.
 - Cost of change: low
 
