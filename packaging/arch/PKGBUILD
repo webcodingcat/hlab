@@ -26,7 +26,7 @@ package() {
     install -Dm644 "$p/49-hlab.rules" "$pkgdir/usr/share/polkit-1/rules.d/49-hlab.rules"
     install -Dm644 "$p/hlab.sysusers" "$pkgdir/usr/lib/sysusers.d/hlab.conf"
     install -Dm644 "$p/hlab.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/hlab.conf"
-    install -Dm644 "$p/90-hlab.conf" "$pkgdir/etc/NetworkManager/conf.d/90-hlab.conf"
+    install -Dm644 "$p/90-hlab.conf" "$pkgdir/usr/lib/NetworkManager/conf.d/90-hlab.conf"
     install -Dm644 "$p/hlab-tray.desktop" "$pkgdir/usr/share/applications/hlab-tray.desktop"
     install -Dm644 "$s/hlab-tray.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/hlab-tray.svg"
 }

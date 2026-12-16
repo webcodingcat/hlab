@@ -146,11 +146,27 @@ func loadDataFolder(config string) (string, error) {
 // state, logs, the tray's per-user folders and a data folder outside the
 // state folder.
 func DeleteCommand(p sysint.Paths, dataFolder string) string {
-	paths := []string{p.Config, p.State, p.Logs, "~/.cache/hlab-tray", "~/.local/share/hlab-tray"}
+	paths := []string{shQuote(p.Config), shQuote(p.State), shQuote(p.Logs), "~/.cache/hlab-tray", "~/.local/share/hlab-tray"}
 	state := filepath.Clean(p.State)
 	df := filepath.Clean(dataFolder)
 	if dataFolder != "" && df != state && !strings.HasPrefix(df, state+string(filepath.Separator)) {
-		paths = append(paths, dataFolder)
+		paths = append(paths, shQuote(dataFolder))
 	}
 	return "sudo rm -rf " + strings.Join(paths, " ")
+}
+
+// shQuote quotes s for a POSIX shell when it holds anything but safe characters.
+func shQuote(s string) string {
+	safe := s != ""
+	for _, r := range s {
+		letter := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+		if !letter && !strings.ContainsRune("/._-+=:,@%", r) {
+			safe = false
+			break
+		}
+	}
+	if safe {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

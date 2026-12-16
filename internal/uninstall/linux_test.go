@@ -258,6 +258,14 @@ func TestUninstallLinux(t *testing.T) {
 	})
 
 	t.Run("LPKG_04", func(t *testing.T) {
+		t.Run("quoted data folder", func(t *testing.T) {
+			p := sysint.Paths{Config: "/etc/hlab", State: "/var/lib/hlab", Logs: "/var/log/hlab"}
+			got := uninstall.DeleteCommand(p, "/home/u/hlab data's;x")
+			want := `sudo rm -rf /etc/hlab /var/lib/hlab /var/log/hlab ~/.cache/hlab-tray ~/.local/share/hlab-tray '/home/u/hlab data'\''s;x'`
+			if got != want {
+				t.Errorf("DeleteCommand = %q, want %q", got, want)
+			}
+		})
 		p := sysint.Paths{Config: "/etc/hlab", State: "/var/lib/hlab", Logs: "/var/log/hlab"}
 		for _, c := range []struct {
 			name       string
