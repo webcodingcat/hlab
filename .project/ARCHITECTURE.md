@@ -1750,8 +1750,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 ### sysint/linux
 
 - hlabd is a plain program: `ServiceHost.Run` is a signal loop (SIGTERM
-  and SIGINT run `stop` with `StopRequested`, or `StopHostShutdown` when
-  logind announced a shutdown), paths and names come from the profile,
+  and SIGINT run `stop` with `StopRequested`, also at a host shutdown,
+  so the stop behaviour applies; `StopHostShutdown` is Windows only),
+  paths and names come from the profile,
   and it creates its management socket itself (`/run/hlab/hlab.sock`,
   `root:<group>` 0660). When `$NOTIFY_SOCKET` is set it writes `READY=1`,
   `STOPPING=1` and, while VMs are being saved, `EXTEND_TIMEOUT_USEC`
@@ -1790,8 +1791,11 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   phase 32. `scripts/dev-setup.sh --remove` takes all of it away again.
 - `hlabd uninstall-cleanup` on Linux: stop the unit, restore
   `hostnet-restore.json`, remove the trust anchor, `hostnet.Down`, end
-  and remove the profile's VMs and bridge, remove `/run/hlab`; with
-  `--delete-data` also config, state, logs and the data folder.
+  and remove the profile's VMs and bridge, remove `/run/hlab`, then print
+  the one command that deletes the data: `sudo rm -rf /etc/hlab
+  /var/lib/hlab /var/log/hlab` plus the configured data folder when it
+  lies outside `/var/lib/hlab`, then `rm -rf ~/.cache/hlab-tray
+  ~/.local/share/hlab-tray`. It always keeps the data (no flag).
 
 ### Tray on Linux
 
@@ -1832,7 +1836,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 ### Package
 
 - One package `hlab`, `PKGBUILD` and `hlab.install` in `packaging/arch/`,
-  packaging the binaries `task build` made; `task package` runs
+  packaging release-profile binaries that `tools/package` builds
+  (`task build` builds the dev profile); `task package` runs
   `makepkg`. Depends on `qemu-system-x86`, `qemu-img`,
   `gtk4`, `webkitgtk-6.0`, `libx11` (Wails links it also under
   Wayland, E59), `polkit`.
@@ -1846,8 +1851,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   created by the sysusers hook after it, E58); a failing `pre_remove`
   does not stop pacman, so the cleanup reports what it could not remove
   and the printed command covers it; `pre_remove` runs `hlabd
-  uninstall-cleanup` (data kept); `post_remove` prints `sudo rm -rf
-  /etc/hlab /var/lib/hlab /var/log/hlab`. An upgrade runs neither; the
+  uninstall-cleanup` (data kept), which also prints the delete command,
+  because only it can still read the settings. An upgrade runs neither; the
   running cloud keeps its old binary until it is stopped.
 - Package tests (LPKG-01 to 04, LLIFE-01) run inside an Arch Linux VM
   that the test boots with QEMU from the official Arch cloud image, with
