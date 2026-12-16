@@ -200,6 +200,12 @@ func hostLookup(query string, ptr bool) ([]string, error) {
 	return got, err
 }
 
+// hostWSL is the shared WSL2 distro.
+func hostWSL(t *testing.T) *wslEnv {
+	_, w := sharedWSL(t)
+	return w
+}
+
 // curlHost runs curl.exe on the host with args.
 func curlHost(args ...string) (result, error) {
 	return command(context.Background(), time.Minute, nil, "", "curl.exe", append([]string{"-sS", "--max-time", "20"}, args...)...)
