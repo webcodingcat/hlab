@@ -49,6 +49,9 @@ func (p *Platform) ImportImage(ctx context.Context, src, format, dst string) err
 	return nil
 }
 
+// hugeDisk is the size from which a new disk gets 2 MiB clusters.
+const hugeDisk = 1 << 40
+
 // CreateDisk creates the qcow2 disk path of sizeBytes. With from it is a
 // copy-on-write child of that disk and sizeBytes (when above 0) grows it.
 // The disk identity (page83) is given to the guest by the command line.
@@ -57,6 +60,11 @@ func (p *Platform) CreateDisk(ctx context.Context, path string, sizeBytes int64,
 		return err
 	}
 	args := []string{"create", "-f", "qcow2"}
+	if from == "" && sizeBytes >= hugeDisk {
+		// An fstrim of a huge disk touches every L2 table; 64 KiB clusters
+		// would grow the file by gigabytes (the storage VM's data disk).
+		args = append(args, "-o", "cluster_size=2M")
+	}
 	if from != "" {
 		abs, err := filepath.Abs(from)
 		if err != nil {
