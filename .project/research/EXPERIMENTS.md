@@ -1837,7 +1837,7 @@ after `completed`, and by checking the file size against the recorded size befor
 - Result: confirmed for boot under KVM and TCG; Secure Boot is not active with Arch's firmware files
 - Checked on: 2026-12-14, QEMU 11.1.4 on CachyOS (kernel 7.3.8)
 - By: experiment
-- Status: valid
+- Status: superseded (Linux VMs boot with legacy BIOS since 2026-12-16, see E77)
 
 Firmware from `/usr/share/qemu/firmware/60-edk2-ovmf-x86_64-4m.json`
 (`OVMF_CODE.4m.fd` + `OVMF_VARS.4m.fd`) and `50-edk2-ovmf-x86_64-secure-4m.json`
@@ -2509,7 +2509,7 @@ with a deadline. Repeat: the sequences above on the machine of E71.
   about 75 s later the live console ("ubuntu-server tty1") is on the screen
 - Checked on: 2026-12-15, as E71
 - By: experiment
-- Status: valid
+- Status: superseded (Linux VMs boot with legacy BIOS since 2026-12-16, see E77)
 
 Kernel output goes to the screen only, so on the serial console the evidence ends at the GRUB menu.
 Not checked: whether the live ISO's cloud-init applies hlab's seed from the cidata drive. Repeat: E71
@@ -2520,7 +2520,7 @@ with a VGA device added and QMP `screendump` after a few seconds and after ~75 s
 - Result: refuted that every catalog image boots on the Linux host: rocky-8 (shim 15.8, grub2 2.02-156.el8) and alma-8 (shim 16.1, grub2 2.02-170.el8_10.3) page-fault on an instruction fetch (I:1, P:1) right after `BdsDxe: starting Boot0002`
 - Checked on: 2026-12-16, QEMU 11.1.4, edk2-ovmf 202611 (`OVMF_CODE.4m.fd`, non-secure) on CachyOS, KVM
 - By: experiment
-- Status: valid
+- Status: superseded (Linux VMs boot with legacy BIOS since 2026-12-16, see E77)
 
 In both images grubx64.efi has the NX_COMPAT flag but only 0x200 section alignment; on Rocky 8 the fault
 address is grub's entry point (load address + 0x400), so shim's use of the EFI memory attribute protocol
@@ -2542,3 +2542,13 @@ child with the machine of `internal/platform/qemu/cmdline.go` plus `-serial file
 
 Same cause as on Hyper-V (DECISIONS 2026-11-18). Repeat: boot the image with and without `-serial null`,
 wait at most 2 min for SSH.
+
+## E77 Hetzner's x86 cloud servers boot with legacy BIOS
+
+- Result: confirmed; a Hetzner cloud server has no `/sys/firmware/efi`, Debian 13 included
+- Checked on: 2026-12-16, real Hetzner Cloud
+- By: the user
+- Status: valid
+
+Repeat on a server: `[ -d /sys/firmware/efi ] && echo UEFI || echo BIOS`. The user reported BIOS; the
+server types tried were not noted.

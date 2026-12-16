@@ -31,6 +31,24 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Servers boot with legacy BIOS, Linux now, Windows later (Q30)
+
+- Type: change
+- Phase: change
+- What: on the Linux host every VM boots with legacy BIOS through QEMU's own SeaBIOS instead of UEFI, and hlab no longer needs or copies UEFI firmware there; Windows keeps UEFI with Secure Boot for now and follows later (ROADMAP "Later").
+- Why: the user checked real Hetzner cloud servers, which run with BIOS only, Debian 13 included (E77); it also avoids the crash of rocky-8 and alma-8 under Arch's UEFI firmware (E75).
+- Cost of change: high
+- Replaces: 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
+
+## 2026-12-16 Linux: rescue disk as virtio-blk, guests kept off the user network, saved state renamed into place
+
+- Type: decision
+- Phase: spec
+- What: the rescue disk is a virtio-blk device with `bootindex=0` (`/dev/vda`) instead of a SCSI disk at LUN 63; the agent masquerades guest traffic on the user-mode uplink and drops forwarded packets to `10.0.2.0/24`; a saved state is written to `state.tmp` and renamed, and a QEMU process that ends while loading counts as a failed load.
+- Why: the parts of the replaced entry of 2026-12-14 that still hold (E49, E52, E54); the layout chosen for UEFI stays under BIOS so the guest sees the same disks.
+- Cost of change: medium
+- Replaces: 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
+
 ## 2026-12-16 Linux: every QEMU VM has COM1 on a null backend
 
 - Type: decision
@@ -95,14 +113,6 @@ in ARCHITECTURE.md or the plan.
 - Why: No extra file state and no orphans after a volume is deleted.
 - Cost of change: low
 
-## 2026-12-15 Linux: no workaround for the rare firmware stall after reset
-
-- Type: decision
-- Phase: phase 33
-- What: hlab does not work around the unexplained OVMF stall after `system_reset` (E73); the end-to-end tests wait for boots with deadlines.
-- Why: It is rare and was not reproduced in a dedicated repeat.
-- Cost of change: low
-
 ## 2026-12-15 Linux: SetDiskIOPS with 0 is a no-op until phase 35
 
 - Type: decision
@@ -149,14 +159,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 32
 - What: `powershellJSON`, `services`, `isElevated`, `vmDisks`, `vmExists` and the askpass helpers stay in `test/e2e/main_test.go` because they compile on Linux; only what does not compile (winio, service guards, elevation check) moved into `host_windows_test.go`, and the rows ported to Linux in later phases split them when they need to.
 - Why: moving them now touches about ten row files without changing what any test checks.
-- Cost of change: low
-
-## 2026-12-15 Linux: 32-bit UEFI builds are recognised by name
-
-- Type: decision
-- Phase: phase 32
-- What: the firmware search skips descriptors whose description or executable path names "ia32", because the descriptor format marks a 32-bit UEFI build for x86_64 no other way.
-- Why: Arch ships `81-edk2-ovmf-ia32-on-x86_64-4m.json` with the same target and features as the x64 build, and cloud images need x64 UEFI.
 - Cost of change: low
 
 ## 2026-12-15 Linux: Down deletes only routes on the profile's own links
@@ -212,7 +214,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 32
-- What: QEMU VMs use machine `pc-q35-11.1`, 8 PCIe root ports (the last kept for the rescue disk of phase 33), OVMF code copied per descriptor content hash to `<data>/firmware/`, and `vm.json` written atomically.
+- What: QEMU VMs use machine `pc-q35-11.1`, 8 PCIe root ports (the last kept for the rescue disk of phase 33), and `vm.json` written atomically.
 - Why: E67 lists the machine types; a fixed layout keeps hot plug and rescue predictable.
 - Cost of change: low
 
@@ -244,7 +246,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: assumption
 - Phase: phase 32
-- What: A start with missing QEMU, qemu-img, UEFI firmware, TAP, bridge VLAN filtering or nftables for bridges is refused with one line per item naming the Arch package or kernel option.
+- What: A start with missing QEMU, qemu-img, TAP, bridge VLAN filtering or nftables for bridges is refused with one line per item naming the Arch package or kernel option.
 - Why: LHOST-03 asks for named missing prerequisites; Arch is the target.
 - Cost of change: low
 
@@ -454,14 +456,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: spec
 - What: the design for names through systemd-resolved (routing-only domains on `hlab-host`), the polkit rule for the group `hlab` on the one unit, `Type=notify` with `KillMode=mixed` and `EXTEND_TIMEOUT_USEC`, and the CA as a trust anchor with `update-ca-trust` stand as drafted.
 - Why: the user ran both elevated checks on 2026-12-15 and every line came out as expected (E56, E57); a new group member can start and stop at once, only the socket needs a new login.
-- Cost of change: medium
-
-## 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
-
-- Type: decision
-- Phase: spec
-- What: on Linux guests boot UEFI without Secure Boot; the rescue disk is a virtio-blk device with `bootindex=0` (`/dev/vda`) instead of a SCSI disk at LUN 63; the agent masquerades guest traffic on the user-mode uplink and drops forwarded packets to `10.0.2.0/24`; a saved state is written to `state.tmp` and renamed, and a QEMU process that ends while loading counts as a failed load.
-- Why: the feasibility check found that Arch ships no firmware variables with enrolled keys (E55), that OVMF boots only LUNs 0-7 (E52), that guests could otherwise reach the host's loopback services through the appliance (E49), and that a truncated state file crashes QEMU (E54); Hetzner's servers run without Secure Boot as well.
 - Cost of change: medium
 
 ## 2026-12-14 Windows end-to-end tests run twice in milestone 2

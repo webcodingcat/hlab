@@ -1560,15 +1560,14 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 
 - One QEMU process per VM, child of hlabd, running as root:
   `qemu-system-x86_64 -machine <pinned q35 type>,accel=kvm|tcg -cpu
-  host|max -display none -S`, UEFI through two pflash drives (a copy of
-  the OVMF code file in the data folder, made once per version of the
-  firmware descriptor, and one VARS file per VM), one
+  host|max -display none -S`, legacy BIOS (QEMU's own SeaBIOS, no
+  pflash drives and no firmware files of hlab's own), one
   `virtio-scsi-pci` controller, QMP on a Unix socket in the VM's
   folder (`-object monitor-qmp`, since `-mon` is deprecated), VNC on a
   Unix socket there (`password=on`). hlabd starts the guest with `cont`.
-  Guests run without Secure Boot on Linux, as Hetzner's servers do: Arch
-  ships no firmware variables with enrolled keys (E55). The firmware files are read from the descriptors
-  in `/usr/share/qemu/firmware/`.
+  Every VM boots this way, servers and hlab's own, because Hetzner's
+  x86 cloud servers do (E77); no image has a boot mode of its own. Windows
+  still uses UEFI with Secure Boot (ROADMAP "Later").
 - A small QMP client of our own (`platform/qemu/qmp`): greeting,
   `qmp_capabilities`, commands by `id`, events demultiplexed by a reader
   goroutine, a deadline on every command and every awaited event.
@@ -1586,10 +1585,10 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   and `-blockdev` nodes (qcow2 over file, `discard=unmap`); the DVD slots
   are `scsi-cd`: slot 0 (cidata) at `scsi-id=0,lun=100`, slot 1 (user
   ISO) at `scsi-id=1,lun=0`, always present and empty until a medium is
-  inserted (the firmware never boots LUN 101, E71); its boot index follows
+  inserted (OVMF never booted LUN 101, E71); its boot index follows
   the boot order, changed on a running VM with `qom-set` and applied at
-  the next reset (E72); the rescue disk is not a SCSI disk on Linux: the firmware
-  boots only LUNs 0-7 (E52), so `AttachDisk` with the rescue LUN 63
+  the next reset (E72); the rescue disk is not a SCSI disk on Linux: OVMF
+  booted only LUNs 0-7 (E52), so `AttachDisk` with the rescue LUN 63
   attaches it as `virtio-blk` on a reserved root port (the guest sees `/dev/vda`, the server disk stays the
   first SCSI disk); every disk, DVD and the rescue disk gets
   `bootindex` = its position in the boot order plus 1; NICs are `virtio-net-pci` on pre-created `pcie-root-port`s
@@ -1665,7 +1664,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   there.
 - `Check`: range collision as on Windows; the other profile running;
   missing prerequisites (`qemu_missing`, `qemu_img_missing`,
-  `firmware_missing`, `kernel_feature_missing` for bridge VLAN filtering,
+  `kernel_feature_missing` for bridge VLAN filtering,
   TAP or nftables for bridges), all fatal, several reported together in
   one refusal, one line each; `names_not_resolved` not fatal while only
   the `resolved` mode exists (phase 32); `kvm_missing` not fatal; `firewall_blocks`: when
@@ -1780,7 +1779,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 
 - One package `hlab`, `PKGBUILD` and `hlab.install` in `packaging/arch/`,
   packaging the binaries `task build` made; `task package` runs
-  `makepkg`. Depends on `qemu-system-x86`, `qemu-img`, `edk2-ovmf`,
+  `makepkg`. Depends on `qemu-system-x86`, `qemu-img`,
   `gtk4`, `webkitgtk-6.0`, `libx11` (Wails links it also under
   Wayland, E59), `polkit`.
 - Files: `/usr/bin/{hlab,hlabd,hlab-tray}`, `/usr/lib/hlab/hlab-agent`,
@@ -1816,8 +1815,8 @@ root rights.
 - Linux hosts beyond Arch/CachyOS: another package format next to
   `packaging/arch/` with the same files; another init system implements
   `sysint.ServiceControl` and ships its service file; a host without
-  polkit keeps `sudo`. The firmware descriptors, the resolver detection
-  and the trust store path are the three places that differ per
+  polkit keeps `sudo`. The resolver detection
+  and the trust store path are the two places that differ per
   distribution, each behind one function.
 - Desktops beyond KDE Plasma: the tray needs a StatusNotifierItem host;
   nothing else in the tray is specific to Plasma.

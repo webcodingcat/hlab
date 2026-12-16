@@ -332,7 +332,7 @@ counterparts are listed here.
 
 - LHOST-01 on Linux the cloud starts with QEMU alone, without libvirt, and uses KVM when `/dev/kvm` is usable (goal 2) [e2e]
 - LHOST-02 without KVM the cloud starts with emulation, `hlab cloud status` and the tray say that it runs slower, and a server boots and is reachable (goal 2) [e2e]
-- LHOST-03 on Linux the cloud refuses to start and names exactly what is missing when QEMU, `qemu-img`, the UEFI firmware or a needed kernel feature is not available (goal 3) [unit]
+- LHOST-03 on Linux the cloud refuses to start and names exactly what is missing when QEMU, `qemu-img` or a needed kernel feature is not available (goal 3) [unit]
 - LHOST-04 the Linux host reaches the API at `http://api.hetzner.internal/v1` and a server via SSH, and a guest cannot reach another guest directly even with a hand-made route (goal 2) [e2e]
 - LHOST-05 on Linux servers reach the internet outbound while hlab changes neither the host's forwarding settings nor the configuration of the user's firewall (goal 2) [e2e]
 - LHOST-06 the end-to-end requirements of milestone 1 for catalog, servers, SSH keys, metadata and volumes hold on a Linux host (goal 2) [e2e]
@@ -340,6 +340,7 @@ counterparts are listed here.
 - LHOST-08 the end-to-end requirements of milestone 1 for the server console, fault injection, Storage Boxes and the MCP server hold on a Linux host (goals 2, 5, 6) [e2e]
 - LHOST-09 when a firewall of the host (ufw, firewalld) blocks hlab, cloud start names the firewall and the command that allows hlab, and changes nothing itself (goal 3) [unit]
 - LHOST-10 the Linux host mounts a box's share `backup` and a subaccount's share over SMB and reads and writes them (goal 2) [e2e]
+- LHOST-11 on Linux every server boots with legacy BIOS, as Hetzner's x86 cloud servers do, so a guest has no `/sys/firmware/efi` (goal 2) [e2e]
 
 ### Linux names and trust (`LDNS`)
 
@@ -614,6 +615,7 @@ What the target vision in IDEA.md will need, not built yet.
 | LHOST-08 | 35 |  |
 | LHOST-09 | 34 |  |
 | LHOST-10 | 35 |  |
+| LHOST-11 | 33 |  |
 | LDNS-01 | 32 | x |
 | LDNS-02 | 34 |  |
 | LDNS-03 | 34 |  |
