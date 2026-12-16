@@ -20,7 +20,8 @@ type HostNet interface {
 	Down(ctx context.Context) error
 	// WatchWSL re-applies forwarding when WSL restarts.
 	WatchWSL(ctx context.Context, onChange func(WSLInfo))
-	// TrustCA adds (on) or removes the CA in the Windows store and WSL2 distros.
+	// TrustCA adds (on) or removes the CA in the host's trust store: the
+	// Windows store and WSL2 distros, or the Linux system store.
 	TrustCA(ctx context.Context, pem []byte, on bool) error
 	// DNSServers returns the host's DNS servers: those of adapters with a
 	// default route, without the hlab, WSL and loopback adapters.

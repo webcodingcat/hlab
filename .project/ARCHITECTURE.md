@@ -1698,11 +1698,16 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
      default route; re-applied when resolved restarts; `RevertLink` at
      `Down`. Only hlab's names go to hlab.
   2. `networkmanager` (NetworkManager owns `/etc/resolv.conf`, no
-     resolved), 3. `resolvconf`, 4. `direct`: `198.19.0.1` becomes the
-     only nameserver in `/etc/resolv.conf` (through `resolvconf -a` in
-     mode 3), the previous content goes to `hostnet-restore.json`, and
-     `Down` or the next start restores it exactly. All names go through
-     the appliance, which forwards what is not hlab's.
+     resolved) and 4. `direct`: hlab writes a regular `/etc/resolv.conf`
+     with `198.19.0.1` as the only nameserver, records the original
+     (content and mode, symlink target, or absence) in
+     `hostnet-restore.json`, rewrites its file every 5 s if another
+     program changed it, and `Down` or the next start restores the
+     original exactly. 3. `resolvconf` (openresolv only): one exclusive
+     entry `resolvconf -x -a <tag>-host`, removed with `resolvconf -f -d`
+     at `Down` or the next start; the record holds a `resolvconf` flag
+     and the previous content, kept only for `DNSServers`. All names go
+     through the appliance, which forwards what is not hlab's.
   `DNSServers` reads the real upstream servers before anything is
   changed. In mode `resolved` it returns `10.0.2.3`, the user network's
   own forwarder to the host's resolver. In the other modes, where the
