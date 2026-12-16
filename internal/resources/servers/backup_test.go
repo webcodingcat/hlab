@@ -167,9 +167,9 @@ func testBackups(t *testing.T) {
 		id := createdServer(t, env, "busy-daily", nil)
 		runAction(t, env, id, "enable_backup", nil)
 
-		for _, c := range []struct{ command, wantStatus string }{
-			{"poweroff", "off"},
-			{"poweron", "running"},
+		for _, c := range []struct{ command, actCommand, wantStatus string }{
+			{"poweroff", "stop_server", "off"},
+			{"poweron", "start_server", "running"},
 		} {
 			clk.Add(24 * time.Hour)
 			backup, release := startDailyBackup(t, p, mod, env, id)
@@ -182,8 +182,8 @@ func testBackups(t *testing.T) {
 				Action apitest.Action `json:"action"`
 			}
 			apitest.Decode(t, resp, &b)
-			if b.Action.Command != c.command || b.Action.Status != "running" {
-				t.Errorf("%s while the daily backup runs: action %q %q, want %s running", c.command, b.Action.Command, b.Action.Status, c.command)
+			if b.Action.Command != c.actCommand || b.Action.Status != "running" {
+				t.Errorf("%s while the daily backup runs: action %q %q, want %s running", c.command, b.Action.Command, b.Action.Status, c.actCommand)
 			}
 			if n := len(callsOf(p.Fake, "Power")); n != powers {
 				t.Errorf("%s while the daily backup runs: %d Power calls before the backup ended, want none", c.command, n-powers)

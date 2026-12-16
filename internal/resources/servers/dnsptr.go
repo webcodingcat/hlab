@@ -71,7 +71,7 @@ func (m *Module) changeDNSPtr(w http.ResponseWriter, req *http.Request) {
 			return err
 		}
 		refs := []actions.Ref{{ID: id, Type: refType}, {ID: pipID, Type: "primary_ip"}}
-		if action, err = acts.Start(tx, p.ID, "change_dns_ptr", refs); err != nil {
+		if action, err = acts.StartAside(tx, p.ID, "change_dns_ptr", refs, refs); err != nil {
 			return err
 		}
 		return put(tx, r)
