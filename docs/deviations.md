@@ -275,11 +275,13 @@ filtering or nftables for bridges is missing.
 Names of the cloud resolve on the host only through systemd-resolved
 (NetworkManager pointing at it counts); without it the cloud starts and
 its status says the names do not resolve yet. Not available on Linux yet:
-saving server state, snapshots and backups, resize, volumes,
-own ISOs, disk speed limits, the console (`request_console` answers
-`unsupported_error`) and the trust switch for the HLab CA; stopping with
-the stop behaviour "save" shuts the servers down instead. HLab does not
-check yet whether a host firewall blocks the bridge.
+disk speed limits other than 0, the console (`request_console` answers
+`unsupported_error`) and the trust switch for the HLab CA. Saved server
+state works; a saved state that cannot be loaded (for example after a QEMU
+update) is discarded and the server boots from its disk. This is reported
+on the `start_server` action with the error `saved_state_discarded` and in
+the log. HLab does not check yet whether a host firewall blocks the
+bridge.
 
 ## WSL2
 

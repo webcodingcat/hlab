@@ -180,6 +180,10 @@ action holds it.
   not `running` the action answers 409 `conflict`. When the cloud stops
   during the action, the action ends with `server_error` at the next
   start, and the server no longer receives the new password.
+- A `start_server` action whose saved state cannot be loaded on Linux, for
+  example after a QEMU update, discards the state and boots the server from
+  its disk. The server runs; the action carries the HLab error code
+  `saved_state_discarded`, and the log has a warning.
 - `request_console` works in every server state, also while another
   action runs, and records a finished `request_console` action; the
   server does not change. `wss_url` is
