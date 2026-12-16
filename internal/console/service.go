@@ -65,7 +65,6 @@ type ticket struct {
 	password string
 	expires  time.Time
 	conn     net.Conn // dialed at Issue; nil without Dial or when the VM did not run
-	dialed   bool     // Dial was used (conn nil: console unavailable)
 }
 
 // New returns a Service; Issue works without Cert and Open.
@@ -135,7 +134,7 @@ func (s *Service) Issue(serverID int64, vm string) (wssURL, password string, err
 		}
 	}
 	s.tokens[token] = ticket{serverID: serverID, vm: vm, password: password, expires: now.Add(tokenTTL),
-		conn: conn, dialed: s.cfg.Dial != nil}
+		conn: conn}
 	s.mu.Unlock()
 	if conn != nil {
 		go s.expire(token)
@@ -231,7 +230,7 @@ func (s *Service) Handler() http.Handler {
 		}
 		defer s.unregister(serverID, key)
 
-		if tk.dialed {
+		if s.cfg.Dial != nil {
 			if tk.conn == nil {
 				_ = ws.Close(websocket.StatusInternalError, "console unavailable")
 				return
