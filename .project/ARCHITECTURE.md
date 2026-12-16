@@ -1585,10 +1585,12 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   and `-blockdev` nodes (qcow2 over file, `discard=unmap`); the DVD slots
   are `scsi-cd`: slot 0 (cidata) at `scsi-id=0,lun=100`, slot 1 (user
   ISO) at `scsi-id=1,lun=0`, always present and empty until a medium is
-  inserted (OVMF never booted LUN 101, E71); its boot index follows
+  inserted (chosen when OVMF never booted LUN 101, E71; SeaBIOS boots it
+  there too, E81); its boot index follows
   the boot order, changed on a running VM with `qom-set` and applied at
-  the next reset (E72); the rescue disk is not a SCSI disk on Linux: OVMF
-  booted only LUNs 0-7 (E52), so `AttachDisk` with the rescue LUN 63
+  the next reset (E82); the rescue disk is not a SCSI disk on Linux (chosen
+  when OVMF booted only LUNs 0-7, E52; kept under SeaBIOS so the guest sees
+  the same disks, E80), so `AttachDisk` with the rescue LUN 63
   attaches it as `virtio-blk` on a reserved root port (the guest sees `/dev/vda`, the server disk stays the
   first SCSI disk); every disk, DVD and the rescue disk gets
   `bootindex` = its position in the boot order plus 1; NICs are `virtio-net-pci` on pre-created `pcie-root-port`s
@@ -1606,24 +1608,31 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `qemu-img convert`), `ResizeDisk` is `qemu-img resize` on a stopped and
   `block_resize` on a running VM, `Snapshot` is `blockdev-backup` with
   `sync=full` to a new qcow2 on a running VM and `qemu-img convert` on a
-  stopped one, `SetDiskIOPS` is `block_set_io_throttle` by device `id`
-  (re-applied after a hot-add), `CompactDisk` is a no-op.
+  stopped one, `SetDiskIOPS` will be `block_set_io_throttle` by device `id`
+  (re-applied after a hot-add) from phase 35; until then 0 is a no-op and
+  other values refuse, `CompactDisk` is a no-op.
 - Power: `PowerStop` is `quit`, `PowerShutdown` `system_powerdown`,
   `PowerReset` `system_reset`, `PowerPause`/`PowerResume` `stop`/`cont`.
   `PowerSave` is `stop`, `migrate` to `<vm folder>/state` (file channel,
   `multifd` and `mapped-ram`, written as `state.tmp` and renamed when
-  complete), `quit`; `PowerStart` of a Saved VM starts
+  complete) with `<vm folder>/state.json` next to it (accelerator, CPU
+  model, machine type, QEMU version, size), `quit`; `PowerStart` of a Saved VM starts
   QEMU with `-incoming defer`, runs `migrate-incoming` and `cont` and
   deletes the state file. A state whose recorded accelerator, CPU model
   or machine type no longer fits, or whose load fails (a `failed` migration status, or the
   QEMU process ending, which a damaged file causes, E54), is deleted and
   the VM boots from its disk; `Power` returns `platform.ErrStateDiscarded`
-  next to success, which the servers module writes to the log and the
-  status message (LLIFE-04). `SetStopAction` is a no-op: at a host
+  next to success, which the servers module writes to the log and to a
+  finished `start_server` action with error `saved_state_discarded`; the
+  appliance and the storage VM only log it (LLIFE-04). `SetStopAction` is a no-op: at a host
   shutdown hlabd gets SIGTERM and runs the same stop as `hlab cloud stop`.
-- KVM: used when `/dev/kvm` opens; otherwise `accel=tcg` with `-cpu max`,
-  and `HostResources` reports `Accelerated: false`, which
-  `/mgmt/v1/status` passes on as the non-fatal problem `kvm_missing`.
+- KVM: chosen at every VM start (`ChooseAccel`): used when `/dev/kvm`
+  opens and the setting `[cloud] kvm` is true (passed through the
+  optional interface `platform.Accelerator`, `UseKVM`); otherwise
+  `accel=tcg` with `-cpu max`, and `HostResources` reports
+  `Accelerated: false`, from which the cloud (`applyKVM` after the
+  platform is created) adds the non-fatal problem `kvm_missing` to
+  `/mgmt/v1/status`.
 - Metrics: `query-blockstats`, TAP counters from netlink and the CPU time
   of the QEMU process.
 - Network: `EnsureSwitch` creates the VLAN-aware bridge and the veth pair
@@ -1667,7 +1676,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `kernel_feature_missing` for bridge VLAN filtering,
   TAP or nftables for bridges), all fatal, several reported together in
   one refusal, one line each; `names_not_resolved` not fatal while only
-  the `resolved` mode exists (phase 32); `kvm_missing` not fatal; `firewall_blocks`: when
+  the `resolved` mode exists (phase 32); `firewall_blocks`: when
   `br_netfilter` passes bridged frames to a forward chain that drops
   (ufw, firewalld, Docker), the message names the firewall and the
   command that allows traffic on the bridge (for ufw `sudo ufw route

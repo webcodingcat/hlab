@@ -76,7 +76,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: spec
-- What: the rescue disk is a virtio-blk device with `bootindex=0` (`/dev/vda`) instead of a SCSI disk at LUN 63; the agent masquerades guest traffic on the user-mode uplink and drops forwarded packets to `10.0.2.0/24`; a saved state is written to `state.tmp` and renamed, and a QEMU process that ends while loading counts as a failed load.
+- What: the rescue disk is a virtio-blk device (`/dev/vda`) whose boot index, like every disk's and DVD's, is its position in the boot order plus 1 instead of a SCSI disk at LUN 63; the agent masquerades guest traffic on the user-mode uplink and drops forwarded packets to `10.0.2.0/24`; a saved state is written to `state.tmp` and renamed, and a QEMU process that ends while loading counts as a failed load.
 - Why: the parts of the replaced entry of 2026-12-14 that still hold (E49, E52, E54); the layout chosen for UEFI stays under BIOS so the guest sees the same disks.
 - Cost of change: medium
 - Replaces: 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
