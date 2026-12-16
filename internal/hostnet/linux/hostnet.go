@@ -302,7 +302,7 @@ func (h *HostNet) Down(ctx context.Context) error {
 	}
 	for _, l := range links {
 		if h.isOwn(l.Name) {
-			if err := h.opts.Net.DeleteLink(l.Name); err != nil {
+			if err := h.opts.Net.DeleteLink(l.Name); err != nil && !errors.Is(err, ErrLinkGone) {
 				errs = append(errs, err)
 			}
 		}
