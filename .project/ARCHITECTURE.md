@@ -396,6 +396,9 @@ Inside `hlabd` (Go packages under `internal/`):
   failures are notes. `internal/prereq` turns detected machine facts
   (`prereq.Facts`, read by `sysint/windows.Prerequisites`) into the ordered
   list of what is missing (`prereq.Missing`).
+  On Linux `uninstall.RunLinux(ctx, LinuxOptions)` runs the order in
+  "sysint/linux" and returns the data folder; `uninstall.DeleteCommand`
+  builds the printed delete command.
 - Depends on: platform, hostnet/windows, sysint/windows, settings.
 
 #### faults (phase 25)
@@ -1773,7 +1776,12 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   reports that this package supports systemd only; another init system
   brings its own implementation behind the same interface.
 - `ListenManagement`/`DialManagement`: the Unix socket above; a refused
-  dial is `ErrNotPermitted` too.
+  dial (EACCES/EPERM) is `ErrNotPermitted` too, and `mgmtclient` passes
+  it on instead of reporting the cloud as not running. The text comes
+  from `sysint.GroupHint(group, user)` and `sysint.JoinCommand(group,
+  user)` (`sudo usermod -aG <group> <user>`); `linux.InGroup()` tells
+  whether the group is among the process's groups (root always counts),
+  so the tray keeps its notice until the user logs in again.
 - Start parameters (such as the confirmation to discard state): systemd's
   `StartUnit` passes no arguments, so `ServiceControl.Start` writes them
   to `<Config>/start-params` (group-writable, 0660; the config folder is
@@ -1789,9 +1797,10 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `/run/hlab-dev/mnt` without a password, for the end-to-end test of
   LHOST-10 only. Phase 31 delivers the script; the user runs it before
   phase 32. `scripts/dev-setup.sh --remove` takes all of it away again.
-- `hlabd uninstall-cleanup` on Linux: stop the unit, restore
-  `hostnet-restore.json`, remove the trust anchor, `hostnet.Down`, end
-  and remove the profile's VMs and bridge, remove `/run/hlab`, then print
+- `hlabd uninstall-cleanup` on Linux: stop the unit (waiting up to
+  3 min for it to stop), `hostnet.Down` with what
+  `hostnet-restore.json` records, remove the trust anchor
+  (`update-ca-trust`), end and remove the profile's VMs and bridge, remove `/run/hlab`, then print
   the one command that deletes the data: `sudo rm -rf /etc/hlab
   /var/lib/hlab /var/log/hlab` plus the configured data folder when it
   lies outside `/var/lib/hlab`, then `rm -rf ~/.cache/hlab-tray
