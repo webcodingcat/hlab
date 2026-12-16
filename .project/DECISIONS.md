@@ -31,6 +31,96 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: SBOX-22 stays Windows-only, LHOST-10 is its Linux counterpart
+
+- Type: decision
+- Phase: phase 35
+- What: The host SMB mount row SBOX-22 (net use) runs only on Windows, and LHOST-10 covers the mount on Linux.
+- Why: net use has no Linux counterpart.
+- Cost of change: low
+
+## 2026-12-16 Linux: LHOST-10 mounts with sudo mount -t cifs and checks the cifs module first
+
+- Type: decision
+- Phase: phase 35
+- What: LHOST-10 mounts with `sudo -n /usr/bin/mount -t cifs -o credentials=<file>,uid=,gid= //<server>/<share> /run/hlab-dev/mnt/<dir>` in exactly this order and first fails with "reboot after the kernel update" when the running kernel cannot load cifs; dev-setup.sh is unchanged.
+- Why: The sudoers rule matches only this order (E98), and a kernel updated without reboot has no cifs module (E101).
+- Cost of change: low
+
+## 2026-12-16 Linux: host probes in e2e rows read only what a normal user can
+
+- Type: decision
+- Phase: phase 35
+- What: On Linux FAULT-09 takes disk and LUN from vm.json, FAULT-10/restart checks fio above 1000 IOPS, FAULT-06/restart checks ping and SSH of the fixture servers, SBOX-03/compact measures allocated blocks, host ping is Linux ping and FAULT-11's host SMB check uses smbclient.
+- Why: The Windows probes read Hyper-V state that has no unprivileged QEMU counterpart.
+- Cost of change: low
+
+## 2026-12-16 Linux: e2e sharedWSL is a login bash on the host
+
+- Type: decision
+- Phase: phase 35
+- What: In the Linux end-to-end tests sharedWSL is a login bash on the host, so the Storage Box protocol checks written for WSL2 run from the host, hostWSL stays nil and systemTool drops a ".exe" suffix.
+- Why: The Linux host has the same client tools that WSL2 provides on Windows.
+- Cost of change: low
+
+## 2026-12-16 Linux: older saved VM states resume without a console picture
+
+- Type: decision
+- Phase: phase 35
+- What: A VM state saved before the display device existed resumes without a console picture until the guest reboots.
+- Why: The Linux host was never released, so no user has such a state (E90).
+- Cost of change: low
+
+## 2026-12-16 A second request_console replaces the earlier password
+
+- Type: decision
+- Phase: phase 35
+- What: On Linux a second request_console for the same server sets a new password, so an earlier URL not yet connected fails authentication while open consoles stay.
+- Why: QEMU has one VNC password per VM (E88).
+- Cost of change: low
+
+## 2026-12-16 Console of a stopped server closes with "console unavailable"
+
+- Type: decision
+- Phase: phase 35
+- What: For a server whose VM is not running, request_console still returns a URL and a password, and connecting closes with "console unavailable".
+- Why: The response shape stays the same on every platform; the user requests a new console once the server runs.
+- Cost of change: low
+
+## 2026-12-16 Linux: disk limits by block_set_io_throttle, re-applied after every start
+
+- Type: decision
+- Phase: phase 35
+- What: SetDiskIOPS calls block_set_io_throttle on `dev-<id>` with iops=max, iops_size=8192 and all other limits 0 (0 removes the limit), keeps the limits in memory per VM and disk and re-applies them after every QEMU start before cont and after a disk is plugged in again; an unknown VM or disk gives NotFound.
+- Why: QEMU drops the limit on re-add and restart and only accepts the qdev id (E91-E96).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: SetDiskIOPS with 0 is a no-op until phase 35
+
+## 2026-12-16 Console relay passes the VNC stream through unparsed
+
+- Type: decision
+- Phase: phase 35
+- What: The console service holds the dialed connection with its token and relays it byte for byte; an unused connection is closed when its token expires after one minute, at CloseServer and at Close.
+- Why: QEMU's VNC server has no handshake timeout and sends only the encodings the client asks for (E87, E89).
+- Cost of change: low
+
+## 2026-12-16 Linux: console password of 8 characters, expiring after 60 s
+
+- Type: decision
+- Phase: phase 35
+- What: DialConsole on QEMU sets a random 8-character VNC password, calls expire_password with +60 and dials vnc.sock at request_console time; Windows stays at 32 characters.
+- Why: VNC authentication uses at most 8 characters (E53, E88).
+- Cost of change: low
+
+## 2026-12-16 Linux: every QEMU VM has std VGA, a USB tablet and VNC on a Unix socket
+
+- Type: decision
+- Phase: phase 35
+- What: Every QEMU VM gets std VGA at pcie.0 0x1, qemu-xhci at 0x2 with usb-tablet and VNC on `<vm folder>/vnc.sock` with password=on, as fixed parts of the command line not stored in vm.json; the cloud no longer starts without a console on Linux.
+- Why: virtio-vga needs an extra package and bochs-display leaves Ubuntu black (E85, E86, E90).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: the cloud runs without a console until phase 35
+
 ## 2026-12-16 Linux: openresolv entry recorded in hostnet-restore.json
 
 - Type: decision
@@ -236,14 +326,6 @@ in ARCHITECTURE.md or the plan.
 - Why: No extra file state and no orphans after a volume is deleted.
 - Cost of change: low
 
-## 2026-12-15 Linux: SetDiskIOPS with 0 is a no-op until phase 35
-
-- Type: decision
-- Phase: phase 33
-- What: On Linux `SetDiskIOPS` with 0 does nothing until disk limits arrive in phase 35.
-- Why: Otherwise every cloud start would log one warning per server.
-- Cost of change: low
-
 ## 2026-12-15 Linux: LIFE end-to-end rows without Windows host checks
 
 - Type: decision
@@ -266,14 +348,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 33
 - What: The end-to-end row of CAT-03 is ported as the catalog part of LHOST-06.
 - Why: LHOST-06 promises images and ISOs work as on Windows.
-- Cost of change: low
-
-## 2026-12-15 Linux: the cloud runs without a console until phase 35
-
-- Type: decision
-- Phase: phase 32
-- What: when the platform offers no console (QEMU until phase 35), the cloud starts without the console relay, logs a warning, and `request_console` answers "the console is not available on this platform yet".
-- Why: LHOST-08 brings the QEMU console in phase 35, and the cloud must start on Linux now.
 - Cost of change: low
 
 ## 2026-12-15 Linux: e2e helpers that compile everywhere stay in the shared harness file
