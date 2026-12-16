@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"github.com/webcodingcat/hlab/internal/cloud"
@@ -41,6 +42,14 @@ func service() int {
 		fmt.Fprintln(os.Stderr, "hlabd:", err)
 		return 1
 	}
+	// The tray reads the log and the updated catalog and writes the settings
+	// and own catalog files as a member of the profile's group; this also
+	// fixes files an older hlabd or another program left with other modes.
+	shareErrs := []error{
+		linux.ShareFolder(paths.Logs, 0o750, 0o640),
+		linux.ShareFolder(paths.Config, 0o775, 0o664),
+		linux.ShareFolder(filepath.Join(paths.Config, "catalog"), 0o775, 0o664),
+	}
 	var out io.Writer = os.Stderr
 	if w, err := logfile.NewWriter(paths.Logs, "hlabd.log", logfile.MaxBytes, logfile.Keep); err == nil {
 		defer func() { _ = w.Close() }()
@@ -48,6 +57,11 @@ func service() int {
 	}
 	level := new(slog.LevelVar)
 	slog.SetDefault(slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: level})))
+	for _, err := range shareErrs {
+		if err != nil {
+			slog.Warn("share folder with the profile group", "err", err)
+		}
+	}
 
 	c := cloud.New(cloud.Deps{Paths: paths, Level: level, Host: linuxHost{}})
 	err = linux.NewServiceHost().Run(

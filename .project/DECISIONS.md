@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: hlabd sets group and mode of config, catalog and log folders at start
+
+- Type: decision
+- Phase: phase 36
+- What: At every start hlabd makes the config folder, its `catalog` folder and the log folder `root:<group>` with setgid, their files 0664 (config) and 0640 (logs), and writes an updated catalog as 0664.
+- Why: The tray read a 0600 catalog and a `root:root` log and failed (UI-04, UI-06, UI-10, UI-14, UI-16 on Linux); this also repairs files left by older versions, as ARCHITECTURE "Profiles on Linux" requires.
+- Cost of change: low
+
 ## 2026-12-16 Linux: tray test build uses Wails server mode
 
 - Type: decision

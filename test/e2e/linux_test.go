@@ -53,20 +53,7 @@ func linuxUIRows(t *testing.T) {
 // is on, it is switched off for the row and on again afterwards.
 func testLUI03(t *testing.T) {
 	e, srv := sharedServer(t)
-	trusted, err := caTrusted()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if trusted {
-		t.Cleanup(func() {
-			if r, err := runHlab(context.Background(), 5*time.Minute, "ca", "trust", "on"); err != nil {
-				t.Errorf("restore: hlab ca trust on: %v\n%s", err, r)
-			}
-		})
-		if r, err := runHlab(context.Background(), 5*time.Minute, "ca", "trust", "off"); err != nil {
-			t.Fatalf("hlab ca trust off: %v\n%s", err, r)
-		}
-	}
+	trustCAOff(t)
 	in := startGuestInput(t, e, srv, guestMouse, "tablet")
 	runSpec(t, "LUI-03", 5*time.Minute, []string{
 		"HLAB_E2E_PROJECT=" + e.project,
@@ -74,14 +61,7 @@ func testLUI03(t *testing.T) {
 		"HLAB_E2E_SERVER_ID=" + strconv.FormatInt(srv.ID, 10),
 		"HLAB_E2E_SERVER_NAME=" + srv.Name,
 	}, e.token)
-	in.wait(t, 30*time.Second, "absolute moves, left button down and up, one wheel step from the console page", func(evs []inputEvent) bool {
-		anyValue := func(int) bool { return true }
-		moved := hasEvent(evs, evAbs, absX, anyValue) || hasEvent(evs, evAbs, absY, anyValue)
-		down := hasEvent(evs, evKey, btnLeft, func(v int) bool { return v == 1 })
-		up := hasEvent(evs, evKey, btnLeft, func(v int) bool { return v == 0 })
-		wheel := hasEvent(evs, evRel, relWheel, func(v int) bool { return v != 0 })
-		return moved && down && up && wheel
-	})
+	in.waitMouse(t, "absolute moves, left button down and up, one wheel step from the console page")
 }
 
 // linuxParallelRows registers the other Linux rows; they run in parallel
@@ -580,7 +560,7 @@ func testLHOST02(t *testing.T) {
 	restored := false
 	restore := func() error {
 		if existed {
-			return os.WriteFile(path, orig, 0o644)
+			return replaceFile(path, orig)
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -664,7 +644,7 @@ func writeKVMSetting(path string, cur []byte, on bool) error {
 	default:
 		next = text + "\n[cloud]\n" + line + "\n"
 	}
-	return os.WriteFile(path, []byte(next), 0o644)
+	return replaceFile(path, []byte(next))
 }
 
 // restartCloud stops the cloud, waits until hlabd has ended, so the next

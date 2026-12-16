@@ -46,7 +46,7 @@ test("UI-03", async ({ page }) => {
   // Every key gets a value other than its current one.
   const nextStop = (await stop.inputValue()) === "save" ? "shutdown" : "save";
   const nextRange = (await range.inputValue()) === "198.18.0.0/16" ? "198.19.0.0/16" : "198.18.0.0/16";
-  const nextFolder = `${env("ProgramData")}\\hlab-dev\\e2e-ui03-data`;
+  const nextFolder = process.platform === "win32" ? `${env("ProgramData")}\\hlab-dev\\e2e-ui03-data` : "/var/lib/hlab-dev/e2e-ui03-data";
   const nextRam = String(Number(await ram.inputValue()) + 512);
   const nextDisk = String(Number(await disk.inputValue()) + 5);
   const nextLevel = (await level.inputValue()) === "debug" ? "info" : "debug";

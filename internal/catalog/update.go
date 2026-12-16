@@ -125,8 +125,14 @@ func fetchPage(ctx context.Context, client *http.Client, base, token string, pag
 	return body.ServerTypes, next, nil
 }
 
+// catalogFileMode is the mode of the written catalog: on Linux the tray, a
+// member of the profile's group, reads it (the group comes from the setgid
+// config folder).
+const catalogFileMode = 0o664
+
 // writeAtomic writes data to dir\name through a temporary file in dir and
-// a rename, so readers see the old or the new file only.
+// a rename, so readers see the old or the new file only. The file gets
+// catalogFileMode whatever mode it had.
 func writeAtomic(dir, name string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
@@ -136,7 +142,10 @@ func writeAtomic(dir, name string, data []byte) error {
 		return err
 	}
 	tmp := f.Name()
-	_, err = f.Write(data)
+	err = f.Chmod(catalogFileMode)
+	if err == nil {
+		_, err = f.Write(data)
+	}
 	if serr := f.Sync(); err == nil {
 		err = serr
 	}
