@@ -655,14 +655,21 @@ func (n *faultNetFixture) faultBoxAccesses(t *testing.T) []faultBoxAccess {
 			return nil
 		})
 	}
-	hostSMBBlocked, hostSMBWorks := hostSMBAccess(t, n)
+	hostSMBBlocked := func() error {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(n.boxIP, "445"), 3*time.Second)
+		if err != nil {
+			return err
+		}
+		_ = conn.Close()
+		return nil
+	}
 	return []faultBoxAccess{
 		{"sftp/server", serverSFTP, serverSFTP},
 		{"sftp/wsl", wslSFTP, wslSFTP},
 		{"sftp/host", hostSFTPAccess, hostSFTPAccess},
 		{"smb/server", serverSMB, serverSMB},
 		{"smb/wsl", wslSMB, wslSMB},
-		{"smb/host", hostSMBBlocked, hostSMBWorks},
+		{"smb/host", hostSMBBlocked, hostSMBWorks(t, n)},
 		{"webdav/server", serverDAV, serverDAV},
 		{"webdav/wsl", wslDAV, wslDAV},
 		{"webdav/host", hostDAV, hostDAV},

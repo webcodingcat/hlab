@@ -526,22 +526,13 @@ func hostSMBConnections(ip string) ([]string, error) {
 	return conns, nil
 }
 
-// hostSMBAccess returns the host's SMB access to the fault box: blocked
-// returns nil when the port answers, works maps the share with net use.
-func hostSMBAccess(t *testing.T, n *faultNetFixture) (blocked, works func() error) {
+// hostSMBWorks returns the host's SMB access to the fault box: it maps the share with net use.
+func hostSMBWorks(t *testing.T, n *faultNetFixture) func() error {
 	t.Helper()
 	box := n.box
 	unc := `\\` + box.Server + `\backup`
 	t.Cleanup(func() { netDelete(unc) })
-	blocked = func() error {
-		conn, err := net.DialTimeout("tcp", net.JoinHostPort(n.boxIP, "445"), 3*time.Second)
-		if err != nil {
-			return err
-		}
-		_ = conn.Close()
-		return nil
-	}
-	works = func() error {
+	return func() error {
 		var last error
 		if err := waitFor(2*time.Minute, 5*time.Second, func() (bool, error) {
 			_, last = hostNet(box.Password, "use", unc, box.Password, "/user:"+box.Username, "/persistent:no")
@@ -552,5 +543,4 @@ func hostSMBAccess(t *testing.T, n *faultNetFixture) (blocked, works func() erro
 		netDelete(unc)
 		return nil
 	}
-	return blocked, works
 }

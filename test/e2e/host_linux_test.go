@@ -708,20 +708,11 @@ func checkNoDiskLimits(t *testing.T, f *faultFixture) {
 // hostSMBReset does nothing on Linux: the host holds no SMB connection.
 func hostSMBReset(t *testing.T, n *faultNetFixture) {}
 
-// hostSMBAccess returns the host's SMB access to the fault box: blocked
-// returns nil when the port answers, works lists the share with smbclient.
-func hostSMBAccess(t *testing.T, n *faultNetFixture) (blocked, works func() error) {
+// hostSMBWorks returns the host's SMB access to the fault box: it lists the share with smbclient.
+func hostSMBWorks(t *testing.T, n *faultNetFixture) func() error {
 	t.Helper()
 	box := n.box
-	blocked = func() error {
-		conn, err := net.DialTimeout("tcp", net.JoinHostPort(n.boxIP, "445"), 3*time.Second)
-		if err != nil {
-			return err
-		}
-		_ = conn.Close()
-		return nil
-	}
-	works = func() error {
+	return func() error {
 		dir := t.TempDir()
 		creds := filepath.Join(dir, "creds")
 		if err := os.WriteFile(creds, []byte("username="+box.Username+"\npassword="+box.Password+"\n"), 0o600); err != nil {
@@ -737,5 +728,4 @@ func hostSMBAccess(t *testing.T, n *faultNetFixture) (blocked, works func() erro
 		}
 		return nil
 	}
-	return blocked, works
 }
