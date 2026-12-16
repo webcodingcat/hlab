@@ -756,7 +756,8 @@ Inside `hlabd` (Go packages under `internal/`):
   the committed `cmd/{hlab-tray,hlab,hlabd}/rsrc_windows_amd64.syso` with
   the icon group under resource IDs 3 and 32512 (built with
   `github.com/tc-hib/winres`); Wails loads ID 3 for window, taskbar and
-  dialogs.
+  dialogs. On Linux the four tray state icons are also written as 64 px
+  PNG files and embedded there only (Wails accepts PNG only on Linux).
 - UI tests: `test/traylaunch` (`Build`, `Start`, `Stop`, `Done`, `Err`,
   tray log) builds and starts the e2e tray for the UI e2e tests and for
   `task docs:screenshots`. Playwright Test connects over CDP to the real tray window of a
@@ -1805,12 +1806,24 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   6.0 are the default of the pinned Wails version); `main.go`, the
   icons (`.ico` on Windows) and the WebView2 options are the parts of
   `cmd/hlab-tray` that are per platform today (E59).
-- Tests: the frontend runs in Playwright's Chromium against
-  `hlab-tray-e2e`, the test build of the tray that already exists, which
-  on Linux serves the frontend and the bridge calls on a loopback port
-  for the test (LUI-02, LUI-03); one native test starts the real tray
-  and finds its StatusNotifierItem on the session bus and its window
-  (LUI-01).
+- Wails v3.1.0 workarounds on Linux: the tray label `HLab` is set before
+  `Run` (the item's `Id` is fixed then); the menu is handed over again with
+  `SetMenu` instead of `menu.Update` (which freezes the D-Bus menu); the
+  icon is set again after the tooltip (Plasma re-reads only on a new
+  icon); a window shown but not focused is hidden before it is shown,
+  so KWin raises it (E104, E105, E107). `Linux.ProgramName` is
+  `hlab-tray`, the Wayland app_id; the window icon comes from the
+  `.desktop` file of that name (phase 37), not from Wails (E108).
+- Tests: the frontend runs in Playwright's Chromium against the tray's
+  e2e build in Wails server mode (`-tags e2e,server`, `CGO_ENABLED=0`),
+  which serves the frontend and the bound services on `127.0.0.1` at the
+  port in `HLAB_E2E_SERVER_PORT`, starts the cloud poll directly
+  (server mode never fires ApplicationStarted) and admits the origin
+  `127.0.0.1:<port>` at the console proxy; the fixture posts bound calls
+  to `/wails/runtime` (E102, E103) (LUI-02, LUI-03). One native test
+  starts the GUI e2e build in the user's Plasma Wayland session, reads
+  its StatusNotifierItem and D-Bus menu with godbus and finds its window
+  through a KWin script (E104, E106) (LUI-01). Windows keeps the CDP path.
 
 ### Package
 
