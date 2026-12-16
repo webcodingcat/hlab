@@ -11,6 +11,9 @@ version=${1:?usage: ci-arch-package.sh <version>}
 
 pacman -Syu --noconfirm --needed git go nodejs npm go-task gtk4 webkitgtk-6.0 libx11
 
+# The Arch package installs the binary as go-task; the Taskfile calls task.
+ln -sf /usr/bin/go-task /usr/bin/task
+
 id builder >/dev/null 2>&1 || useradd --create-home builder
 workspace=$(pwd)
 git config --system --add safe.directory "$workspace"
