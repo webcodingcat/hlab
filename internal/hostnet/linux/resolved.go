@@ -67,12 +67,11 @@ type dbusResolver struct{ conn *dbus.Conn }
 
 // newDBusResolver returns the resolver when resolve1 is on the system bus.
 func newDBusResolver() (Resolver, bool) {
-	conn, err := dbus.SystemBus()
-	if err != nil {
+	if !busHasOwner(resolveName) {
 		return nil, false
 	}
-	var has bool
-	if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, resolveName).Store(&has); err != nil || !has {
+	conn, err := dbus.SystemBus()
+	if err != nil {
 		return nil, false
 	}
 	return dbusResolver{conn}, true

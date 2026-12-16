@@ -53,7 +53,6 @@ const (
 	ProblemQEMUImgMissing       = "qemu_img_missing"       // fatal
 	ProblemKernelFeatureMissing = "kernel_feature_missing" // fatal, one per feature
 	ProblemFirewallBlocks       = "firewall_blocks"        // fatal, found by Up: the TCP probe through the bridge failed
-	ProblemNamesNotResolved     = "names_not_resolved"     // not fatal: no systemd-resolved
 )
 
 // Problem is one finding of Check.
