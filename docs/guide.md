@@ -1147,7 +1147,10 @@ provider "hcloud" {}
 ```
 
 For Ansible in WSL2 (see [WSL2](../README.md#wsl2)), set them in the shell that runs
-`ansible-playbook`:
+`ansible-playbook`. On Linux Ansible runs natively on the host: install
+`ansible-core` and `python-hcloud` with `sudo pacman -S ansible-core
+python-hcloud` and the collection with `ansible-galaxy collection install
+hetzner.hcloud:==7.2.0`, then set the same variables in your shell:
 
 ```bash
 export HCLOUD_ENDPOINT=http://api.hetzner.internal/v1

@@ -29,6 +29,54 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-16 LCLI rows reuse the milestone 1 client test names
+
+- Type: decision
+- Phase: phase 38
+- What: LCLI-01 and LCLI-02 are proven by the existing subtests CLI-01 to CLI-07 running on Linux, without LCLI IDs in their names.
+- Why: The requirement promises that exactly these tests pass on Linux, as LHOST-06 and LHOST-07 did before.
+- Cost of change: low
+
+## 2026-12-16 Windows-only e2e rows say why they skip on Linux
+
+- Type: decision
+- Phase: phase 38
+- What: Milestone 1 rows that never run on Linux skip with "Windows only; <covering Linux row> covers it on Linux" (HOST-03: "WSL2 only; ...") from a map in the Linux e2e harness instead of "not on Linux yet".
+- Why: After this phase every remaining skip is permanent and should say why.
+- Cost of change: low
+
+## 2026-12-16 Windows e2e harness checked on Linux with go vet
+
+- Type: decision
+- Phase: phase 38
+- What: Before the user's Windows run, `GOOS=windows go vet -tags e2e ./test/e2e/...` checks the Windows harness; the Taskfile is unchanged.
+- Why: `task lint` does not set the e2e tag and this is the only cheap check on Linux.
+- Cost of change: low
+
+## 2026-12-16 Client rows failing only with 423 locked stay as they are
+
+- Type: decision
+- Phase: phase 38
+- What: A client row that fails only with 423 `locked` under full load and passes alone is noted against the open backlog items, not changed.
+- Why: These are known backlog items, and weakening a row is not allowed.
+- Cost of change: low
+
+## 2026-12-16 e2e time limit raised only when a full Linux run nears it
+
+- Type: decision
+- Phase: phase 38
+- What: The 120-minute limit of `task e2e` changes only if the full Linux run comes near it, to about twice that run.
+- Why: The limit follows the last full run.
+- Cost of change: low
+
+## 2026-12-16 Linux test VM guide checks unconfirmed facts on first boot
+
+- Type: decision
+- Phase: phase 38
+- What: The release checks guide states no unconfirmed fact about the CachyOS test VM as true; Wayland, `/dev/kvm`, ufw, sshd and VM-to-VM reach are first-boot checks with command and expected output, and the package is copied with `scp`, not `Copy-VMFile`.
+- Why: Research could not confirm these defaults, and the Hyper-V file copy daemon has no unit in the Arch package.
+- Cost of change: low
+
 <!-- Entries follow below this line, newest first. -->
 
 ## 2026-12-16 Manual Linux checks run in a fresh VM on the Windows host

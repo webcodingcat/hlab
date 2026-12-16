@@ -61,8 +61,15 @@ host above.
 Install the packages: `qemu-system-x86`, `qemu-img`, `gtk4`,
 `webkitgtk-6.0`, `libx11`, `polkit`, `base-devel`, `go`, `nodejs`, `npm`,
 `go-task`, `golangci-lint`, `github-cli`, `hcloud`, `opentofu`,
-`ansible-core` with the collection `hetzner.hcloud`, `rsync`, `borg`,
-`smbclient`, `cifs-utils` and `lftp`. `/dev/kvm` should be usable; without it the cloud still starts, but
+`ansible-core`, `python-hcloud`, `rsync`, `borg`, `smbclient`,
+`cifs-utils` and `lftp`. Then install the Ansible collection, which pacman
+does not carry (not the full `ansible` package):
+
+```
+ansible-galaxy collection install "hetzner.hcloud:>=7.2.0,<8.0.0"
+```
+
+Ansible runs natively on Linux, with no WSL2 distribution. `/dev/kvm` should be usable; without it the cloud still starts, but
 the VMs run in slow emulation. Arch
 installs Task as `go-task`; put a link `task` on the `PATH`. Then build
 as in [Build and test](build-and-test.md#build).

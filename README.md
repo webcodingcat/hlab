@@ -61,6 +61,9 @@ storage box unreachable, to test how your setup copes.
   WSL2 ansible-core 2.22.0 with hcloud-python 2.27.0 and the collection
   hetzner.hcloud 7.2.0:
   `uv tool install ansible-core==2.22.0 --with hcloud==2.27.0` and
+  `ansible-galaxy collection install hetzner.hcloud:==7.2.0`. On Linux
+  Ansible runs natively, not in WSL2: install `ansible-core` and
+  `python-hcloud` with pacman, then the collection with
   `ansible-galaxy collection install hetzner.hcloud:==7.2.0`.
 - Internet access: HLab downloads system images, ISOs and packages when it
   first needs them.
@@ -181,12 +184,21 @@ project demo created
 <64-character token>
 ```
 
-Point hcloud at HLab with three environment variables (PowerShell):
+Point hcloud at HLab with three environment variables. On Windows
+(PowerShell):
 
 ```powershell
 $env:HCLOUD_ENDPOINT = "http://api.hetzner.internal/v1"
 $env:HETZNER_ENDPOINT = "http://api.hetzner.internal/hetzner/v1"
 $env:HCLOUD_TOKEN = "<the token>"
+```
+
+On Linux (bash or zsh):
+
+```bash
+export HCLOUD_ENDPOINT=http://api.hetzner.internal/v1
+export HETZNER_ENDPOINT=http://api.hetzner.internal/hetzner/v1
+export HCLOUD_TOKEN=<the token>
 ```
 
 `HCLOUD_ENDPOINT` is the Cloud API. `HETZNER_ENDPOINT` is the Hetzner API
@@ -385,6 +397,13 @@ example:
 
 ```
 > claude mcp add --transport stdio --scope user hlab -- "C:\Program Files\hlab\hlab.exe" mcp
+```
+
+On Linux the package installs `/usr/bin/hlab`; in a working copy use
+`bin/hlab`:
+
+```
+$ claude mcp add --transport stdio --scope user hlab -- /usr/bin/hlab mcp
 ```
 
 The tools and the configuration for Claude Desktop are in the
