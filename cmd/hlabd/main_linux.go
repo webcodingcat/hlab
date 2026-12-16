@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/webcodingcat/hlab/internal/cloud"
@@ -25,14 +26,48 @@ import (
 	"github.com/webcodingcat/hlab/internal/sysint"
 	"github.com/webcodingcat/hlab/internal/sysint/linux"
 	"github.com/webcodingcat/hlab/internal/transit"
+	"github.com/webcodingcat/hlab/internal/uninstall"
 )
 
 func main() {
-	if len(os.Args) > 1 {
-		fmt.Fprintln(os.Stderr, "usage: hlabd")
-		os.Exit(2)
+	switch {
+	case len(os.Args) == 1:
+		os.Exit(service())
+	case len(os.Args) == 2 && os.Args[1] == "uninstall-cleanup":
+		os.Exit(uninstallCleanup())
 	}
-	os.Exit(service())
+	fmt.Fprintln(os.Stderr, "usage: hlabd [uninstall-cleanup]")
+	os.Exit(2)
+}
+
+// uninstallCleanup is called by the package before it removes its files.
+func uninstallCleanup() int {
+	paths, err := linux.Paths()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hlabd:", err)
+		return 1
+	}
+	p := profile.Current()
+	ctx := context.Background()
+	dataFolder, err := uninstall.RunLinux(ctx, uninstall.LinuxOptions{
+		Paths:   paths,
+		RunDir:  filepath.Dir(p.Socket),
+		Tag:     p.Tag,
+		Service: linux.NewServiceControl(p.ServiceName),
+		Host:    hnlinux.New(hnlinux.Options{Tag: p.Tag, StateDir: paths.State}),
+		NewHypervisor: func(dataFolder string) (uninstall.Hypervisor, error) {
+			return qemu.New(qemu.Options{DataDir: dataFolder, Tag: p.Tag})
+		},
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hlabd: uninstall-cleanup could not remove:\n- %s\n", strings.ReplaceAll(err.Error(), "\n", "\n- "))
+	}
+	fmt.Println("hlab keeps its settings, state, logs and data. To delete them:")
+	fmt.Println(uninstall.DeleteCommand(paths, dataFolder))
+	if err != nil {
+		return 1
+	}
+	return 0
 }
 
 // service runs the cloud under systemd.
