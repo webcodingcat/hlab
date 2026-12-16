@@ -107,6 +107,13 @@ func (p *Platform) DeleteVM(ctx context.Context, name string) error {
 			}
 		}
 	}
+	p.mu.Lock()
+	for k := range p.limits {
+		if k.vm == name {
+			delete(p.limits, k)
+		}
+	}
+	p.mu.Unlock()
 	if err := os.RemoveAll(p.vmDir(name)); err != nil {
 		return perr(platform.Failed, "DeleteVM", err)
 	}
