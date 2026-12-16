@@ -58,7 +58,7 @@ still answer "not available on Linux yet" (see
 [Linux host](../deviations.md#linux-host)). The installers need the Windows
 host above.
 
-Install the packages: `qemu-system-x86`, `qemu-img`, `edk2-ovmf`, `gtk4`,
+Install the packages: `qemu-system-x86`, `qemu-img`, `gtk4`,
 `webkitgtk-6.0`, `libx11`, `polkit`, `base-devel`, `go`, `nodejs`, `npm`,
 `go-task`, `golangci-lint`, `github-cli`, `hcloud`, `opentofu`,
 `ansible-core` with the collection `hetzner.hcloud`, `rsync`, `borg`,
@@ -89,7 +89,7 @@ It writes
 Log out and in again so that your account is in the group. After that
 `bin/hlab cloud start` and `bin/hlab cloud stop` work without `sudo`; the
 first start downloads the Debian image of the appliance and can take
-several minutes. A start with something missing (QEMU, UEFI firmware,
+several minutes. A start with something missing (QEMU,
 `/dev/net/tun`, bridge VLAN filtering or nftables for bridges in the
 kernel, a host address or route inside the public range, or the other
 profile's cloud running) is refused with one line per item. To remove

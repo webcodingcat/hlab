@@ -66,7 +66,8 @@ no backup later. Daily and manual backups share seven slots.
 
 The rescue system is Debian 13 booting from a disk of its own; the
 server's disk stays `/dev/sda`, and what you write to the rescue disk is
-lost. The first rescue takes longer because the rescue disk is prepared.
+lost. On Linux the rescue disk is an extra `/dev/vda` next to the server
+disk `/dev/sda`. The first rescue takes longer because the rescue disk is prepared.
 Rescue ends with the next boot that HLab starts, or after 60 minutes; a
 reboot from inside the guest keeps it enabled. The ISOs are five Ubuntu
 and Debian installer images of HLab's own list, with HLab's own IDs,
@@ -257,18 +258,24 @@ requests against 3600 per hour, but never refuses a request for it unless
 you set a `rate_limit` [fault](guide.md#rate-limits); scripts that would
 run into Hetzner's limit work in HLab.
 
+## Boot firmware
+
+Servers on Windows boot with UEFI and Secure Boot; Hetzner's servers boot
+with BIOS. This difference stays. Servers on Linux boot with BIOS (QEMU's
+SeaBIOS), like Hetzner's.
+
 ## Linux host
 
 On Linux the cloud runs with QEMU instead of Hyper-V. Servers need
-`/dev/kvm` for normal speed; without it they start in slow emulation, and
-UEFI firmware without Secure Boot is used. A start is refused, with one
-line per item, while QEMU, `qemu-img`, UEFI firmware, TAP, bridge VLAN
+`/dev/kvm` for normal speed; without it they start in slow emulation
+(the setting `kvm` in `settings.toml` turns KVM off on purpose). A start
+is refused, with one line per item, while QEMU, `qemu-img`, TAP, bridge VLAN
 filtering or nftables for bridges is missing.
 
 Names of the cloud resolve on the host only through systemd-resolved
 (NetworkManager pointing at it counts); without it the cloud starts and
 its status says the names do not resolve yet. Not available on Linux yet:
-saving server state, snapshots and backups, resize, volumes, rescue mode,
+saving server state, snapshots and backups, resize, volumes,
 own ISOs, disk speed limits, the console (`request_console` answers
 `unsupported_error`) and the trust switch for the HLab CA; stopping with
 the stop behaviour "save" shuts the servers down instead. HLab does not
