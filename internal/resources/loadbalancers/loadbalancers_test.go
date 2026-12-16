@@ -627,6 +627,7 @@ func TestLoadBalancers(t *testing.T) {
 	t.Run("CLI-02/queue", testQueue)
 	t.Run("CLI-02/effect", testEffect)
 	t.Run("CLI-02/deleted", testDeletedWhileQueued)
+	t.Run("CLI-02/network_queue", testNetworkQueue)
 }
 
 // testCreate: create, location and type rules, primary IPs and names.
@@ -1161,4 +1162,47 @@ func testDeletedWhileQueued(t *testing.T) {
 		}
 		return false
 	})
+}
+
+// testNetworkQueue: attach_to_network and detach_from_network sent while a
+// target or service action of the load balancer runs wait behind it, and
+// private_net changes only at their success.
+func testNetworkQueue(t *testing.T) {
+	e := newEnv(t)
+	n := createNetwork(t, e, "n", "10.0.0.0/16", "10.0.1.0/24")
+	lb := createLB(t, e, lbBody("netqueue"))
+	s1 := createServer(t, e, "s1", "fsn1", nil)
+	e.gate.Close()
+
+	tg := startedAction(t, lbAction(e, lb.ID, "add_target", serverTargetBody(s1.ID, false)), "add_target s1")
+	release := e.gate.Next(t, "add_target s1")
+	attach := startedAction(t, lbAction(e, lb.ID, "attach_to_network", map[string]any{"network": n}),
+		"attach_to_network while add_target runs")
+	if got := mustLB(t, e, lb.ID).PrivateNet; len(got) != 0 {
+		t.Errorf("while attach_to_network waits: private_net %+v, want none yet", got)
+	}
+	releaseAttach := inOrder(t, e, release, tg, attach)
+	if got := mustLB(t, e, lb.ID).PrivateNet; len(got) != 0 {
+		t.Errorf("while attach_to_network runs: private_net %+v, want none yet", got)
+	}
+	releaseAttach()
+	waitSuccess(t, e, attach, "attach_to_network")
+	if got := mustLB(t, e, lb.ID).PrivateNet; len(got) != 1 || got[0].Network != n {
+		t.Errorf("after attach_to_network: private_net %+v, want network %d", got, n)
+	}
+
+	sv := startedAction(t, lbAction(e, lb.ID, "add_service", tcpService(80, 80)), "add_service 80")
+	release = e.gate.Next(t, "add_service 80")
+	detach := startedAction(t, lbAction(e, lb.ID, "detach_from_network", map[string]any{"network": n}),
+		"detach_from_network while add_service runs")
+	releaseDetach := inOrder(t, e, release, sv, detach)
+	if got := mustLB(t, e, lb.ID).PrivateNet; len(got) != 1 || got[0].Network != n {
+		t.Errorf("while detach_from_network runs: private_net %+v, want network %d still", got, n)
+	}
+	releaseDetach()
+	waitSuccess(t, e, detach, "detach_from_network")
+	e.gate.Open()
+	if got := mustLB(t, e, lb.ID).PrivateNet; len(got) != 0 {
+		t.Errorf("after detach_from_network: private_net %+v, want none", got)
+	}
 }

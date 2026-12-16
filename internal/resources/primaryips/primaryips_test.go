@@ -756,6 +756,53 @@ func TestPrimaryIPs(t *testing.T) {
 			t.Errorf("after assign: server public_net.ipv4 %+v, want primary IP %d", got.PublicNet.IPv4, ip.ID)
 		}
 	})
+	t.Run("CLI-02/create_queue", func(t *testing.T) {
+		e := newPIPEnv(t)
+		s := stoppedServer(t, e, "s", "fsn1")
+		v6 := getServer(t, e, s).PublicNet.IPv6
+		if v6 == nil {
+			t.Fatalf("server %d has no IPv6 primary IP", s)
+		}
+		e.gate.Close()
+
+		// The unassign of the server's IPv6 holds the server as a
+		// secondary ref only.
+		holder := startPIPAction(t, e, v6.ID, "unassign", nil)
+		releaseHolder := e.gate.Next(t, "unassign of the IPv6")
+
+		resp := e.Do(http.MethodPost, "/primary_ips",
+			map[string]any{"name": "queued", "type": "ipv4", "assignee_type": "server", "assignee_id": s})
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST /primary_ips with assignee_id %d while an unassign runs on it: status %d (%s), want 201",
+				s, resp.StatusCode, apitest.ErrorCode(t, resp))
+		}
+		var b struct {
+			PrimaryIP pipView         `json:"primary_ip"`
+			Action    *apitest.Action `json:"action"`
+		}
+		apitest.Decode(t, resp, &b)
+		if b.Action == nil {
+			t.Fatalf("POST /primary_ips with assignee_id: action null, want a running assign_primary_ip")
+		}
+		if b.Action.Command != "assign_primary_ip" || b.Action.Status != "running" {
+			t.Errorf("POST /primary_ips with assignee_id: action %q %q, want assign_primary_ip running", b.Action.Command, b.Action.Status)
+		}
+
+		releaseHolder()
+		releaseAssign := e.gate.Next(t, "assign queued behind the unassign")
+		if a := e.GetAction(holder.ID); a.Status != "success" {
+			t.Errorf("unassign when the queued assign worked: %q, want success", a.Status)
+		}
+		releaseAssign()
+		e.gate.Open()
+		waitSuccess(t, e, b.Action.ID, "assign_primary_ip of the create")
+		if got := assignee(mustPIP(t, e, b.PrimaryIP.ID)); got != s {
+			t.Errorf("after the create's assign: assignee_id %d, want %d", got, s)
+		}
+		if got := getServer(t, e, s); ipv4ID(got) != b.PrimaryIP.ID {
+			t.Errorf("after the create's assign: server public_net.ipv4 %+v, want primary IP %d", got.PublicNet.IPv4, b.PrimaryIP.ID)
+		}
+	})
 }
 
 // testInterrupted checks that Recover after a stop during an assign's
