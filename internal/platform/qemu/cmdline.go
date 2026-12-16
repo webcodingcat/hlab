@@ -52,9 +52,10 @@ func page83(id int64) [16]byte {
 }
 
 // CommandLine builds the QEMU arguments (without the binary) from d: -machine
-// <Machine>,accel=<Accel> -cpu <CPU> -nodefaults -display none -S, two pflash
-// drives (code copy, per-VM VARS), QMP over -object monitor-qmp on <dir>/qmp.sock,
-// root ports, virtio-scsi, devices of d, -netdev user for UserNet, pid file.
+// <Machine>,accel=<Accel> -cpu <CPU> -nodefaults -display none -S, COM1 on a
+// null backend, two pflash drives (code copy, per-VM VARS), QMP over -object
+// monitor-qmp on <dir>/qmp.sock, root ports, virtio-scsi, devices of d,
+// -netdev user for UserNet, pid file.
 func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 	a := []string{
 		"-name", d.Name,
@@ -63,6 +64,10 @@ func CommandLine(d VMDef, dir string, fw Firmware, vhost bool) []string {
 		"-m", strconv.FormatInt(d.MemoryMB, 10),
 		"-smp", strconv.Itoa(d.CPUs),
 		"-nodefaults", "-display", "none", "-S",
+		// COM1, output discarded: without a serial port Debian 12 hangs at
+		// 100% CPU before it mounts its root file system (on Hyper-V every VM
+		// has COM1 for the same reason).
+		"-serial", "null",
 		"-pidfile", filepath.Join(dir, "qemu.pid"),
 		"-drive", "if=pflash,unit=0,format=raw,readonly=on,file=" + fw.Code,
 		"-drive", "if=pflash,unit=1,format=raw,file=" + VarsPath(dir),
