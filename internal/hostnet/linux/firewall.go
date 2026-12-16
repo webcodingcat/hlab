@@ -104,9 +104,6 @@ func dialTCP(ctx context.Context, a netip.AddrPort) error {
 // a connect or a refusal shows the path is open. It keeps trying until
 // ProbeTimeout, then returns the firewall_blocks problem.
 func (h *HostNet) probeFirewall(ctx context.Context, cfg hostnet.Config) error {
-	if !cfg.Agent.IsValid() {
-		return nil
-	}
 	facts := h.opts.FirewallFacts
 	if facts == nil {
 		facts = h.readFirewallFacts

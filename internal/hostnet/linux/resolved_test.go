@@ -66,6 +66,9 @@ func TestResolved(t *testing.T) {
 			Resolver:   res,
 			NFT:        &fakeNFT{},
 			ResolvConf: stubResolvConf(t),
+
+			FirewallFacts: func(context.Context) hlinux.FirewallFacts { return hlinux.FirewallFacts{} },
+			Dial:          func(context.Context, netip.AddrPort) error { return nil },
 		})
 		cfg := config()
 		base := slices.Sorted(slices.Values(cfg.BaseZones))
