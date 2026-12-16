@@ -726,7 +726,11 @@ Inside `hlabd` (Go packages under `internal/`):
   `GET /status`) is above zero, the item "End all faults" that calls
   `DELETE /mgmt/v1/faults` through `Cloud.EndAllFaults()` (phase 28; the
   window's `State.faults` carries the same count, 0 unless running, the last
-  count kept while the connection is lost); `bridge.Logs` with the log stream, sent as
+  count kept while the connection is lost; on Linux, while the user is not
+  in the group, `CloudDeps.Membership` reports it and the state is
+  `not_in_group` with `group` and `join_command`, the cloud item is
+  disabled and Start/Stop return the group hint without asking the
+  service manager, LLIFE-02); `bridge.Logs` with the log stream, sent as
   one `logs` event per 100 ms batch, plus `Search(query, minLevel)
   SearchResult{lines, capped}` and `Older(oldest) OlderResult{lines,
   at_start}`, which read `hlabd.log` and its rotated files directly
@@ -1876,7 +1880,10 @@ Windows and a Linux implementation (QMP and `vm.json`, netlink, the
 resolver mode). Tests of requirements that exist on one platform only
 carry that platform's build tag. Ansible runs natively. The dev service
 is `hlabd-dev.service`; the tests run as a member of `hlab-dev` without
-root rights.
+root rights. On Linux `task e2e` then runs the package tests in
+`test/archpkg` (tags `e2e && linux`, also alone as `task e2e:package`)
+one after the other with `-p 1`, so the test VM never runs beside the
+dev cloud's tests.
 
 ## Extension to the target vision
 

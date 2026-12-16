@@ -31,6 +31,22 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: the tray treats a failed group lookup as membership
+
+- Type: decision
+- Phase: phase 37
+- What: If `linux.InGroup` fails, the tray counts the user as a member and lets the service manager's own refusal show.
+- Why: A lookup error must not lock a member out; the service errors still name the group.
+- Cost of change: low
+
+## 2026-12-16 Linux: `tools/package` runs makepkg with `--nodeps`
+
+- Type: decision
+- Phase: phase 37
+- What: `tools/package` stages release binaries and runs makepkg with `--nodeps`, the PKGBUILD reading `HLAB_VERSION` and `HLAB_STAGING` from the environment.
+- Why: The build host and the CI container need no runtime dependencies such as qemu or webkitgtk to pack the files.
+- Cost of change: low
+
 ## 2026-12-16 Linux: `hlabd uninstall-cleanup` prints the delete command, no data flag
 
 - Type: decision
