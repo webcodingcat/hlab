@@ -37,9 +37,13 @@ func (h *HostNet) resolvconfAdd(ctx context.Context, appliance netip.Addr) error
 	if p == "" {
 		return fmt.Errorf("no state folder for the restore record")
 	}
-	b, _ := json.Marshal(restoreRecord{Resolvconf: true})
-	if err := writeAtomic(p, b, 0o600); err != nil {
-		return fmt.Errorf("write restore record: %w", err)
+	if _, ok := h.readRecord(); !ok {
+		// The content is kept for DNSServers; restore does not write it back.
+		content, _ := h.readResolvConf()
+		b, _ := json.Marshal(restoreRecord{Resolvconf: true, Content: content})
+		if err := writeAtomic(p, b, 0o600); err != nil {
+			return fmt.Errorf("write restore record: %w", err)
+		}
 	}
 	in := []byte("nameserver " + appliance.String() + "\n")
 	if err := h.runner().Run(ctx, in, "resolvconf", "-x", "-a", h.hostLink()); err != nil {
