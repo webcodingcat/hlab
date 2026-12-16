@@ -153,8 +153,16 @@ var windowsOnlyRows = map[string]string{
 	"INST-01": "Windows only; LPKG-01 in test/archpkg covers it on Linux",
 }
 
+// waitingRows are subtests of a ported row that wait for a later phase.
+var waitingRows = map[string]string{
+	"CLI-04/ansible": "waits for the Ansible rows of phase 38 (native Ansible)",
+}
+
 // rowSkipped reports whether the row is skipped on this host, and why.
 func rowSkipped(name string) (string, bool) {
+	if why, ok := waitingRows[name]; ok {
+		return why, true
+	}
 	if portedRows[name] {
 		return "", false
 	}
