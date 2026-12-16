@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Upgrade to wcc 0.40.1
+
+- Type: approval
+- Phase: upgrade
+- What: project files brought from wcc 0.40.0 to 0.40.1: only the version line; templates and migrations did not change.
+- Why: the skills of the installed version search for these keys and rules
+- Cost of change: low
+
 ## 2026-12-16 Linux: leftover UEFI files are deleted at start
 
 - Type: decision
