@@ -1567,7 +1567,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   Unix socket there (`password=on`). hlabd starts the guest with `cont`.
   Every VM boots this way, servers and hlab's own, because Hetzner's
   x86 cloud servers do (E77); no image has a boot mode of its own. Windows
-  still uses UEFI with Secure Boot (ROADMAP "Later").
+  stays on Generation 2 VMs, so UEFI with Secure Boot.
 - A small QMP client of our own (`platform/qemu/qmp`): greeting,
   `qmp_capabilities`, commands by `id`, events demultiplexed by a reader
   goroutine, a deadline on every command and every awaited event.

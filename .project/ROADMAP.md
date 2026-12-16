@@ -56,4 +56,3 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 ## Later
 
 - Linux hosts beyond Arch/CachyOS and desktops beyond KDE Plasma
-- Servers on Windows boot with legacy BIOS as at Hetzner, instead of UEFI with Secure Boot (Hyper-V Generation 1 instead of 2). To be tried before it is planned: adding a network adapter to a running server, booting from a disk that is not IDE, the rescue disk and ISO, resize and saved state on Generation 1, and what happens to servers that already exist, because the generation of a VM cannot be changed

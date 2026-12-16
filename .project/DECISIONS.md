@@ -31,12 +31,12 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
-## 2026-12-16 Servers boot with legacy BIOS, Linux now, Windows later (Q30)
+## 2026-12-16 Servers boot with legacy BIOS on Linux, Windows stays on Generation 2 (Q30)
 
 - Type: change
 - Phase: change
-- What: on the Linux host every VM boots with legacy BIOS through QEMU's own SeaBIOS instead of UEFI, and hlab no longer needs or copies UEFI firmware there; Windows keeps UEFI with Secure Boot for now and follows later (ROADMAP "Later").
-- Why: the user checked real Hetzner cloud servers, which run with BIOS only, Debian 13 included (E77); it also avoids the crash of rocky-8 and alma-8 under Arch's UEFI firmware (E75).
+- What: on the Linux host every VM boots with legacy BIOS through QEMU's own SeaBIOS instead of UEFI, and hlab no longer needs or copies UEFI firmware there; Windows keeps Generation 2 VMs, so UEFI with Secure Boot, and is not changed.
+- Why: the user checked real Hetzner cloud servers, which run with BIOS only, Debian 13 included (E77); it also avoids the crash of rocky-8 and alma-8 under Arch's UEFI firmware (E75). On Windows the user decided that Generation 2 VMs are needed; every image boots there, and the difference to Hetzner is a documented deviation.
 - Cost of change: high
 - Replaces: 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
 
