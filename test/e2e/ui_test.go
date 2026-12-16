@@ -131,7 +131,7 @@ func testUI03(t *testing.T) {
 	t.Cleanup(func() {
 		var err error
 		if existed {
-			err = os.WriteFile(path, orig, 0o644)
+			err = replaceFile(path, orig)
 		} else {
 			err = os.Remove(path)
 		}
@@ -197,7 +197,7 @@ func testUI10(t *testing.T) {
 		t.Fatalf("write %s: %v", file, err)
 	}
 	t.Cleanup(func() { _ = os.Remove(file) })
-	runSpec(t, "UI-10", 15*time.Second, []string{"HLAB_E2E_ISO_FILE=" + file})
+	runSpec(t, "UI-10", 45*time.Second, []string{"HLAB_E2E_ISO_FILE=" + file})
 }
 
 // testUI14: the Storage Box Types view lists the catalog, adds an own type

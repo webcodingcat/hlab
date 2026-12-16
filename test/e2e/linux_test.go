@@ -560,7 +560,7 @@ func testLHOST02(t *testing.T) {
 	restored := false
 	restore := func() error {
 		if existed {
-			return os.WriteFile(path, orig, 0o644)
+			return replaceFile(path, orig)
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -644,7 +644,7 @@ func writeKVMSetting(path string, cur []byte, on bool) error {
 	default:
 		next = text + "\n[cloud]\n" + line + "\n"
 	}
-	return os.WriteFile(path, []byte(next), 0o644)
+	return replaceFile(path, []byte(next))
 }
 
 // restartCloud stops the cloud, waits until hlabd has ended, so the next
