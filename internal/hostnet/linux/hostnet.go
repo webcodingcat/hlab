@@ -29,6 +29,9 @@ type Options struct {
 	Resolver   Resolver // nil: D-Bus, when IsResolvedStub and resolve1 is on the bus
 	NFT        qemu.NFT // nil: nftables.New()
 	ResolvConf string   // "" = /etc/resolv.conf
+
+	AnchorDir   string                          // "" = /etc/ca-certificates/trust-source/anchors
+	UpdateTrust func(ctx context.Context) error // nil: runs update-ca-trust
 }
 
 // HostNet implements hostnet.HostNet for Linux.
@@ -265,11 +268,6 @@ func (h *HostNet) Down(ctx context.Context) error {
 
 // WatchWSL does nothing on Linux.
 func (h *HostNet) WatchWSL(context.Context, func(hostnet.WSLInfo)) {}
-
-// TrustCA is not available on Linux yet.
-func (h *HostNet) TrustCA(context.Context, []byte, bool) error {
-	return errors.New("not available on Linux yet")
-}
 
 // DNSServers returns the user network's forwarder in resolved mode, else the
 // servers of resolv.conf.
