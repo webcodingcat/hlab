@@ -1,4 +1,4 @@
-STATUS: IN_PROGRESS
+STATUS: BLOCKED
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -12,6 +12,7 @@ STATUS: IN_PROGRESS
 - Last done: 34 On Linux, private networks, floating IPs, firewalls, load balancers, certificates and DNS zones work as on Windows; host names resolve under NetworkManager, openresolv or a plain /etc/resolv.conf too (restored exactly at stop or after a crash), a blocking host firewall refuses the start with the command that allows hlab, and the trust switch adds the hlab CA to the system store.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
 - Next: 35 Console, faults, Storage Boxes and MCP on Linux
+- Phase 35 (branch `wcc/phase-35`, not yet merged): all plans built, reviewed and merged into the phase branch; `task test`, `task lint` and the full Linux `task e2e -- -v` green except `TestE2E/LHOST-10` (1123 s), which needs a reboot; the Windows end-to-end rows did not run, and phase 35 changed shared e2e helpers (host, clients, storagebox, life, fault_net), so the next Windows run checks them
 
 ## Open manual checks
 
@@ -34,4 +35,6 @@ STATUS: IN_PROGRESS
 
 ## If BLOCKED
 
-- none
+- Plan 35-04 (Storage Box and MCP rows and the SMB mount on Linux): `TestE2E/LHOST-10` fails with "the cifs module of the running kernel is not installed; reboot after the kernel update", because the machine runs kernel 7.3.8 while only the 7.3.9 modules are installed.
+  - Needed: the user reboots the machine; then the phase resumes, runs `task e2e -- -v -run 'TestE2E/LHOST-10$'`, and on green merges `wcc/phase-35` into `wcc/milestone-2` and closes phase 35.
+
