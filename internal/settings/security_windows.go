@@ -35,3 +35,6 @@ func CopySecurity(src, dst string) error {
 	}
 	return windows.SetNamedSecurityInfo(dst, windows.SE_FILE_OBJECT, info, nil, nil, dacl, nil)
 }
+
+// markNew does nothing: a new file inherits the folder's DACL.
+func markNew(string) error { return nil }
