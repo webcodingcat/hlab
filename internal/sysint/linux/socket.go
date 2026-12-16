@@ -58,11 +58,7 @@ func ListenManagement() (net.Listener, error) {
 // profile, mode 0750, so the members of that group can read the VM
 // definitions; it also fixes a folder that already exists.
 func ShareDataFolder(dir string) error {
-	g, err := user.LookupGroup(profile.Current().Group)
-	if err != nil {
-		return err
-	}
-	gid, err := strconv.Atoi(g.Gid)
+	gid, err := profileGID()
 	if err != nil {
 		return err
 	}
@@ -73,4 +69,51 @@ func ShareDataFolder(dir string) error {
 		return err
 	}
 	return os.Chmod(dir, 0o750)
+}
+
+// ShareFolder makes dir and the files in it belong to root and the group of
+// the profile, dir with dirMode plus setgid (new files get the group) and
+// the files with fileMode, so the members of that group can read what hlabd
+// writes there (the log, the updated catalog) and write the config files
+// the tray writes too; it also fixes what already exists.
+func ShareFolder(dir string, dirMode, fileMode os.FileMode) error {
+	gid, err := profileGID()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, dirMode); err != nil {
+		return err
+	}
+	if err := os.Chown(dir, 0, gid); err != nil {
+		return err
+	}
+	if err := os.Chmod(dir, dirMode|os.ModeSetgid); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		f := filepath.Join(dir, e.Name())
+		if err := os.Chown(f, 0, gid); err != nil {
+			return err
+		}
+		if err := os.Chmod(f, fileMode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profileGID is the numeric id of the group of the current profile.
+func profileGID() (int, error) {
+	g, err := user.LookupGroup(profile.Current().Group)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(g.Gid)
 }

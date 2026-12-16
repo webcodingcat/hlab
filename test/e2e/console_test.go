@@ -140,7 +140,14 @@ func testCON01Mouse(t *testing.T, e *env, srv *server, c *rfbClient) {
 	c.pointer(t, rfbWheel, x2, y2)
 	c.pointer(t, 0, x2, y2)
 
-	in.wait(t, 30*time.Second, "absolute moves, left button down and up, one wheel step", func(evs []inputEvent) bool {
+	in.waitMouse(t, "absolute moves, left button down and up, one wheel step")
+}
+
+// waitMouse waits until the guest's mouse or tablet has read absolute
+// moves, a left button down and up and one wheel step; what names them.
+func (in *guestInput) waitMouse(t *testing.T, what string) {
+	t.Helper()
+	in.wait(t, 30*time.Second, what, func(evs []inputEvent) bool {
 		anyValue := func(int) bool { return true }
 		moved := hasEvent(evs, evAbs, absX, anyValue) || hasEvent(evs, evAbs, absY, anyValue)
 		down := hasEvent(evs, evKey, btnLeft, func(v int) bool { return v == 1 })

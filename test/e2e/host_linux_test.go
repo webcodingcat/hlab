@@ -117,6 +117,18 @@ var portedRows = map[string]bool{
 	"LIFE-03":                 true,
 	"LIFE-04":                 true,
 	"LIFE-04/netplan_private": true,
+	"UI-02":                   true,
+	"UI-03":                   true,
+	"UI-04":                   true,
+	"UI-05":                   true,
+	"UI-06":                   true,
+	"UI-10":                   true,
+	"UI-11":                   true,
+	"UI-12":                   true,
+	"UI-13":                   true,
+	"UI-14":                   true,
+	"UI-16":                   true,
+	"UI-17":                   true,
 }
 
 // rowSkipped reports whether the row is skipped on this host, and why.

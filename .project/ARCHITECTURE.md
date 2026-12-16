@@ -687,8 +687,10 @@ Inside `hlabd` (Go packages under `internal/`):
   `Open(wssURL) (localURL string)` starts a loopback
   WebSocket proxy `ws://127.0.0.1:<port>/<random>` to the `wss_url` that
   checks the certificate against the hlab CA itself (`GET /ca.pem`) and
-  accepts the origin `wails.localhost`, so the window works while Windows
-  does not trust the CA (E22). The window loads noVNC with a dynamic
+  accepts the tray's origin `bridge.ConsoleOrigin` (per platform, scheme
+  included, see "Tray on Linux") plus the patterns in `ConsoleDeps.Origins`
+  (the e2e server build's `127.0.0.1:<port>`), so the window works while
+  the system does not trust the CA (E22). The window loads noVNC with a dynamic
   `import()`. Another Wails service `Windows` in `cmd/hlab-tray` with
   `OpenConsole(project string, id int64, name string) error` opens the
   window "Console: <name>" at the route
@@ -756,9 +758,11 @@ Inside `hlabd` (Go packages under `internal/`):
   the committed `cmd/{hlab-tray,hlab,hlabd}/rsrc_windows_amd64.syso` with
   the icon group under resource IDs 3 and 32512 (built with
   `github.com/tc-hib/winres`); Wails loads ID 3 for window, taskbar and
-  dialogs.
+  dialogs. On Linux the four tray state icons are also written as 64 px
+  PNG files and embedded there only (Wails accepts PNG only on Linux).
 - UI tests: `test/traylaunch` (`Build`, `Start`, `Stop`, `Done`, `Err`,
-  tray log) builds and starts the e2e tray for the UI e2e tests and for
+  tray log; on Linux also `BuildServer`, `StartServer`, `Launch`,
+  `Tray.URL`, `Tray.PID`) builds and starts the e2e tray for the UI e2e tests and for
   `task docs:screenshots`. Playwright Test connects over CDP to the real tray window of a
   build with tag `e2e`, which passes `--remote-debugging-port` (127.0.0.1)
   and a per-run user data folder from the launcher's environment variables
@@ -1803,14 +1807,27 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   not let in.
 - Build: plain `go build` with cgo and no build tags (GTK4 and WebKitGTK
   6.0 are the default of the pinned Wails version); `main.go`, the
-  icons (`.ico` on Windows) and the WebView2 options are the parts of
+  icons (`.ico` on Windows), the tray refresh and window raise
+  (`tray_linux.go`, `tray_windows.go`) and the WebView2 options are the parts of
   `cmd/hlab-tray` that are per platform today (E59).
-- Tests: the frontend runs in Playwright's Chromium against
-  `hlab-tray-e2e`, the test build of the tray that already exists, which
-  on Linux serves the frontend and the bridge calls on a loopback port
-  for the test (LUI-02, LUI-03); one native test starts the real tray
-  and finds its StatusNotifierItem on the session bus and its window
-  (LUI-01).
+- Wails v3.1.0 workarounds on Linux: the tray label `HLab` is set before
+  `Run` (the item's `Id` is fixed then); the menu is handed over again with
+  `SetMenu` instead of `menu.Update` (which freezes the D-Bus menu); the
+  icon is set again after the tooltip (Plasma re-reads only on a new
+  icon); a window shown but not focused is hidden before it is shown,
+  so KWin raises it (E104, E105, E107). `Linux.ProgramName` is
+  `hlab-tray`, the Wayland app_id; the window icon comes from the
+  `.desktop` file of that name (phase 37), not from Wails (E108).
+- Tests: the frontend runs in Playwright's Chromium against the tray's
+  e2e build in Wails server mode (`-tags e2e,server`, `CGO_ENABLED=0`),
+  which serves the frontend and the bound services on `127.0.0.1` at the
+  port in `HLAB_E2E_SERVER_PORT`, starts the cloud poll directly
+  (server mode never fires ApplicationStarted) and admits the origin
+  `127.0.0.1:<port>` at the console proxy; the fixture posts bound calls
+  to `/wails/runtime` (E102, E103) (LUI-02, LUI-03). One native test
+  starts the GUI e2e build in the user's Plasma Wayland session, reads
+  its StatusNotifierItem and D-Bus menu with godbus and finds its window
+  through a KWin script (E104, E106) (LUI-01). Windows keeps the CDP path.
 
 ### Package
 

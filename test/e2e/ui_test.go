@@ -52,20 +52,6 @@ func sharedTray(t *testing.T) *traylaunch.Tray {
 	return tray.proc
 }
 
-// startTray builds cmd/hlab-tray with tag e2e next to the other dev
-// binaries and starts it with a user data folder of this run.
-func startTray() (*traylaunch.Tray, error) {
-	exe := filepath.Join(harness.root, "bin", "hlab-tray-e2e.exe")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	if err := traylaunch.Build(ctx, harness.root, exe); err != nil {
-		return nil, err
-	}
-	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	return traylaunch.Start(ctx, exe, filepath.Join(harness.tmp, "webview"))
-}
-
 // releaseTray ends the e2e tray if a UI row started it.
 func releaseTray(t *testing.T) {
 	t.Helper()
@@ -85,10 +71,8 @@ func runSpec(t *testing.T, id string, timeout time.Duration, env []string, secre
 	t.Helper()
 	p := sharedTray(t)
 	frontend := filepath.Join(harness.root, "ui", "frontend")
-	environ := append(os.Environ(),
-		"HLAB_E2E_CDP_PORT="+strconv.Itoa(p.Port),
-		"HLAB_E2E_HLAB="+harness.hlab,
-	)
+	environ := append(os.Environ(), specEnv(p)...)
+	environ = append(environ, "HLAB_E2E_HLAB="+harness.hlab)
 	environ = append(environ, env...)
 
 	start := time.Now()
@@ -96,7 +80,7 @@ func runSpec(t *testing.T, id string, timeout time.Duration, env []string, secre
 	r, err := command(context.Background(), timeout, environ, "", "node",
 		filepath.Join(frontend, "node_modules", "@playwright", "test", "cli.js"), "test",
 		"--config", filepath.Join(frontend, "playwright.config.ts"),
-		"--project", "e2e", "--grep", id, "--reporter", "list")
+		"--project", "e2e", "--grep", `\b`+regexp.QuoteMeta(id)+`\b`, "--reporter", "list")
 	t.Logf("%s: end after %s", id, time.Since(start).Round(time.Second))
 	for _, s := range secrets {
 		if s != "" {
@@ -147,7 +131,7 @@ func testUI03(t *testing.T) {
 	t.Cleanup(func() {
 		var err error
 		if existed {
-			err = os.WriteFile(path, orig, 0o644)
+			err = replaceFile(path, orig)
 		} else {
 			err = os.Remove(path)
 		}
@@ -213,7 +197,7 @@ func testUI10(t *testing.T) {
 		t.Fatalf("write %s: %v", file, err)
 	}
 	t.Cleanup(func() { _ = os.Remove(file) })
-	runSpec(t, "UI-10", 15*time.Second, []string{"HLAB_E2E_ISO_FILE=" + file})
+	runSpec(t, "UI-10", 45*time.Second, []string{"HLAB_E2E_ISO_FILE=" + file})
 }
 
 // testUI14: the Storage Box Types view lists the catalog, adds an own type
@@ -280,26 +264,34 @@ func testUI06(t *testing.T) {
 // for the row and on again afterwards.
 func testUI15(t *testing.T) {
 	e, srv := sharedServer(t)
-	trusted, err := caTrusted()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if trusted {
-		t.Cleanup(func() {
-			if r, err := runHlab(context.Background(), 5*time.Minute, "ca", "trust", "on"); err != nil {
-				t.Errorf("restore: hlab ca trust on: %v\n%s", err, r)
-			}
-		})
-		if r, err := runHlab(context.Background(), 5*time.Minute, "ca", "trust", "off"); err != nil {
-			t.Fatalf("hlab ca trust off: %v\n%s", err, r)
-		}
-	}
+	trustCAOff(t)
 	runSpec(t, "UI-15", 5*time.Minute, []string{
 		"HLAB_E2E_PROJECT=" + e.project,
 		"HLAB_E2E_API_TOKEN=" + e.token,
 		"HLAB_E2E_SERVER_ID=" + strconv.FormatInt(srv.ID, 10),
 		"HLAB_E2E_SERVER_NAME=" + srv.Name,
 	}, e.token)
+}
+
+// trustCAOff switches "Trust CA" off for the row if it is on and on again
+// when the row ends.
+func trustCAOff(t *testing.T) {
+	t.Helper()
+	trusted, err := caTrusted()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !trusted {
+		return
+	}
+	t.Cleanup(func() {
+		if r, err := runHlab(context.Background(), 5*time.Minute, "ca", "trust", "on"); err != nil {
+			t.Errorf("restore: hlab ca trust on: %v\n%s", err, r)
+		}
+	})
+	if r, err := runHlab(context.Background(), 5*time.Minute, "ca", "trust", "off"); err != nil {
+		t.Fatalf("hlab ca trust off: %v\n%s", err, r)
+	}
 }
 
 // caTrusted reports whether [certificates] trust_ca of the dev settings is

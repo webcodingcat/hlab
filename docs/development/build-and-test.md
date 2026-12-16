@@ -156,7 +156,7 @@ group `hlab-dev` (see [Developer setup](setup.md#linux-development-machine)),
 against the unit `hlabd-dev.service` and QEMU. The harness reads only what a
 normal user may read (links, routes, resolver entries, forwarding sysctls,
 `/proc`); the LHOST-05 rows need internet access. The Windows-only rows
-(Hyper-V, PowerShell, WSL2, the tray) do not exist on Linux, and the other
+(Hyper-V, PowerShell, WSL2) do not exist on Linux, and the other
 rows are skipped with "not on Linux yet" until their functions are ported.
 The rows that run are the host rows and the milestone 1 rows listed in
 `portedRows` in `test/e2e/host_linux_test.go` (CAT-03, META-01, SRV-01 to
@@ -186,6 +186,23 @@ host link, the bridge and its isolation, internet access of the appliance
 and the loopback listeners of the API, name resolution while the cloud runs
 and after it stops, and a stop and start of the cloud that leaves nothing
 behind.
+
+The tray has two kinds of rows on Linux. The `UI-` rows listed in
+`portedRows` run their Playwright specs against a test build of the tray in
+Wails server mode (`-tags e2e,server`, no window, no cgo): the harness
+serves the pages on 127.0.0.1 and Playwright's own browser opens them. They
+need the frontend dependencies (`task frontend:install`, which runs only
+`npm ci`) and the Chromium that Playwright launches, downloaded once with
+`cd ui/frontend && npx playwright install chromium`; `LUI-03` opens
+the server console in that test build. `LUI-01` drives the
+real GUI build in your own Plasma Wayland session and fails when there is
+none: it reads the tray icon (a StatusNotifierItem) and its menu over D-Bus,
+clicks the items and finds the window through KWin scripts. It uses its own
+single-instance ID, so your running tray stays. Run it with:
+
+```
+task e2e -- -run 'TestE2E/LUI-01'
+```
 
 ### Client matrix
 

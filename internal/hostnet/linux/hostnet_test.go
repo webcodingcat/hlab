@@ -4,6 +4,7 @@ package linux_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -48,12 +49,17 @@ func stubResolvConf(t *testing.T) string {
 	return conf
 }
 
-// fakeNet is the netlink fake: links and routes of the host.
+// fakeNet is the netlink fake: links and routes of the host. peers names
+// the two ends of a veth pair in both directions: deleting one end removes
+// the other. deleteErr is what DeleteLink answers for a link it cannot
+// delete.
 type fakeNet struct {
-	mu     sync.Mutex
-	links  []hlinux.Link
-	routes []hlinux.Route
-	addrs  map[string][]netip.Prefix
+	mu        sync.Mutex
+	links     []hlinux.Link
+	routes    []hlinux.Route
+	addrs     map[string][]netip.Prefix
+	peers     map[string]string
+	deleteErr map[string]error
 }
 
 func (f *fakeNet) Links() ([]hlinux.Link, error) {
@@ -65,11 +71,17 @@ func (f *fakeNet) Links() ([]hlinux.Link, error) {
 func (f *fakeNet) DeleteLink(name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.deleteErr[name]; err != nil {
+		return err
+	}
 	i := slices.IndexFunc(f.links, func(l hlinux.Link) bool { return l.Name == name })
 	if i < 0 {
-		return fmt.Errorf("link %s not found", name)
+		return fmt.Errorf("delete link %s: %w", name, hlinux.ErrLinkGone)
 	}
 	f.links = slices.Delete(f.links, i, i+1)
+	if peer, ok := f.peers[name]; ok {
+		f.links = slices.DeleteFunc(f.links, func(l hlinux.Link) bool { return l.Name == peer })
+	}
 	return nil
 }
 
@@ -354,4 +366,92 @@ func TestHostNet(t *testing.T) {
 			t.Errorf("nftables tables after second Down = %v, want %v", got, wantTables)
 		}
 	})
+	t.Run("LLIFE_07_PeerGone", func(t *testing.T) {
+		sc := newDownScene(t)
+		sc.net.peers = map[string]string{tag + "-host": tag + "-hp", tag + "-hp": tag + "-host"}
+		if err := sc.h.Down(t.Context()); err != nil {
+			t.Fatalf("Down: %v", err)
+		}
+		if got := sc.net.linkNames(); !slices.Equal(got, sc.otherLinks) {
+			t.Errorf("links after Down = %v, want %v", got, sc.otherLinks)
+		}
+	})
+
+	t.Run("LLIFE_07_DeleteFails", func(t *testing.T) {
+		sc := newDownScene(t)
+		stuck := tag + "-t0"
+		denied := fmt.Errorf("delete link %s: %w", stuck, os.ErrPermission)
+		sc.net.deleteErr = map[string]error{stuck: denied}
+		err := sc.h.Down(t.Context())
+		if !errors.Is(err, os.ErrPermission) {
+			t.Errorf("Down = %v, want the permission error of %s", err, stuck)
+		}
+		want := slices.Sorted(slices.Values(append(slices.Clone(sc.otherLinks), stuck)))
+		if got := sc.net.linkNames(); !slices.Equal(got, want) {
+			t.Errorf("links after Down = %v, want %v", got, want)
+		}
+		if got, _ := sc.net.Routes(0); !slices.Equal(got, sc.otherRoutes) {
+			t.Errorf("routes after Down = %v, want %v", got, sc.otherRoutes)
+		}
+		if got := sc.nft.names(); !slices.Equal(got, sc.otherTables) {
+			t.Errorf("nftables tables after Down = %v, want %v", got, sc.otherTables)
+		}
+	})
+}
+
+// downScene is a host with the profile's links, route and nftables table
+// next to those of others; the other* fields are what Down must leave.
+type downScene struct {
+	h           *hlinux.HostNet
+	net         *fakeNet
+	nft         *fakeNFT
+	otherLinks  []string // sorted
+	otherRoutes []hlinux.Route
+	otherTables []string // sorted, as fakeNFT.names
+}
+
+func newDownScene(t *testing.T) *downScene {
+	t.Helper()
+	others := []hlinux.Link{
+		{Name: "lo", Index: 1}, {Name: "eth0", Index: 2},
+		{Name: "hlabdev", Index: 4}, {Name: "hlabdev-host", Index: 5}, {Name: "hlabdev-hp", Index: 6},
+	}
+	sc := &downScene{
+		net: &fakeNet{links: append(slices.Clone(others),
+			hlinux.Link{Name: tag, Index: 10},
+			hlinux.Link{Name: tag + "-hp", Index: 11},
+			hlinux.Link{Name: tag + "-host", Index: 12},
+			hlinux.Link{Name: tag + "-t0", Index: 13},
+			hlinux.Link{Name: tag + "-t1", Index: 14},
+		)},
+		otherRoutes: []hlinux.Route{
+			{Dst: netip.MustParsePrefix("0.0.0.0/0"), Via: netip.MustParseAddr("192.168.1.1"), Link: "eth0", Protocol: 16},
+			{Dst: netip.MustParsePrefix("198.18.0.0/16"), Via: netip.MustParseAddr("198.18.0.1"), Link: "hlabdev-host", Protocol: 98},
+		},
+		nft: &fakeNFT{tables: []nftables.Table{
+			{Name: tag, Family: nftables.TableFamilyBridge},
+			{Name: "hlabdev", Family: nftables.TableFamilyBridge},
+			{Name: "filter", Family: nftables.TableFamilyIPv4},
+		}},
+	}
+	for _, l := range others {
+		sc.otherLinks = append(sc.otherLinks, l.Name)
+	}
+	slices.Sort(sc.otherLinks)
+	sc.net.routes = append(slices.Clone(sc.otherRoutes),
+		hlinux.Route{Dst: netip.MustParsePrefix("198.19.0.0/16"), Via: netip.MustParseAddr("198.19.0.1"), Link: tag + "-host", Protocol: 98},
+	)
+	for _, tb := range sc.nft.tables[1:] {
+		sc.otherTables = append(sc.otherTables, fmt.Sprintf("%d %s", tb.Family, tb.Name))
+	}
+	slices.Sort(sc.otherTables)
+	sc.h = hlinux.New(hlinux.Options{
+		Tag:        tag,
+		StateDir:   t.TempDir(),
+		Net:        sc.net,
+		Resolver:   newFakeResolver(),
+		NFT:        sc.nft,
+		ResolvConf: stubResolvConf(t),
+	})
+	return sc
 }

@@ -2857,3 +2857,76 @@ with `sudo -n /usr/bin/mount -t cifs -o credentials=<abs path>,uid=$(id -u),gid=
 /proc/mounts` for `vers=3.1.1` and your uid/gid and `ls -ln` for your uid as owner, `sudo -n umount`
 both, then delete the box and the project. Any mount error other than ENODEV, or another owner,
 refutes the claim.
+
+## E102 Wails v3.1.0 server mode serves the tray's frontend and bound services on a loopback port
+
+- Result: confirmed with limits; `go build -tags e2e,server ./cmd/hlab-tray` builds unchanged and serves `ui.Dist`, `/wails/runtime.js`, `/wails/custom.js` and `/health`; host and port come from `Options.Server` or `WAILS_SERVER_HOST`/`WAILS_SERVER_PORT` (the variables win); port 0 becomes 8080 and the bound port cannot be read, so the harness picks a free port; the default host is `localhost`, so set `127.0.0.1`; a port in use makes `Run` fail; `TrayTest.Click("Quit")` ends the process in about 0.4 s
+- Checked on: 2026-12-16, Arch/CachyOS, Wails v3.1.0, Linux only (the Windows server build compiles, never started)
+- By: experiment
+- Status: valid
+
+Repeat: build with `-tags e2e,server`, start with `WAILS_SERVER_HOST=127.0.0.1 WAILS_SERVER_PORT=<free>`,
+`curl` the paths above for 200. The host guard answers 403 for a Host header that is not localhost, an
+IP literal, the bind host or a `WebSocketOriginPatterns` entry (`wails.localhost`, `127.0.0.1.` refused);
+`/wails/runtime` takes POST only (GET 405) and refuses a foreign Origin or `Sec-Fetch-Site: cross-site`.
+
+## E103 In Wails server mode calls and events reach Playwright's Chromium, and ApplicationStarted never fires
+
+- Result: confirmed with pitfalls; `Call.ByName` reaches `bridge.Cloud`, `bridge.Service`, `bridge.Logs` and `main.TrayTest`; `app.Event.Emit` arrives over the `/wails/events` WebSocket that `custom.js` opens; every import of `/wails/runtime.js` opens another events WebSocket, so a test helper importing it makes the app receive each event twice (posting `{object:0, method:0, args:{"call-id":id, methodName:fqn, args}}` as JSON to `/wails/runtime` avoids that); `events.Common.ApplicationStarted` never fires in server mode, so a start hooked on it never runs (`ServiceStartup` does run); window, tray, menu and `Dialog.Error` calls are no-ops, `Dialog.OpenFile` returns "file dialogs not available in server mode", single instance does nothing; page and WebSocket Origin are `http://127.0.0.1:<port>`, which coder/websocket v1.8.15 matches only with the pattern `127.0.0.1:<port>` (or `127.0.0.1:*`), not bare `127.0.0.1`
+- Checked on: 2026-12-16, Arch/CachyOS, Wails v3.1.0, @playwright/test 1.65.1 Chromium, coder/websocket v1.8.15
+- By: experiment
+- Status: valid
+
+Repeat: in the server build open the page in Playwright, count deliveries of one `Emit` with and without
+an extra `import('/wails/runtime.js')`; check the tray's cloud status leaves "Checking" only when the
+cloud poller is started outside `ApplicationStarted`; open a WebSocket to the console proxy from the page
+and expect 101 with the pattern `127.0.0.1:<port>` and 403 without it.
+
+## E104 A test reads the tray's StatusNotifierItem and dbusmenu from Go on the session bus
+
+- Result: confirmed; `org.kde.StatusNotifierWatcher.RegisteredStatusNotifierItems` lists the item under the tray's unique bus name (match by `GetConnectionUnixProcessID`); `ToolTip` is `(sa(iiay)ss)` with the tooltip text in the 4th field and the label as title; `IconPixmap` is `a(iiay)` ARGB; `Id` and `Title` are the label, which defaults to "Wails" and `Id` is fixed at creation, so `SetLabel` comes before `app.Run`; dbusmenu `GetLayout(0, -1, [])` gives the labels; after `SetTooltip`/`SetIcon` return, the properties already hold the new value
+- Checked on: 2026-12-16, KDE Plasma/KWin 6.8.4 Wayland, GTK 4.24.2, godbus v5.2.4, Wails v3.1.0
+- By: experiment
+- Status: valid
+
+Repeat: run a Wails program with a system tray, read the properties above with godbus, change tooltip
+and icon and read again.
+
+## E105 Wails v3.1.0 tray on Linux: frozen menu after Update, PNG only, tooltip not refreshed by Plasma
+
+- Result: confirmed; after `menu.Update()` the items move to a GTK menu and later `SetLabel`/`SetEnabled`/`SetHidden` no longer reach dbusmenu, while `systray.SetMenu(menu)` keeps it current; `SetIcon` accepts PNG only (ICO fails "not a PNG file"), and if the first icon before `Run` is not PNG a later `SetIcon` crashes with a nil pointer in godbus `prop.set`; Wails never emits `NewToolTip` and plasmashell re-reads properties only after `NewIcon`, so a tooltip-only change stays stale on screen unless `SetIcon` follows; `SetDarkModeIcon` equals `SetIcon` on Linux; the PNG is sent at its own size, unscaled
+- Checked on: 2026-12-16, KDE Plasma 6.8.4 Wayland, Wails v3.1.0
+- By: experiment and source reading
+- Status: valid
+
+Repeat: change a menu item's label after `menu.Update()` and read `GetLayout`; call `SetIcon` with an
+ICO; change only the tooltip and watch plasmashell's `GetAll` calls with `busctl monitor`.
+
+## E106 A non-root test finds a window by title under KWin 6.8 Wayland through a KWin script
+
+- Result: confirmed; `org.kde.kwin.Scripting.loadScript(<absolute path>, <unique name>)`, then `/Scripting/Script<id>` `org.kde.kwin.Script.run`; the script reads `workspace.windowList()` (caption, pid, minimized, active, demandsAttention) and `workspace.activeWindow` and returns them with `callDBus` to an object the test exports; a relative path fails "Could not open"; unload the script and delete its file after each call; a hidden window is not listed, a minimized one is listed with `minimized: true`; `qdbus6`/`org.kde.KWin` methods cannot (they need a click or a window ID)
+- Checked on: 2026-12-16, KWin 6.8.4 Wayland
+- By: experiment
+- Status: valid
+
+Repeat: load such a script while a known window is shown, hidden and minimized, and compare the lists.
+
+## E107 Activate and "Open HLab" raise the tray window under KWin only after a Hide
+
+- Result: confirmed with a workaround; from hidden, SNI `Activate` and dbusmenu `Event(id, "clicked", ...)` show the window and make it active; a window already shown behind another only gets `demandsAttention` (focus-stealing prevention, Wails sends no xdg-activation token), and a minimized one stays minimized; calling `Hide()` before `Show(); Restore(); Focus()` when the window is visible but not focused makes it active in every case, with no delay
+- Checked on: 2026-12-16, KWin 6.8.4 Wayland, Wails v3.1.0
+- By: experiment
+- Status: valid
+
+Repeat: with the KWin script of E106 read `active` of the window after Activate from hidden, from behind
+another window and from minimized, with and without the Hide first.
+
+## E108 The tray window's Wayland app_id and icon under GTK4
+
+- Result: from source reading, not run on Plasma; the `app_id` is `g_get_prgname()`, set only by `Options.Linux.ProgramName` or `Options.Linux.ApplicationID`, otherwise the executable name `hlab-tray`; `Options.Name` and the UniqueID do not set it; under the default GTK4 build `Options.Icon` and the window icon are no-ops, so Plasma shows the HLab icon only through a `.desktop` file named after the `app_id` with `Icon=`
+- Checked on: 2026-12-16, Wails v3.1.0 source
+- By: source reading
+- Status: unverified
+
+Repeat: start the tray without a `.desktop` file and look at the task manager entry, then install a
+`.desktop` file named `<app_id>.desktop` and look again.

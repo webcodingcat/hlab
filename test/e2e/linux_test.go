@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +36,32 @@ func linuxSerialRows(t *testing.T) {
 	t.Run("LDNS-01/stopped", logged(testLDNS01Stopped))
 	t.Run("LLIFE-07", logged(testLLIFE07))
 	t.Run("LHOST-02", logged(testLHOST02))
+}
+
+// linuxUIRows registers the Linux tray rows; they run after the milestone 1
+// UI rows. LUI-03 uses the shared test build of the tray; LUI-01 starts
+// its own GUI build and stops and starts the cloud, so it runs last.
+func linuxUIRows(t *testing.T) {
+	t.Run("LUI-03", logged(testLUI03))
+	t.Run("LUI-01", logged(testLUI01))
+}
+
+// testLUI03: with "Trust CA" off, "Console" in the actions menu of the
+// shared server makes the test build hold the window "Console: <name>";
+// its page in the browser shows the screen, takes keys, and pointer moves,
+// a left click and one wheel step reach the guest's tablet. If "Trust CA"
+// is on, it is switched off for the row and on again afterwards.
+func testLUI03(t *testing.T) {
+	e, srv := sharedServer(t)
+	trustCAOff(t)
+	in := startGuestInput(t, e, srv, guestMouse, "tablet")
+	runSpec(t, "LUI-03", 5*time.Minute, []string{
+		"HLAB_E2E_PROJECT=" + e.project,
+		"HLAB_E2E_API_TOKEN=" + e.token,
+		"HLAB_E2E_SERVER_ID=" + strconv.FormatInt(srv.ID, 10),
+		"HLAB_E2E_SERVER_NAME=" + srv.Name,
+	}, e.token)
+	in.waitMouse(t, "absolute moves, left button down and up, one wheel step from the console page")
 }
 
 // linuxParallelRows registers the other Linux rows; they run in parallel
@@ -532,7 +560,7 @@ func testLHOST02(t *testing.T) {
 	restored := false
 	restore := func() error {
 		if existed {
-			return os.WriteFile(path, orig, 0o644)
+			return replaceFile(path, orig)
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -564,6 +592,7 @@ func testLHOST02(t *testing.T) {
 	if !strings.Contains(status, "servers run slower") {
 		t.Errorf("hlab cloud status with kvm = false prints no problem saying servers run slower:\n%s", status)
 	}
+	t.Run("tray", logged(testLHOST02Tray))
 
 	takeServerSlots(t, 1)
 	srv := ownServer(t, e, "lhost02")
@@ -615,7 +644,7 @@ func writeKVMSetting(path string, cur []byte, on bool) error {
 	default:
 		next = text + "\n[cloud]\n" + line + "\n"
 	}
-	return os.WriteFile(path, []byte(next), 0o644)
+	return replaceFile(path, []byte(next))
 }
 
 // restartCloud stops the cloud, waits until hlabd has ended, so the next
@@ -777,5 +806,25 @@ func testLDNS04(t *testing.T) {
 	wait("CA gone from "+linuxCABundle+" after trust off", false)
 	if r, _ := curlHost("-o", "/dev/null", url); r.ExitCode != 60 {
 		t.Errorf("curl %s on the host with trust off: exit %d, want 60 (verification failed)\n%s", url, r.ExitCode, r)
+	}
+}
+
+// testLHOST02Tray: while the cloud runs without KVM, the status line of the
+// tray's test build carries the warning.
+func testLHOST02Tray(t *testing.T) {
+	sharedTray(t)
+	const want = "without KVM, servers run slower"
+	var last string
+	if err := waitFor(2*time.Minute, 2*time.Second, func() (bool, error) {
+		var m struct {
+			Status string `json:"status"`
+		}
+		if err := json.Unmarshal(trayCall(t, "main.TrayTest.State"), &m); err != nil {
+			return false, fmt.Errorf("TrayTest.State: %w", err)
+		}
+		last = m.Status
+		return strings.Contains(m.Status, want), nil
+	}); err != nil {
+		t.Errorf("tray status line with kvm = false does not carry %q: %v; last %q", want, err, last)
 	}
 }

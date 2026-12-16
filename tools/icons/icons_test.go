@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -74,6 +75,78 @@ func TestIcons(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("LUI_01", func(t *testing.T) {
+		root := t.TempDir()
+		for _, d := range []string{"cmd/hlab-tray/icons", "cmd/hlab", "cmd/hlabd", "ui/frontend/src/assets", "docs/images"} {
+			if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := Generate(root); err != nil {
+			t.Fatalf("Generate: %v", err)
+		}
+
+		const size = 64
+		app := drawApp(size)
+		dots := map[string][]color.NRGBA{}
+		for _, state := range []string{"running", "busy", "stopped", "error"} {
+			img := readPNG(t, filepath.Join(root, "cmd", "hlab-tray", "icons", state+".png"))
+			if b := img.Bounds(); b.Dx() != size || b.Dy() != size {
+				t.Errorf("%s.png is %dx%d, want %dx%d", state, b.Dx(), b.Dy(), size, size)
+				continue
+			}
+			differs, outside := 0, image.Point{-1, -1}
+			var dot []color.NRGBA
+			for y := range size {
+				for x := range size {
+					got := img.NRGBAAt(x, y)
+					if x >= size/2 && y >= size/2 {
+						dot = append(dot, got)
+					}
+					if got == app.NRGBAAt(x, y) {
+						continue
+					}
+					differs++
+					if (x < size/2 || y < size/2) && outside.X < 0 {
+						outside = image.Pt(x, y)
+					}
+				}
+			}
+			if differs == 0 {
+				t.Errorf("%s.png equals the app icon at %d px: no status dot", state, size)
+			}
+			if outside.X >= 0 {
+				t.Errorf("%s.png differs from the app icon at %v, outside the lower-right quarter", state, outside)
+			}
+			dots[state] = dot
+		}
+		states := slices.Sorted(maps.Keys(dots))
+		for i, a := range states {
+			for _, b := range states[i+1:] {
+				if slices.Equal(dots[a], dots[b]) {
+					t.Errorf("%s.png and %s.png have the same status dot", a, b)
+				}
+			}
+		}
+	})
+}
+
+// readPNG decodes a PNG file into NRGBA pixels.
+func readPNG(t *testing.T, path string) *image.NRGBA {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	if !bytes.HasPrefix(data, []byte("\x89PNG")) {
+		t.Fatalf("%s is not a PNG file", path)
+	}
+	img, err := decodeFrame(data)
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return img
 }
 
 // sizes lists the frame sizes of an icon, ascending.
