@@ -606,24 +606,24 @@ What the target vision in IDEA.md will need, not built yet.
 | PLAT-02 | 38 |  |
 | PLAT-03 | 31 | x |
 | LHOST-01 | 32 | x |
-| LHOST-02 | 33 |  |
+| LHOST-02 | 33 | x |
 | LHOST-03 | 32 | x |
 | LHOST-04 | 32 | x |
 | LHOST-05 | 32 | x |
-| LHOST-06 | 33 |  |
+| LHOST-06 | 33 | x |
 | LHOST-07 | 34 |  |
 | LHOST-08 | 35 |  |
 | LHOST-09 | 34 |  |
 | LHOST-10 | 35 |  |
-| LHOST-11 | 33 |  |
+| LHOST-11 | 33 | x |
 | LDNS-01 | 32 | x |
 | LDNS-02 | 34 |  |
 | LDNS-03 | 34 |  |
 | LDNS-04 | 34 |  |
 | LLIFE-01 | 37 |  |
 | LLIFE-02 | 37 |  |
-| LLIFE-03 | 33 |  |
-| LLIFE-04 | 33 |  |
+| LLIFE-03 | 33 | x |
+| LLIFE-04 | 33 | x |
 | LLIFE-05 | 37 |  |
 | LLIFE-06 | 37 |  |
 | LLIFE-07 | 32 | x |

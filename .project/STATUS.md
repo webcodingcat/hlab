@@ -7,11 +7,11 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: 33 resumed on branch `wcc/phase-33` (2026-12-16): plans 33-01 to 33-08 merged there; Q30 answered with legacy BIOS for every VM on Linux, hcloud context `HLab` exists; previous: 32 done and merged into `wcc/milestone-2` (2026-12-15)
+- Phase: 33 done and merged into `wcc/milestone-2` (2026-12-16) on the Linux machine; `task build`, `task test`, `task lint` and every Linux end-to-end row green (`task e2e -- -v`, 2011 s); the Windows end-to-end rows did not run, and phase 33 changed shared code (servers, cloud, actions, images/rescue base `rescue-v3`, e2e harness), so the next Windows run checks them
 - Base branch: wcc/milestone-2
-- Last done: 32 On Linux, hlab cloud start boots the appliance under QEMU with its own bridge, TAP ports and systemd-resolved names, servers created with the hcloud CLI boot, resolve and reach the internet while staying isolated from each other, and hlab cloud stop removes every interface, route and resolver entry again; task e2e runs the Linux rows without root.
+- Last done: 33 On Linux, servers boot with legacy BIOS like Hetzner's, and every server action, image, ISO, rescue, volume, resize, snapshot and backup works as on Windows; stopping the cloud saves the servers and starting resumes them (a state that cannot be loaded boots from disk and says so on the start action), and without KVM (or with [cloud] kvm = false) servers boot emulated while status, tray and window say they run slower.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: 33 Servers and disks on Linux (built on the Linux machine)
+- Next: 34 Networks, names and trust on Linux
 
 ## Open manual checks
 
