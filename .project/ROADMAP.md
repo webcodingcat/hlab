@@ -16,12 +16,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 32 Linux skeleton (LHOST-01, LHOST-03, LHOST-04, LHOST-05, LDNS-01, LLIFE-07)
 - [x] 33 Servers and disks on Linux (LHOST-02, LHOST-06, LHOST-11, LLIFE-03, LLIFE-04)
 - [x] 34 Networks, names and trust on Linux (LHOST-07, LHOST-09, LDNS-02, LDNS-03, LDNS-04)
-- [ ] 35 Console, faults, Storage Boxes and MCP on Linux. Requirements:
-      LHOST-08, LHOST-10. Depends on: 34.
-      Success criteria:
-      1. a VNC client shows a server's screen through `request_console`
-      2. every fault can be set and ended on Linux
-      3. a Storage Box works over all its protocols and mounts on the host over SMB
+- [x] 35 Console, faults, Storage Boxes and MCP on Linux (LHOST-08, LHOST-10)
 - [ ] 36 Tray on KDE Plasma. Requirements: LUI-01, LUI-02, LUI-03, LUI-04.
       Depends on: 35.
       Success criteria:

@@ -612,9 +612,9 @@ What the target vision in IDEA.md will need, not built yet.
 | LHOST-05 | 32 | x |
 | LHOST-06 | 33 | x |
 | LHOST-07 | 34 | x |
-| LHOST-08 | 35 |  |
+| LHOST-08 | 35 | x |
 | LHOST-09 | 34 | x |
-| LHOST-10 | 35 |  |
+| LHOST-10 | 35 | x |
 | LHOST-11 | 33 | x |
 | LDNS-01 | 32 | x |
 | LDNS-02 | 34 | x |
