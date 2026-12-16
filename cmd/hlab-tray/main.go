@@ -53,6 +53,7 @@ func main() {
 		StatusFile: filepath.Join(paths.State, "status.json"),
 		Interval:   pollInterval,
 		OnChange:   tray.cloudChanged,
+		Membership: hostMembership,
 	})
 	logs := bridge.NewLogs(bridge.LogsDeps{
 		Client:   client,
