@@ -126,7 +126,7 @@ tasks:
   e2e:package:
     desc: "Run the Arch package test in an Arch VM (Linux); filter with -- -run <regexp>"
     cmds:
-      - go test -tags e2e -count=1 -timeout 60m ./test/archpkg/... {{.CLI_ARGS}}
+      - go test -tags e2e -count=1 -timeout 35m ./test/archpkg/... {{.CLI_ARGS}}
 
   e2e:elevated:
     desc: "Run the elevated installer suite (administrator terminal; refuses while a release hlab is installed); filter with -- -run <regexp>"
