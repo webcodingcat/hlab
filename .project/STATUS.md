@@ -22,6 +22,7 @@ STATUS: IN_PROGRESS
 
 - LUI-04 (36): tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland
 - DOC-09 (36): documentation says what to do on Windows and on Linux for every step that differs
+- LLIFE-05 (37): shutting the Linux machine down with a running cloud follows the stop behaviour; after the reboot the cloud is stopped
 
 ## Open decisions
 
