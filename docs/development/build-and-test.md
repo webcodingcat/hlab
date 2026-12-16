@@ -204,6 +204,26 @@ single-instance ID, so your running tray stays. Run it with:
 task e2e -- -run 'TestE2E/LUI-01'
 ```
 
+### Package tests on Linux
+
+```
+task e2e:package
+task e2e:package -- -run 'TestPackage/LPKG-03'
+```
+
+These tests check the Arch package in a throwaway VM, not on your machine:
+they build two package versions with `tools/package`, boot an Arch Linux
+cloud image under QEMU (4 vCPU, 6 GiB, a 20 GiB overlay, a seed from
+`internal/cidata`), run `pacman -Syu` and install the package. The rows
+are LPKG-01 (installation), LLIFE-01 (a group member and a sudo user use
+the cloud with `hlab`), LPKG-02 (an upgrade keeps the state), LPKG-03
+(`pacman -R` with a running cloud) and LPKG-04 (after the printed delete
+command no path with "hlab" in its name remains). The test needs QEMU with
+KVM, `ssh`, `makepkg` and internet access, and no dev cloud; the Arch image
+is cached in your user cache folder (`hlab-e2e`) for 7 days. `task e2e`
+runs these tests after the dev cloud tests, so the 6 GiB VM never runs
+beside them.
+
 ### Client matrix
 
 ```
@@ -274,6 +294,22 @@ Besides the Windows jobs, the CI workflow has four Ubuntu jobs:
 `test-linux` runs `task openapi` and `task test` (with the OpenAPI
 descriptions cached in `~/.cache/hlab/openapi`, keyed on both lock files)
 and `frontend-linux` runs `task test:frontend`.
+
+## Arch package
+
+```
+task package VERSION=1.0.0
+```
+
+builds the release package `bin/hlab-1.0.0-1-x86_64.pkg.tar.zst` on Arch
+Linux or CachyOS (without `VERSION` the version is 0.0.0). `tools/package`
+builds the release-profile binaries `hlabd`, `hlab`, `hlab-tray`
+and `hlab-agent` into a staging folder and runs `makepkg --nodeps` on
+[packaging/arch](../../packaging/arch), so the build host needs `base-devel`,
+the Go and Node tools and the GTK 4 and WebKitGTK 6 development packages
+(see [Developer setup](setup.md#linux-development-machine)), but not QEMU
+at runtime. The last line, `built <path>`, names the package. `VERSION`
+must have the form `x.y.z`.
 
 ## Installers
 

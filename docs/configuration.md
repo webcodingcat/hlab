@@ -38,6 +38,13 @@ trust_ca = false
 level = "info"
 ```
 
+On Linux the file is `/etc/hlab/settings.toml` (`/etc/hlab-dev` for the
+development service), writable for the group `hlab`; the default data
+folder is `/var/lib/hlab/data` and the log is `/var/log/hlab/hlabd.log`
+(`hlab-dev` in the names of the development service). The custom catalog
+files below lie in the same config folder, and the shipped catalogs in
+`/usr/share/hlab/catalog` come with the package.
+
 An unknown key or an invalid value stops the start; the message is in the
 log `%ProgramData%\hlab-dev\logs\hlabd.log`.
 

@@ -65,7 +65,14 @@ storage box unreachable, to test how your setup copes.
 - Internet access: HLab downloads system images, ISOs and packages when it
   first needs them.
 
+On Linux, HLab runs on Arch Linux and CachyOS (x86-64) with systemd. The
+package pulls in QEMU, GTK 4, WebKitGTK 6, libx11 and polkit. `/dev/kvm`
+should be usable; without it the servers run in slow emulation. The tray
+program needs KDE Plasma (Wayland). The clients are the same as above.
+
 ## Installation
+
+### Windows
 
 Download `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt` of a release from
 <https://github.com/webcodingcat/hlab/releases> into one folder, and check
@@ -103,6 +110,47 @@ To update, run the setup program of the newer version. Projects, servers
 and settings stay. Setup closes the tray program and stops a running
 cloud, which stays stopped until you start it again. Setup refuses to
 install an older version over a newer one; uninstall first.
+
+### Linux (Arch, CachyOS)
+
+Download `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` and `SHA256SUMS.txt` of a
+release from <https://github.com/webcodingcat/hlab/releases> into one
+folder, check the package and install it:
+
+```
+sha256sum -c --ignore-missing SHA256SUMS.txt
+sudo pacman -U hlab-X.Y.Z-1-x86_64.pkg.tar.zst
+```
+
+The package installs `hlab`, `hlabd` and `hlab-tray` into `/usr/bin`, the
+systemd unit `hlabd.service`, a polkit rule, the catalogs, and the menu
+entry "HLab" for the [tray program](#the-tray-program). It creates the
+group `hlab` and the folders `/etc/hlab` (settings), `/var/lib/hlab` (state
+and data) and `/var/log/hlab` (logs). The service does not start with the
+machine; `hlab cloud start` starts it.
+
+Members of the group `hlab` use `hlab`, start and stop the cloud, and use
+the tray program without `sudo`. Add your user and log in again; the
+change reaches your session only at the next login:
+
+```
+sudo usermod -aG hlab $USER
+```
+
+Until you have done that, `hlab` says so instead of a bare error, and the
+tray program shows the same command in a banner, with the state "Not in
+group hlab" in the top bar:
+
+```
+hlab: you are not in the group hlab; run `sudo usermod -aG hlab <user>` and log in again
+```
+
+To update, install the newer package the same way. A running cloud keeps
+using the old version until it is stopped; the next start uses the new
+one. Projects, servers and settings stay.
+
+To build the package yourself from a working copy, see
+[Arch package](docs/development/build-and-test.md#arch-package).
 
 To build the setup program yourself from a working copy, see
 [Installers](docs/development/build-and-test.md#installers) in the
@@ -212,16 +260,17 @@ Closing the window only hides it. Starting `hlab-tray.exe` again shows
 the window of the tray that already runs. The tray program does not start
 with Windows.
 
-On Linux the tray program runs in KDE Plasma (Wayland). Start `hlab-tray`
-from a terminal (there is no launcher entry yet, so the program built from
-a working copy is started by hand); the icon appears in the system tray
+On Linux the tray program runs in KDE Plasma (Wayland). Start it from
+the menu entry "HLab" of the package, or run `hlab-tray` in a terminal
+(the program built from a working copy has no menu entry); the icon appears in the system tray
 with the same tooltip and menu. The window opens with the same content as
-on Windows, but Plasma places it, and for now it shows Plasma's generic
-icon instead of the HLab icon. A second start shows the window of the tray that already runs. The
+on Windows, but Plasma places it. A second start shows the window of the tray that already runs. The
 tray reads and writes the settings and the custom catalog files in
 `/etc/hlab` (`/etc/hlab-dev` for a development build) and reads the logs, so
 your user must be in the group `hlab` (`hlab-dev`); hlabd gives these
-folders to that group at every start. Other desktops are not tested.
+folders to that group at every start. A user outside the group sees the
+state "Not in group hlab" and a banner with the command that adds the
+user; after it, log in again. Other desktops are not tested.
 
 The top bar of the window holds **HLab** (back to the project list), the
 breadcrumb, the cloud state with **Start cloud** or **Stop cloud**, and
@@ -367,6 +416,8 @@ cloud again in that case.
 
 ## Uninstallation
 
+### Windows
+
 Open **Settings > Apps > Installed apps**, choose **Uninstall** at
 "HLab", and confirm the administrator prompt. The setup page that opens
 has the checkbox **Keep projects, servers and settings**, unchecked by
@@ -411,6 +462,31 @@ hlab-setup-<version>.exe /uninstall /quiet KeepData=1
 The first deletes everything as described; only `KeepData=1` keeps the
 data. Use the setup program of the installed version; Windows keeps a copy
 of it in `%ProgramData%\Package Cache`.
+
+### Linux
+
+```
+sudo pacman -R hlab
+```
+
+Before pacman removes the files, `hlabd uninstall-cleanup` stops the cloud
+(a running cloud is shut down cleanly), deletes every VM of HLab and its
+bridge, removes the host network and the names of the cloud, the HLab CA from the
+system trust store and `/run/hlab`. Removal always keeps your projects,
+servers and settings, and prints the one command that deletes them:
+
+```
+To delete the kept settings, state and logs of HLab, run:
+sudo rm -rf /etc/hlab /var/lib/hlab /var/log/hlab ~/.cache/hlab-tray ~/.local/share/hlab-tray
+```
+
+The command also names the data folder when `data_folder` in
+`settings.toml` lies outside `/var/lib/hlab`. Run it as your own user, so
+that `~` is your home; other users delete their own tray folders
+(`~/.cache/hlab-tray`, `~/.local/share/hlab-tray`). The group `hlab` stays
+on the machine, and the pacman log and the journal keep their entries. When
+a step of the cleanup fails, it names it, and the removal continues; run
+`sudo rm -rf` as printed afterwards.
 
 ## More documentation
 

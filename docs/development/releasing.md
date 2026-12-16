@@ -2,7 +2,7 @@
 
 HLab lives at <https://github.com/webcodingcat/hlab>. GitHub Actions
 checks every change to `main` and publishes a release for every version
-tag. Both workflows run on GitHub-hosted `windows-latest` runners and use
+tag. The Windows jobs run on GitHub-hosted `windows-latest` runners and use
 the tools of [Developer setup](setup.md#tools), each in the newest release
 of its major version (Go 1, Node.js 24, Task 3, golangci-lint 2, WiX 7).
 Raising a major version is a change to the workflows.
@@ -12,7 +12,7 @@ Raising a major version is a change to the workflows.
 The workflow `CI` ([.github/workflows/ci.yml](../../.github/workflows/ci.yml))
 runs on every push to `main` and to a milestone branch (`wcc/milestone-<n>`)
 and on every pull request against `main`. Its
-five jobs run in parallel:
+jobs run in parallel:
 
 | Job | Runs |
 | --- | --- |
@@ -21,8 +21,12 @@ five jobs run in parallel:
 | `lint` | `task lint` with the newest golangci-lint 2 |
 | `frontend` | `task test:frontend` |
 | `installer` | `task installer VERSION=0.0.0` with WiX 7, its licence (the Open Source Maintenance Fee EULA) accepted, and its util and bootstrapper extensions |
+| `package` | `scripts/ci-arch-package.sh 0.0.0` in an `archlinux:base-devel` container (see [The Arch package](#the-arch-package)) |
 
-The `installer` job only proves that the installers build; it keeps no
+The Linux jobs of [Build and test](build-and-test.md#ci-on-linux) run beside
+these.
+
+The `installer` and `package` jobs only prove that the installers and the package build; it keeps no
 download. The end-to-end tests (`task e2e`) and the elevated installer
 suite (`task e2e:elevated`) need Hyper-V and administrator rights and run
 only on your machine; see [Build and test](build-and-test.md).
@@ -114,14 +118,16 @@ at most 65535.
 
 The pushed tag starts the workflow `Release`
 ([.github/workflows/release.yml](../../.github/workflows/release.yml)). It
-runs no tests. It stops before building when the tag is no valid MSI
-version, then runs `task installer VERSION=X.Y.Z`, writes
-`SHA256SUMS.txt` and publishes the GitHub release `vX.Y.Z` with generated
-release notes and three files:
+runs no tests. Its job `windows` stops when the tag is no valid MSI
+version, then runs `task installer VERSION=X.Y.Z`; its job `arch` builds
+the package with `scripts/ci-arch-package.sh X.Y.Z`; the job `publish`,
+the only one with write access, writes `SHA256SUMS.txt` and publishes the
+GitHub release `vX.Y.Z` with its notes from the tag and four files:
 
 - `hlab-X.Y.Z.msi`
 - `hlab-setup-X.Y.Z.exe`
-- `SHA256SUMS.txt`, one line per installer: the lowercase SHA-256, two
+- `hlab-X.Y.Z-1-x86_64.pkg.tar.zst`
+- `SHA256SUMS.txt`, one line per file: the lowercase SHA-256, two
   spaces and the file name.
 
 Check the release and its files:
@@ -130,11 +136,12 @@ Check the release and its files:
 gh release view v0.1.0
 ```
 
-After downloading the three files into one folder, check them in WSL2 or
-Git Bash:
+After downloading the files into one folder, check them in WSL2, Git Bash
+or on Linux:
 
 ```
 > sha256sum -c SHA256SUMS.txt
+hlab-0.1.0-1-x86_64.pkg.tar.zst: OK
 hlab-0.1.0.msi: OK
 hlab-setup-0.1.0.exe: OK
 ```
@@ -145,6 +152,17 @@ signed, so Windows SmartScreen warns about the setup program.
 
 To build the installers on your own machine, see
 [Installers](build-and-test.md#installers).
+
+## The Arch package
+
+`scripts/ci-arch-package.sh <version>` is the one script that CI and the
+release use. In the container it installs the build tools (`go`, `nodejs`,
+`npm`, `go-task`, `gtk4`, `webkitgtk-6.0`, `libx11`), links `task` to
+`go-task`, and runs `task package VERSION=<version>` as the unprivileged
+user `builder`, because `makepkg` refuses to run as root. The package lands
+in `bin/`. To build it on your own machine, see
+[Arch package](build-and-test.md#arch-package); to test it, see
+[Package tests on Linux](build-and-test.md#package-tests-on-linux).
 
 ## Secret scan
 
