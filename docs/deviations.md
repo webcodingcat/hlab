@@ -309,6 +309,8 @@ differs from Windows in three points:
 - A console of a server that is off does not connect: the URL is given,
   but the connection closes until the server runs. Request a new URL after
   the start.
+- An open console closes when the server powers off or is saved, because
+  its QEMU process ends; on Windows it stays open and shows black.
 - A second `request-console` for the same server replaces the password of
   the first; connect with the newest URL and password.
 

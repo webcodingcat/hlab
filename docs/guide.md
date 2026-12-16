@@ -146,9 +146,12 @@ VNC Password: kRVjPAVG6tjB5TZ0jUdkEa6LZV0kIhFN
   so your own browser or VNC client accepts it only while the CA is
   trusted (see [Trusting the HLab CA](#trusting-the-hlab-ca)). The
   console window of the HLab window works either way.
-- The console works in any server state. While the server is off,
-  starting, stopping, saving or restoring, it shows the last picture or
-  black and the live picture returns when there is one again.
+- On Windows the console works in any server state. While the server is
+  off, starting, stopping, saving or restoring, it shows the last picture
+  or black and the live picture returns when there is one again. On Linux
+  the screen belongs to the server's QEMU process: when the server powers
+  off or is saved, that process ends and the open console closes. Request
+  a new URL after the server runs again.
 - Several consoles may be open on one server; they share keyboard and
   mouse. They close when the server is deleted or the cloud stops.
 - On Windows the picture refreshes up to 5 times a second, and each open

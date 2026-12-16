@@ -811,7 +811,14 @@ Inside `hlabd` (Go packages under `internal/`):
   - RFB 3.8: VNC Authentication, Raw encoding, DesktopSize, QEMU Extended
     Key Event; any 32-bpp true-colour pixel format; one connection per
     token.
-- Depends on: platform (`platform.Console`), the hlab CA,
+  - Dial path (Linux, phase 35): when the platform is a
+    `platform.ConsoleDialer` (`console.Config.Dial`), `Issue` dials the
+    hypervisor's own RFB server at once and returns its password; the
+    WebSocket is then relayed byte for byte without parsing RFB (see "One
+    code base"). An unused dialed connection closes when its token
+    expires, at `CloseServer` and at `Close`; a VM that is off gives a
+    token whose connection closes with "console unavailable".
+- Depends on: platform (`platform.Console` or `platform.ConsoleDialer`), the hlab CA,
   which issues the listener's certificate for `console.hetzner.internal`
   at every cloud start (`console.Service` gets it as a `tls.Certificate`).
 
@@ -1568,7 +1575,15 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   pflash drives and no firmware files of hlab's own), one
   `virtio-scsi-pci` controller, QMP on a Unix socket in the VM's
   folder (`-object monitor-qmp`, since `-mon` is deprecated), VNC on a
-  Unix socket there (`password=on`). hlabd starts the guest with `cont`.
+  Unix socket there (`vnc.sock`, `password=on`), std `VGA` at `pcie.0`
+  `addr=0x1` and `qemu-xhci` at `0x2` with a `usb-tablet` (these two PCI
+  addresses are reserved; root ports start at `0x10`). hlabd starts the
+  guest with `cont`. `DialConsole(ctx, vm) (net.Conn, password, error)`
+  (`platform.ConsoleDialer`) sets a random 8-character VNC password with
+  `set_password` (`connected: keep`) and `expire_password +60`, then
+  dials `vnc.sock`; NotFound for an unknown VM, InvalidState when it is
+  off. Powering off or saving a VM ends its QEMU process, so an open
+  console closes with it.
   Every VM boots this way, servers and hlab's own, because Hetzner's
   x86 cloud servers do (E77); no image has a boot mode of its own. Windows
   stays on Generation 2 VMs, so UEFI with Secure Boot.
@@ -1673,8 +1688,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `VMSpec` (`UserNet bool`, Linux only, MAC `02:48:4c:00:00:03`), written
   to the seed through `cidata.Interface.DHCP4` (`dhcp4` and `optional`),
   and `agentapi.Config.Uplink` carries its MAC; the agent takes the proxy
-  target from its seed as before. Until the console comes (phase 35)
-  hlabd opens no console listener on Linux. With an
+  target from its seed as before. With an
   uplink of this kind the agent masquerades the guests' traffic on it
   and drops every forwarded packet to the user network itself
   (`10.0.2.0/24`), so no guest reaches a service on the host's loopback,
