@@ -42,10 +42,12 @@ func service() int {
 		fmt.Fprintln(os.Stderr, "hlabd:", err)
 		return 1
 	}
-	// The tray reads the log and the updated catalog as a member of the
-	// profile's group; this also fixes files an older hlabd left unreadable.
+	// The tray reads the log and the updated catalog and writes the settings
+	// and own catalog files as a member of the profile's group; this also
+	// fixes files an older hlabd or another program left with other modes.
 	shareErrs := []error{
 		linux.ShareFolder(paths.Logs, 0o750, 0o640),
+		linux.ShareFolder(paths.Config, 0o775, 0o664),
 		linux.ShareFolder(filepath.Join(paths.Config, "catalog"), 0o775, 0o664),
 	}
 	var out io.Writer = os.Stderr

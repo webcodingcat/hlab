@@ -74,8 +74,8 @@ func ShareDataFolder(dir string) error {
 // ShareFolder makes dir and the files in it belong to root and the group of
 // the profile, dir with dirMode plus setgid (new files get the group) and
 // the files with fileMode, so the members of that group can read what hlabd
-// writes there (the log, the updated catalog); it also fixes what already
-// exists.
+// writes there (the log, the updated catalog) and write the config files
+// the tray writes too; it also fixes what already exists.
 func ShareFolder(dir string, dirMode, fileMode os.FileMode) error {
 	gid, err := profileGID()
 	if err != nil {
