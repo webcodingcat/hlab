@@ -62,7 +62,10 @@ crash-consistent, like the disk after a power cut; its size is that of
 the uncompressed disk file. Backups ignore the shown backup window: HLab
 makes one backup per server and day at its first hourly check of that
 day, but only while the cloud runs, and days on which it did not run get
-no backup later. Daily and manual backups share seven slots.
+no backup later. Daily and manual backups share seven slots. A command
+sent to a server while its daily backup runs waits until the backup ends
+(seconds, up to about half a minute for large disks under load) instead of
+answering `locked`.
 
 The rescue system is Debian 13 booting from a disk of its own; the
 server's disk stays `/dev/sda`, and what you write to the rescue disk is
@@ -230,7 +233,9 @@ network attachments, alias IPs, subnets and routes for the network;
 targets and services for the load balancer and its target servers;
 record changes for the zone; deleting storage box subaccounts and
 snapshots for the box, so one `tofu destroy` removes a box with all of
-them; and the firewall actions of a new server
+them; the assignment of a new floating or primary IP created with a
+server, network attachments and a server's `change_dns_ptr` beside
+actions that only queue on the server or load balancer; and the firewall actions of a new server
 for the firewall, so servers created together with one firewall all
 succeed. A waiting action shows as `running`, runs in the order sent,
 and its change appears when it succeeds. Actions that change a resource

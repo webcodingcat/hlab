@@ -105,15 +105,17 @@ action holds it.
 
 | Endpoint | Waits for actions on | Refuses |
 |---|---|---|
-| `POST /servers/{id}/actions/attach_to_network`, `POST /servers/{id}/actions/detach_from_network`, `POST /servers/{id}/actions/change_alias_ips` | the network | the server |
-| `POST /load_balancers/{id}/actions/attach_to_network`, `POST /load_balancers/{id}/actions/detach_from_network` | the network | the load balancer |
+| `POST /servers/{id}/actions/attach_to_network`, `POST /servers/{id}/actions/detach_from_network`, `POST /servers/{id}/actions/change_alias_ips` | the network and actions that only queue on the server | an action that changes the server itself |
+| `POST /load_balancers/{id}/actions/attach_to_network`, `POST /load_balancers/{id}/actions/detach_from_network` | the network and target and service actions of the load balancer | an action that changes the load balancer itself |
 | `POST /networks/{id}/actions/add_subnet`, `POST /networks/{id}/actions/delete_subnet`, `POST /networks/{id}/actions/add_route`, `POST /networks/{id}/actions/delete_route` | the network | - |
 | `POST /load_balancers/{id}/actions/add_target`, `POST /load_balancers/{id}/actions/remove_target`, `POST /load_balancers/{id}/actions/add_service`, `POST /load_balancers/{id}/actions/update_service`, `POST /load_balancers/{id}/actions/delete_service` | the load balancer and its target servers | - |
 | `POST /volumes/{id}/actions/attach`, `POST /volumes/{id}/actions/detach`, `POST /volumes` with `server` | the server | the volume |
-| `POST /floating_ips/{id}/actions/assign`, `POST /floating_ips/{id}/actions/unassign` | the server | the floating IP |
-| `POST /primary_ips/{id}/actions/assign`, `POST /primary_ips/{id}/actions/unassign` | the server | the primary IP |
+| `POST /floating_ips/{id}/actions/assign`, `POST /floating_ips/{id}/actions/unassign`, `POST /floating_ips` with `server` | the server | the floating IP |
+| `POST /primary_ips/{id}/actions/assign`, `POST /primary_ips/{id}/actions/unassign`, `POST /primary_ips` with `assignee_id` | the server | the primary IP |
 | `POST /firewalls/{id}/actions/apply_to_resources`, `POST /firewalls/{id}/actions/remove_from_resources` | the servers | the firewall |
 | `POST /servers` with `firewalls` (its firewall actions) | the firewall | - |
+| `POST /servers/{id}/actions/change_dns_ptr` | actions that only queue on the server | an action that changes the server itself |
+| any command on a server while its automatic daily backup (`create_image`) runs | the backup | - |
 | `POST /zones/{id}/rrsets`, `DELETE /zones/{id}/rrsets/{rr_name}/{rr_type}` and the RRSet actions | the zone | - |
 
 ## POST /servers
