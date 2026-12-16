@@ -184,12 +184,21 @@ project demo created
 <64-character token>
 ```
 
-Point hcloud at HLab with three environment variables (PowerShell):
+Point hcloud at HLab with three environment variables. On Windows
+(PowerShell):
 
 ```powershell
 $env:HCLOUD_ENDPOINT = "http://api.hetzner.internal/v1"
 $env:HETZNER_ENDPOINT = "http://api.hetzner.internal/hetzner/v1"
 $env:HCLOUD_TOKEN = "<the token>"
+```
+
+On Linux (bash or zsh):
+
+```bash
+export HCLOUD_ENDPOINT=http://api.hetzner.internal/v1
+export HETZNER_ENDPOINT=http://api.hetzner.internal/hetzner/v1
+export HCLOUD_TOKEN=<the token>
 ```
 
 `HCLOUD_ENDPOINT` is the Cloud API. `HETZNER_ENDPOINT` is the Hetzner API
@@ -388,6 +397,13 @@ example:
 
 ```
 > claude mcp add --transport stdio --scope user hlab -- "C:\Program Files\hlab\hlab.exe" mcp
+```
+
+On Linux the package installs `/usr/bin/hlab`; in a working copy use
+`bin/hlab`:
+
+```
+$ claude mcp add --transport stdio --scope user hlab -- /usr/bin/hlab mcp
 ```
 
 The tools and the configuration for Claude Desktop are in the

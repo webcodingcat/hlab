@@ -4,7 +4,7 @@
 the server type catalog, the HLab CA and faults; `hlab mcp` offers the same to AI
 agents as an [MCP server](#mcp-server).
 The installation puts it on `PATH`; in a working copy it is
-`bin\hlab.exe`. The examples write `hlab`.
+`bin\hlab.exe` on Windows and `bin/hlab` on Linux. The examples write `hlab`.
 
 `hlab cloud start`, `stop` and `status` work at any time. All other
 commands except `hlab logs`, `hlab version` and `hlab mcp` talk to the running cloud
@@ -490,7 +490,13 @@ Claude Code, for all your projects:
 > claude mcp add --transport stdio --scope user hlab -- "C:\Program Files\hlab\hlab.exe" mcp
 ```
 
-Claude Desktop: add the server to
+On Linux the installed package puts the binary at `/usr/bin/hlab`:
+
+```
+$ claude mcp add --transport stdio --scope user hlab -- /usr/bin/hlab mcp
+```
+
+Claude Desktop (Windows): add the server to
 `%APPDATA%\Claude\claude_desktop_config.json` and restart Claude Desktop:
 
 ```json
@@ -504,8 +510,8 @@ Claude Desktop: add the server to
 }
 ```
 
-In a working copy, use the path of `bin\hlab.exe` instead; it controls the
-dev service.
+In a working copy, use the path of `bin\hlab.exe` (Windows) or `bin/hlab`
+(Linux) instead; it controls the dev service.
 
 #### Tools
 

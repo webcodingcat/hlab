@@ -41,7 +41,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 38
-- What: Milestone 1 rows that never run on Linux skip with "Windows only: <covering Linux row>" from a map in the Linux e2e harness instead of "not on Linux yet".
+- What: Milestone 1 rows that never run on Linux skip with "Windows only; <covering Linux row> covers it on Linux" (HOST-03: "WSL2 only; ...") from a map in the Linux e2e harness instead of "not on Linux yet".
 - Why: After this phase every remaining skip is permanent and should say why.
 - Cost of change: low
 
