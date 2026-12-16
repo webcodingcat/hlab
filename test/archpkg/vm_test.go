@@ -326,7 +326,7 @@ func boot() (*vm, error) {
 	}
 	seed := filepath.Join(harness.dir, "seed.iso")
 	if err := cidata.BuildFile(cidata.Seed{
-		InstanceID: "hlab-archpkg",
+		InstanceID: "archpkg-vm",
 		UserData:   userData(strings.TrimSpace(string(pub))),
 		Interfaces: []cidata.Interface{{MAC: vmMAC, DHCP4: true}},
 		NoOnLink:   true,
