@@ -308,7 +308,7 @@ on the `start_server` action with the error `saved_state_discarded` and in
 the log.
 
 On Linux the server console is served by QEMU's own VNC server, so it
-differs from Windows in three points:
+differs from Windows in four points:
 
 - The VNC password has 8 characters, not 32, because QEMU checks only 8.
 - A console of a server that is off does not connect: the URL is given,
