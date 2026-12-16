@@ -25,6 +25,19 @@ const pollInterval = 2 * time.Second
 // logBatch is how long log lines are collected for one "logs" event.
 const logBatch = 100 * time.Millisecond
 
+// startPoll starts the cloud poll once the application runs: with the
+// ApplicationStarted event, which the server test build replaces because
+// Wails never fires it in server mode.
+var startPoll = func(app *application.App, run func()) {
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		go run()
+	})
+}
+
+// consoleOrigins are further origins the console proxy admits; only the
+// server test build sets one.
+var consoleOrigins []string
+
 func main() {
 	paths, err := hostPaths()
 	if err != nil {
@@ -59,6 +72,7 @@ func main() {
 	})
 
 	console := bridge.NewConsole(bridge.ConsoleDeps{
+		Origins: consoleOrigins,
 		CA: func(ctx context.Context) ([]byte, error) {
 			status, body, err := client.Do(ctx, http.MethodGet, "/ca.pem", nil)
 			if err != nil {
@@ -78,9 +92,7 @@ func main() {
 	tray.setup(app, cloud)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		go cloud.Run(ctx)
-	})
+	startPoll(app, func() { cloud.Run(ctx) })
 	err = app.Run()
 	cancel()
 	logs.Follow(false)

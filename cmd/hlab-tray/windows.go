@@ -22,7 +22,11 @@ type Windows struct {
 	mu      sync.Mutex
 	app     *application.App
 	windows map[consoleKey]*application.WebviewWindow
+	opened  map[consoleKey]openWindow
 }
+
+// openWindow is what the tray knows of an open console window.
+type openWindow struct{ title, url string }
 
 // consoleWindows is the window service of this process.
 var consoleWindows = &Windows{}
@@ -43,10 +47,14 @@ func (w *Windows) OpenConsole(project string, id int64, name string) error {
 	win := w.windows[key]
 	if win == nil {
 		ids := strconv.FormatInt(id, 10)
+		info := openWindow{
+			title: "Console: " + name,
+			url:   "/#/server-console/" + url.PathEscape(project) + "/" + ids,
+		}
 		win = w.app.Window.NewWithOptions(application.WebviewWindowOptions{
 			Name:   "console-" + project + "-" + ids,
-			Title:  "Console: " + name,
-			URL:    "/#/server-console/" + url.PathEscape(project) + "/" + ids,
+			Title:  info.title,
+			URL:    info.url,
 			Width:  1100,
 			Height: 800,
 		})
@@ -56,12 +64,15 @@ func (w *Windows) OpenConsole(project string, id int64, name string) error {
 			defer w.mu.Unlock()
 			if w.windows[key] == created {
 				delete(w.windows, key)
+				delete(w.opened, key)
 			}
 		})
 		if w.windows == nil {
 			w.windows = map[consoleKey]*application.WebviewWindow{}
+			w.opened = map[consoleKey]openWindow{}
 		}
 		w.windows[key] = win
+		w.opened[key] = info
 	}
 	w.mu.Unlock()
 	win.Show()
@@ -77,6 +88,7 @@ func (w *Windows) closeAll() {
 	for k, win := range w.windows {
 		open = append(open, win)
 		delete(w.windows, k)
+		delete(w.opened, k)
 	}
 	w.mu.Unlock()
 	for _, win := range open {
