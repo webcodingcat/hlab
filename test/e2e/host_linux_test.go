@@ -166,6 +166,11 @@ func rowSkipped(name string) (string, bool) {
 	if portedRows[name] {
 		return "", false
 	}
+	// A subtest of a row ("CLI-04/hcloud") runs with its ported row; only
+	// waitingRows, checked above, skip single subtests.
+	if i := strings.Index(name, "/"); i >= 0 && portedRows[name[:i]] {
+		return "", false
+	}
 	if why, ok := windowsOnlyRows[name]; ok {
 		return why, true
 	}
