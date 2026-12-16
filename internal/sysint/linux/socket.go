@@ -5,19 +5,32 @@ package linux
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"syscall"
 
 	"github.com/webcodingcat/hlab/internal/profile"
+	"github.com/webcodingcat/hlab/internal/sysint"
 )
 
 // DialManagement connects to the management socket of the current profile.
 func DialManagement(ctx context.Context) (net.Conn, error) {
+	return dialSocket(ctx, profile.Current().Socket)
+}
+
+// dialSocket connects to the socket at path; a socket that refuses the
+// caller gives an error that is sysint.ErrNotPermitted.
+func dialSocket(ctx context.Context, path string) (net.Conn, error) {
 	var d net.Dialer
-	return d.DialContext(ctx, "unix", profile.Current().Socket)
+	conn, err := d.DialContext(ctx, "unix", path)
+	if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) {
+		return nil, fmt.Errorf("%w: %w", sysint.ErrNotPermitted, err)
+	}
+	return conn, err
 }
 
 // ListenManagement listens on the management socket of the current profile,

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"os/user"
 	"path/filepath"
 
 	"github.com/webcodingcat/hlab/internal/cli"
 	"github.com/webcodingcat/hlab/internal/profile"
+	"github.com/webcodingcat/hlab/internal/sysint"
 	"github.com/webcodingcat/hlab/internal/sysint/linux"
 )
 
@@ -16,10 +18,15 @@ func host() cli.IO {
 		statusFile = filepath.Join(paths.State, "status.json")
 		logDir = paths.Logs
 	}
+	var hint string
+	if u, err := user.Current(); err == nil {
+		hint = sysint.GroupHint(profile.Current().Group, u.Username)
+	}
 	return cli.IO{
-		Dial:       linux.DialManagement,
-		Service:    linux.NewServiceControl(profile.Current().ServiceName),
-		StatusFile: statusFile,
-		LogDir:     logDir,
+		NotPermittedHint: hint,
+		Dial:             linux.DialManagement,
+		Service:          linux.NewServiceControl(profile.Current().ServiceName),
+		StatusFile:       statusFile,
+		LogDir:           logDir,
 	}
 }
