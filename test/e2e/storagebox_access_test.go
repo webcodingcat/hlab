@@ -251,7 +251,17 @@ func sftpListing(stdout string) string {
 
 // ownStorageBoxTypes is the user's own types file of the dev profile.
 func ownStorageBoxTypes() string {
-	return filepath.Join(os.Getenv("ProgramData"), "hlab-dev", "storage-box-types.custom.json")
+	return filepath.Join(filepath.Dir(settingsPath()), "storage-box-types.custom.json")
+}
+
+// replaceFile writes file through a temporary file and a rename, which needs
+// only write access to the folder (the file may belong to another user).
+func replaceFile(file string, b []byte) error {
+	tmp := file + ".e2e.tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
 }
 
 // ownTypesFile serializes the rows that add own types: each adds its own
@@ -288,7 +298,7 @@ func writeOwnTypes(drop map[string]int64, add func(types []map[string]any) []map
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(file, b, 0o600)
+	return replaceFile(file, b)
 }
 
 // addOwnStorageBoxTypes adds the given types (name and size) with
@@ -324,7 +334,7 @@ func addOwnStorageBoxTypes(t *testing.T, e *env, sizes map[string]int64, snapsho
 		case ownTypesFile.users > 0:
 			err = writeOwnTypes(sizes, nil)
 		case ownTypesFile.existed:
-			err = os.WriteFile(file, ownTypesFile.orig, 0o600)
+			err = replaceFile(file, ownTypesFile.orig)
 		default:
 			// Absent before and absent now is the restored state.
 			if err = os.Remove(file); errors.Is(err, fs.ErrNotExist) {

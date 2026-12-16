@@ -32,6 +32,8 @@ const (
 	hlabExe        = "hlab"
 	sshExe         = "ssh"
 	sshKeygenExe   = "ssh-keygen"
+	sftpExe        = "sftp"
+	scpExe         = "scp"
 	mgmtSocket     = "/run/hlab-dev/hlab.sock"
 )
 

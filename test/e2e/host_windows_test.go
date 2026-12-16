@@ -30,6 +30,8 @@ const (
 	hlabExe        = "hlab.exe"
 	sshExe         = "ssh.exe"
 	sshKeygenExe   = "ssh-keygen.exe"
+	sftpExe        = "sftp.exe"
+	scpExe         = "scp.exe"
 	// managementPipe is the management API of the dev profile.
 	managementPipe = `\\.\pipe\hlab-dev`
 )
