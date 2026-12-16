@@ -348,12 +348,16 @@ Inside `hlabd` (Go packages under `internal/`):
       ApplianceAddr netip.Addr     // 198.19.0.1
       SwitchName    string         // "hlab"
       BaseZones     []string       // "hetzner.internal", reverse zones of PublicRange
+      Agent         netip.AddrPort // the agent's management address (Linux firewall probe)
   }
   type Problem struct {
       Code    string // "range_collision", "winnat_exists", "other_instance_running", "wsl_mirrored", "wsl_virtioproxy" (also consomme), "wsl_mode_unsupported" (bridged, none), "wsl_dns_tunneling_off", "hyperv_missing"
       Message string // English, shown as is
       Fatal   bool   // true: the cloud does not start
   }
+  // Returned (wrapped) by Up for a problem found after Check; cloud.Start
+  // shows it like a fatal Check problem (status refused). Linux only so far.
+  type ProblemError struct { Problem Problem }
   type WSLInfo struct { Present bool; Mode string; DNSTunneling bool; AdapterAlias string; Subnet netip.Prefix }
   ```
 
@@ -1675,8 +1679,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   missing prerequisites (`qemu_missing`, `qemu_img_missing`,
   `kernel_feature_missing` for bridge VLAN filtering,
   TAP or nftables for bridges), all fatal, several reported together in
-  one refusal, one line each; `names_not_resolved` not fatal while only
-  the `resolved` mode exists (phase 32); `firewall_blocks`: when
+  one refusal, one line each; `firewall_blocks` (returned by `Up` as a
+  `hostnet.ProblemError`): when
   `br_netfilter` passes bridged frames to a forward chain that drops
   (ufw, firewalld, Docker), the message names the firewall and the
   command that allows traffic on the bridge (for ufw `sudo ufw route
