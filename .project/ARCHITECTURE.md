@@ -1690,7 +1690,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   else, and the per-bridge switch `nf_call_iptables` does not help
   (E60).
 - Names, behind `SetZones` and `DNSServers`, chosen at `Up` in this
-  order (`hostnet/linux/dns`, the detection is a pure function of what it
+  order (`DetectMode` in `hostnet/linux`, a pure function of the `ResolverFacts` it
   reads):
   1. `resolved`: `org.freedesktop.resolve1` answers on D-Bus and
      `/etc/resolv.conf` is its stub: `SetLinkDNS(hlab-host, 198.19.0.1)`
