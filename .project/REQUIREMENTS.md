@@ -620,22 +620,22 @@ What the target vision in IDEA.md will need, not built yet.
 | LDNS-02 | 34 | x |
 | LDNS-03 | 34 | x |
 | LDNS-04 | 34 | x |
-| LLIFE-01 | 37 |  |
-| LLIFE-02 | 37 |  |
+| LLIFE-01 | 37 | x |
+| LLIFE-02 | 37 | x |
 | LLIFE-03 | 33 | x |
 | LLIFE-04 | 33 | x |
-| LLIFE-05 | 37 |  |
-| LLIFE-06 | 37 |  |
+| LLIFE-05 | 37 | x |
+| LLIFE-06 | 37 | x |
 | LLIFE-07 | 32 | x |
 | LUI-01 | 36 | x |
 | LUI-02 | 36 | x |
 | LUI-03 | 36 | x |
 | LUI-04 | 36 | x |
-| LPKG-01 | 37 |  |
-| LPKG-02 | 37 |  |
-| LPKG-03 | 37 |  |
-| LPKG-04 | 37 |  |
-| LPKG-05 | 37 |  |
+| LPKG-01 | 37 | x |
+| LPKG-02 | 37 | x |
+| LPKG-03 | 37 | x |
+| LPKG-04 | 37 | x |
+| LPKG-05 | 37 | x |
 | LPKG-06 | 31 | x |
 | LCLI-01 | 38 |  |
 | LCLI-02 | 38 |  |

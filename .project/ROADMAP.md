@@ -18,14 +18,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 34 Networks, names and trust on Linux (LHOST-07, LHOST-09, LDNS-02, LDNS-03, LDNS-04)
 - [x] 35 Console, faults, Storage Boxes and MCP on Linux (LHOST-08, LHOST-10)
 - [x] 36 Tray on KDE Plasma (LUI-01, LUI-02, LUI-03, LUI-04)
-- [ ] 37 Package, group and removal. Requirements: LLIFE-01, LLIFE-02,
-      LLIFE-05, LLIFE-06, LPKG-01, LPKG-02, LPKG-03, LPKG-04, LPKG-05.
-      Depends on: 36.
-      Success criteria:
-      1. `task package` builds the package file; on a fresh Arch `pacman -U` installs it and a member of `hlab` starts the cloud without a password
-      2. a newer package keeps settings and state
-      3. `pacman -R` and the printed command leave nothing but the group
-      4. a CI job builds the package in an `archlinux:base-devel` container, and the release workflow contains the same step next to the Windows files
+- [x] 37 Package, group and removal (LLIFE-01, LLIFE-02, LLIFE-05, LLIFE-06, LPKG-01, LPKG-02, LPKG-03, LPKG-04, LPKG-05)
 - [ ] 38 Clients on Linux and both platforms complete. Requirements:
       LCLI-01, LCLI-02, PLAT-02. Depends on: 37.
       Success criteria:

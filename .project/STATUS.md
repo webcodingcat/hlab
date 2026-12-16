@@ -7,11 +7,11 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: 36 done and merged into `wcc/milestone-2` (2026-12-16) on the Linux machine; `task build`, `task test`, `task lint` and the phase's Linux e2e rows green (LUI-01, LUI-03, LHOST-02 with /tray, LLIFE-07 and the 12 UI rows now run on Linux); the Windows rows did not run, and phase 36 compares the console origin with its scheme on Windows too and changed the shared UI harness (runSpec, startTray, fixtures.ts), so the next Windows run checks UI-01, UI-15 and the UI rows
+- Phase: 37 done and merged into `wcc/milestone-2` (2026-12-16) on the Linux machine; `task build`, `task test`, `task lint`, all six package rows in the Arch test VM (`task e2e:package`) and LUI-01 green; the new CI `package` job and the split release workflow could not be run locally (no docker here) and are first checked by the CI run of this push; the Windows rows did not run, and phases 36 and 37 changed the shared UI harness and the tray state, so the next Windows run checks UI-01, UI-15 and the UI rows
 - Base branch: wcc/milestone-2
-- Last done: 36 On KDE Plasma the HLab icon sits in the system tray, shows the cloud's state, starts and stops the cloud and opens the window with every view and a working server console; hlabd now stops cleanly on Linux and keeps its config, catalog and log files readable for the hlab group.
+- Last done: 37 hlab now comes as an Arch package: pacman -U installs it with its dependencies and the group hlab, whose members start the cloud from hlab and the tray menu entry without a password while others get a hint how to join; pacman -R removes everything but the data and prints the one command that deletes it, and CI and the release build the package.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: 37 Package, group and removal
+- Next: 38 Clients on Linux and both platforms complete
 
 ## Open manual checks
 
