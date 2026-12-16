@@ -383,6 +383,7 @@ counterparts are listed here.
 ### Documentation (`DOC`)
 
 - DOC-09 README, guides and help texts say for every step that differs between Windows and Linux what to do on each: installation, the group `hlab`, removal, the known differences, and end-to-end tests against QEMU in the developer guide; like the other documentation rows it holds at the close of every phase, measured against what is built so far [manual]
+- DOC-10 `docs/development/release-checks.md` describes the Linux test VM of the release checks (a fresh CachyOS with KDE Plasma in Hyper-V on the Windows host, nested virtualization, no development tools), how the user sets it up, and which Linux checks run in it: installing the package, tray, window and console, shutdown with a running cloud, removal (goal 3) [manual]
 
 ## Later
 
@@ -640,3 +641,4 @@ What the target vision in IDEA.md will need, not built yet.
 | LCLI-01 | 38 |  |
 | LCLI-02 | 38 |  |
 | DOC-09 | all |  |
+| DOC-10 | 38 |  |

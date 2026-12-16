@@ -31,6 +31,14 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Manual Linux checks run in a fresh VM on the Windows host
+
+- Type: change
+- Phase: change
+- What: the manual checks of milestone 2 on Linux run in a new Hyper-V VM `release-check-linux` with a fresh CachyOS and KDE Plasma on the Windows host, not on the Linux development machine and not in a VM inside it; DOC-10 and phase 38 add the guide, with commands instead of a script, and end-to-end tests stay on the development machine.
+- Why: the user said the Linux development machine is itself a VM under Windows and wants a new VM for manual tests, as for the Windows checks.
+- Cost of change: low
+
 ## 2026-12-16 Linux: the tray treats a failed group lookup as membership
 
 - Type: decision

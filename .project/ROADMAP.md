@@ -20,11 +20,12 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 36 Tray on KDE Plasma (LUI-01, LUI-02, LUI-03, LUI-04)
 - [x] 37 Package, group and removal (LLIFE-01, LLIFE-02, LLIFE-05, LLIFE-06, LPKG-01, LPKG-02, LPKG-03, LPKG-04, LPKG-05)
 - [ ] 38 Clients on Linux and both platforms complete. Requirements:
-      LCLI-01, LCLI-02, PLAT-02. Depends on: 37.
+      LCLI-01, LCLI-02, PLAT-02, DOC-10. Depends on: 37.
       Success criteria:
       1. hcloud, OpenTofu and Ansible pass their per-resource runs and build the example environment on Linux
       2. the full `task e2e` is green on Linux
       3. the user's full `task e2e` on Windows is green
+      4. the release checks guide says how to set up the fresh Linux test VM on the Windows host and lists the manual Linux checks (LUI-04 with the window icon of the installed package, LLIFE-05, installation and removal) step by step
 
 ## Later
 

@@ -325,6 +325,17 @@ appear here, only names.
     setup EXE built on the development machine and goes through the
     manual checks as a user would (installation, console, shutdown,
     uninstallation).
+  - Linux test VM (milestone 2, DOC-10): the Linux development machine is
+    itself a Hyper-V VM on the Windows host, so the manual Linux checks run
+    in a separate new VM on that host, beside the development machine and
+    never nested in it. Hyper-V Generation 2, Secure Boot off, nested
+    virtualization on, name `release-check-linux`; a fresh CachyOS with KDE
+    Plasma 6, installed by hand with the CachyOS installer, no development
+    tools, checkpoint `fresh`. The guide gives the Hyper-V commands; there
+    is no script for it, because phases on Linux cannot run one. The user
+    installs the package built by `task package` and goes through the
+    manual checks of milestone 2 as a user would (installation, tray,
+    window and console, shutdown, removal).
 
 
 ## Repository
@@ -419,7 +430,8 @@ secrets").
   (tools, `dev-setup.ps1`), `build-and-test.md` (Taskfile targets, unit,
   e2e, elevated suite), `components.md` (overview linking to the code),
   `adding-a-resource.md` (a new resource module step by step),
-  `release-checks.md` (setting up the two test VMs and what runs in
+  `release-checks.md` (setting up the test VMs, two with Windows and from
+  milestone 2 one with Linux, and what runs in
   which, from phase 16), `releasing.md` (CI, tagging and publishing a
   release, from phase 30),
   `api-coverage.md` (every endpoint hlab serves, every endpoint or
