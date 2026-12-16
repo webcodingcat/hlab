@@ -1,4 +1,4 @@
-STATUS: BLOCKED
+STATUS: IN_PROGRESS
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -36,5 +36,4 @@ STATUS: BLOCKED
 
 ## If BLOCKED
 
-- 38-02 Ansible rows on Linux (phase 38): Ansible is not installed on the Linux development machine and installing it needs root. Action: the user runs `sudo pacman -S --needed ansible-core python-hcloud`, then `ansible-galaxy collection install 'hetzner.hcloud:==7.2.0'` (not the full `ansible` package); then phase 38 resumes with 38-02 and the full Linux `task e2e`.
-
+- none
