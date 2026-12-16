@@ -113,6 +113,11 @@ func CommandLine(d VMDef, dir string, vhost bool) []string {
 		a = append(a, "-netdev", nd,
 			"-device", "virtio-net-pci,id=dev-"+n.ID+",netdev="+n.ID+",mac="+n.MAC+",bus="+n.Port)
 	}
+	a = append(a,
+		"-device", "VGA,id=video0,bus=pcie.0,addr=0x1",
+		"-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x2",
+		"-device", "usb-tablet,id=tablet0,bus=xhci.0",
+		"-vnc", "unix:"+filepath.Join(dir, "vnc.sock")+",password=on")
 	if d.UserNet {
 		a = append(a, "-netdev", "user,id=up",
 			"-device", "virtio-net-pci,id=dev-up,netdev=up,mac="+UserNetMAC+",bus=rp7")
