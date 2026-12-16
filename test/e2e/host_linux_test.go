@@ -42,6 +42,11 @@ const (
 // skips until the phases 33 to 38 port it. The rows of linux_test.go are
 // not part of it.
 var portedRows = map[string]bool{
+	"CLI-01":                  true,
+	"CLI-02":                  true,
+	"CLI-04":                  true,
+	"CLI-05":                  true,
+	"CLI-06":                  true,
 	"CAT-03":                  true,
 	"NET-02":                  true,
 	"NET-03":                  true,
@@ -131,10 +136,30 @@ var portedRows = map[string]bool{
 	"UI-17":                   true,
 }
 
+// windowsOnlyRows run on Windows only; the reason names the Linux row that
+// covers the requirement.
+var windowsOnlyRows = map[string]string{
+	"LIFE-01": "Windows only; LLIFE-01 in test/archpkg covers it on Linux",
+	"PROJ-05": "Windows only; LLIFE-01 in test/archpkg covers it on Linux",
+	"API-01":  "Windows only; LHOST-04 (host) covers it on Linux",
+	"HOST-01": "Windows only; LHOST-04 (isolation) covers it on Linux",
+	"HOST-03": "WSL2 only; no Linux counterpart",
+	"LIFE-07": "Windows only; LLIFE-07 covers it on Linux",
+	"UI-01":   "Windows only; LUI-01 covers it on Linux",
+	"UI-15":   "Windows only; LUI-03 covers it on Linux",
+	"DNS-03":  "Windows only; LDNS-01 covers it on Linux",
+	"CERT-04": "Windows only; LDNS-04 covers it on Linux",
+	"SBOX-22": "Windows only; LHOST-10 covers it on Linux",
+	"INST-01": "Windows only; LPKG-01 in test/archpkg covers it on Linux",
+}
+
 // rowSkipped reports whether the row is skipped on this host, and why.
 func rowSkipped(name string) (string, bool) {
 	if portedRows[name] {
 		return "", false
+	}
+	if why, ok := windowsOnlyRows[name]; ok {
+		return why, true
 	}
 	return "not on Linux yet (phase 33-38)", true
 }
