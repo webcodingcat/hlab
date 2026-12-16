@@ -160,6 +160,9 @@ func (p *Platform) launch(ctx context.Context, name string, d VMDef, dir string,
 			return fail(err)
 		}
 	}
+	if err := p.applyThrottles(ctx, name, r, d.Disks); err != nil {
+		return fail(err)
+	}
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err := conn.Execute(cctx, "cont", nil, nil); err != nil {

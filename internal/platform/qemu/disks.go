@@ -152,13 +152,48 @@ func (p *Platform) Snapshot(ctx context.Context, vm, diskPath, target string) er
 	return nil
 }
 
-// SetDiskIOPS with max 0 does nothing (no limits are set on Linux yet);
-// other values are refused.
+// SetDiskIOPS limits the disk path of vm to max IOPS (0 removes the limit;
+// path "" with 0 clears every limit of the VM). A running VM gets it at
+// once; the limit is also kept for later starts and plugs.
 func (p *Platform) SetDiskIOPS(ctx context.Context, vm, path string, max int) error {
-	if max == 0 {
-		return nil
+	d, err := p.readDef("SetDiskIOPS", vm)
+	if err != nil {
+		return err
 	}
-	return errNotSupported
+	r := p.running(vm)
+	var todo []DiskDev
+	for _, k := range d.Disks {
+		if k.Path == path || (path == "" && max == 0) {
+			todo = append(todo, k)
+		}
+	}
+	if len(todo) == 0 && path != "" {
+		return perr(platform.NotFound, "SetDiskIOPS", fmt.Errorf("disk %s is not attached to %s", path, vm))
+	}
+	for _, k := range todo {
+		if r != nil {
+			if err := p.setThrottle(ctx, r, k, max); err != nil {
+				return perr(platform.Failed, "SetDiskIOPS", err)
+			}
+		}
+		p.mu.Lock()
+		if max == 0 {
+			delete(p.limits, throttleKey{vm, k.Path})
+		} else {
+			p.limits[throttleKey{vm, k.Path}] = max
+		}
+		p.mu.Unlock()
+	}
+	if path == "" {
+		p.mu.Lock()
+		for k := range p.limits {
+			if k.vm == vm {
+				delete(p.limits, k)
+			}
+		}
+		p.mu.Unlock()
+	}
+	return nil
 }
 
 // CompactDisk does nothing: qcow2 stays thin.

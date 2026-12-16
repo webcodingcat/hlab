@@ -40,6 +40,8 @@ type Platform struct {
 	run map[string]*vmRun // by VM name
 	cpu map[string]cpuMark
 
+	limits map[throttleKey]int // disk limits (IOPS) set by faults, in memory only
+
 	noKVM atomic.Bool // UseKVM(false)
 
 	tableMu sync.Mutex // one rebuild of the bridge table at a time
@@ -54,7 +56,7 @@ func New(opts Options) (*Platform, error) {
 	if opts.QEMUImg == "" {
 		opts.QEMUImg = "qemu-img"
 	}
-	p := &Platform{opts: opts, run: map[string]*vmRun{}}
+	p := &Platform{opts: opts, run: map[string]*vmRun{}, limits: map[throttleKey]int{}}
 	p.dropFirmware()
 	p.endStale()
 	return p, nil

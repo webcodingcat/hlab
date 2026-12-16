@@ -26,16 +26,16 @@ func (c *Cloud) newConsole() error {
 	if err != nil {
 		return fmt.Errorf("console certificate: %w", err)
 	}
-	pc, ok := c.plat.(platform.Console)
-	if !ok {
+	cfg := console.Config{Host: consoleHost, Cert: cert}
+	if pd, ok := c.plat.(platform.ConsoleDialer); ok {
+		cfg.Dial = pd.DialConsole
+	} else if pc, ok := c.plat.(platform.Console); ok {
+		cfg.Open = pc.OpenConsole
+	} else {
 		slog.Warn("the platform has no console; request_console is not available")
 		return nil
 	}
-	c.console = console.New(console.Config{
-		Host: consoleHost,
-		Cert: cert,
-		Open: pc.OpenConsole,
-	})
+	c.console = console.New(cfg)
 	return nil
 }
 
