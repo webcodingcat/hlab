@@ -81,7 +81,7 @@ func run(version, out string) error {
 
 	cmd := exec.Command("makepkg", "-f", "--nodeps")
 	cmd.Dir = filepath.Join(root, "packaging", "arch")
-	cmd.Env = append(os.Environ(), "PKGDEST="+out, "HLAB_VERSION="+version, "HLAB_STAGING="+staging)
+	cmd.Env = append(os.Environ(), "PKGDEST="+out, "HLAB_VERSION="+version, "HLAB_STAGING="+staging, "BUILDDIR="+filepath.Join(staging, "build"))
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("makepkg: %w", err)
