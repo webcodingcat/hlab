@@ -650,7 +650,9 @@ and in WSL2:
 curl https://www.lab.internal/
 ```
 
-`hlab ca trust off` removes it again from both. The switch is
+`hlab ca trust off` removes it again from both. On Linux the CA goes into
+the system trust store (`update-ca-trust`); browsers with their own store,
+such as Firefox and Chromium, do not use it. The switch is
 off until you turn it on, and stays on across cloud starts.
 
 The risk: the HLab CA cannot be limited to your zones, because zones may
