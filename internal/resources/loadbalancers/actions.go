@@ -49,7 +49,8 @@ func (m *Module) change(w http.ResponseWriter, req *http.Request, id int64, comm
 // on its resources: target, service and network actions. The request
 // checks f against the committed state and starts the action command on
 // the load balancer and the refs f returns; it refuses with locked only
-// when refuseLB is set and the load balancer has a running action. The work
+// when refuseLB is set and the load balancer has a running action of its own
+// (target and service actions that only queue on it are waited for). The work
 // waits its turn, applies f again to the state the earlier actions left,
 // pushes that state to the agent as pending and, at success, applies f once
 // more to the record as it is then and commits it, so GET shows the change
@@ -69,11 +70,12 @@ func (m *Module) queued(w http.ResponseWriter, req *http.Request, id int64, comm
 		if err != nil {
 			return err
 		}
-		var refuse []actions.Ref
+		resources := append([]actions.Ref{lbRef}, more...)
 		if refuseLB {
-			refuse = []actions.Ref{lbRef}
+			action, err = acts.StartAside(tx, p.ID, command, resources, []actions.Ref{lbRef})
+		} else {
+			action, err = acts.StartQueued(tx, p.ID, command, resources, nil)
 		}
-		action, err = acts.StartQueued(tx, p.ID, command, append([]actions.Ref{lbRef}, more...), refuse)
 		return err
 	})
 	if err != nil {

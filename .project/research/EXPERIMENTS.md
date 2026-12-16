@@ -2989,3 +2989,12 @@ Repeat: with the E57 rule installed, call the variants above over SSH as `u`, `o
 - Status: valid
 
 Repeat: with the cloud running, CA trusted and the tray run once, `pacman -R hlab`, `rm -rf /etc/hlab /var/lib/hlab /var/log/hlab`, then `find / \( -path /proc -o -path /sys \) -prune -o -iname '*hlab*' -print`.
+
+## E114 How long a daily backup holds a running server on Linux
+
+- Result: `create_image` type backup of a running server takes 5 to 6 s for cpx02 (20 GB) and 14 to 16 s for cpx42 (320 GB) on an idle machine; with busy servers and host disk writes up to 13.5 s and 34 s; four backups started together (as the daily job does) took 17.5 s and 32 s; a powered-off server takes 1 to 2 s. The time is the QEMU `blockdev-backup` full copy (`internal/platform/qemu/blockjob.go`) and grows with disk size (about 1 s per 30 GB) and written data (about 1 to 1.5 s per GB); the server disk capacity check limits a 512 GB host to one cpx42 plus three cpx02
+- Checked on: 2026-12-16, hlab at e9b1ef1, Linux dev cloud `hlabd-dev`
+- By: experiment
+- Status: valid
+
+Repeat: project and token via `bin/hlab`; create a server of the type, `enable_backup`, wait until its qcow2 under `/var/lib/hlab-dev/data/disks/` stops growing, then time `POST /v1/servers/{id}/actions/create_image` `{"type":"backup"}` until the action leaves `running`; load with guests looping `dd ... oflag=direct` and host `dd` loops; delete servers, project and token afterwards.

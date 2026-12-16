@@ -159,6 +159,100 @@ func testBackups(t *testing.T) {
 		runJob(t, mod, "backups")
 		waitBackups(t, env, locked, 1)
 	})
+
+	t.Run("SRV-13/command_waits", func(t *testing.T) {
+		p := newRecPlatform()
+		clk := newTestClock(time.Date(2026, 11, 18, 3, 0, 0, 0, time.UTC))
+		env, mod, _ := newImageEnv(t, p, func(d *servers.Deps) { d.Clock = clk })
+		id := createdServer(t, env, "busy-daily", nil)
+		runAction(t, env, id, "enable_backup", nil)
+
+		for _, c := range []struct{ command, actCommand, wantStatus string }{
+			{"poweroff", "stop_server", "off"},
+			{"poweron", "start_server", "running"},
+		} {
+			clk.Add(24 * time.Hour)
+			backup, release := startDailyBackup(t, p, mod, env, id)
+			powers := len(callsOf(p.Fake, "Power"))
+			resp := postAction(env, id, c.command, nil)
+			if resp.StatusCode != http.StatusCreated {
+				t.Fatalf("%s while the daily backup runs: status %d (%s), want 201", c.command, resp.StatusCode, apitest.ErrorCode(t, resp))
+			}
+			var b struct {
+				Action apitest.Action `json:"action"`
+			}
+			apitest.Decode(t, resp, &b)
+			if b.Action.Command != c.actCommand || b.Action.Status != "running" {
+				t.Errorf("%s while the daily backup runs: action %q %q, want %s running", c.command, b.Action.Command, b.Action.Status, c.actCommand)
+			}
+			if n := len(callsOf(p.Fake, "Power")); n != powers {
+				t.Errorf("%s while the daily backup runs: %d Power calls before the backup ended, want none", c.command, n-powers)
+			}
+			release()
+			if a := env.WaitAction(b.Action.ID); a.Status != "success" {
+				t.Fatalf("%s after the daily backup: action %q %+v, want success", c.command, a.Status, a.Error)
+			}
+			if a := env.GetAction(backup); a.Status != "success" {
+				t.Errorf("daily backup when %s succeeded: %q, want success", c.command, a.Status)
+			}
+			waitStatus(t, env, id, c.wantStatus)
+		}
+
+		// A manual create_image still locks the server.
+		release := block(t, p.Fake, "Snapshot")
+		_, act := startCreateImage(t, env, id, map[string]any{"type": "snapshot"})
+		wantError(t, postAction(env, id, "poweroff", nil), http.StatusLocked, "locked", "poweroff while a manual create_image runs")
+		release()
+		if a := env.WaitAction(act); a.Status != "success" {
+			t.Fatalf("manual create_image: action %q %+v, want success", a.Status, a.Error)
+		}
+	})
+}
+
+// startDailyBackup runs the module's backups job with Snapshot held, waits
+// until the job's create_image of the server reached Snapshot and returns
+// that action's ID and the release of Snapshot. The job ends by the end of
+// the test.
+func startDailyBackup(t *testing.T, p *recPlatform, mod *servers.Module, env *apitest.Env, serverID int64) (int64, func()) {
+	t.Helper()
+	var job func(context.Context)
+	for _, j := range mod.Jobs() {
+		if j.Name == "backups" {
+			job = j.Run
+		}
+	}
+	if job == nil {
+		t.Fatalf("servers module has no job %q", "backups")
+	}
+	snapshots := len(callsOf(p.Fake, "Snapshot"))
+	release := block(t, p.Fake, "Snapshot")
+	ctx, cancel := context.WithTimeout(context.Background(), apitest.ActionTimeout)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		job(ctx)
+	}()
+	t.Cleanup(func() {
+		release()
+		<-done
+		cancel()
+	})
+	deadline := time.Now().Add(apitest.ActionTimeout)
+	for len(callsOf(p.Fake, "Snapshot")) <= snapshots {
+		if time.Now().After(deadline) {
+			t.Fatalf("daily backup of server %d: no Snapshot call within %s", serverID, apitest.ActionTimeout)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for _, a := range listActions(t, env, fmt.Sprintf("/servers/%d/actions", serverID)) {
+		if a["command"] == "create_image" && a["status"] == "running" {
+			if id, ok := a["id"].(float64); ok {
+				return int64(id), release
+			}
+		}
+	}
+	t.Fatalf("daily backup of server %d: no running create_image action", serverID)
+	return 0, nil
 }
 
 // testClock is a scheduler.Clock the test moves with Add; After fires once

@@ -219,7 +219,12 @@ func (m *Module) startImage(ctx context.Context, stor *store.Store, acts *action
 			},
 			Hlab: imagesres.Internal{ProjectID: q.projectID, Path: m.imagePath(imgID), Automatic: q.automatic},
 		}
-		action, err = acts.Start(tx, q.projectID, "create_image", []actions.Ref{{ID: id, Type: refType}})
+		refs := []actions.Ref{{ID: id, Type: refType}}
+		if q.automatic {
+			action, err = acts.StartBackground(tx, q.projectID, "create_image", refs)
+		} else {
+			action, err = acts.Start(tx, q.projectID, "create_image", refs)
+		}
 		if err != nil {
 			return err
 		}

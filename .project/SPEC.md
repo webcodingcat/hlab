@@ -423,7 +423,7 @@ secrets").
   prose grouped by topic (servers, images and backups, volumes, networks
   and IPs, firewalls, DNS, load balancers and certificates, storage boxes,
   projects and server types, WSL2), saying what a user notices and what is not
-  available, without routes or endpoint lists; about 250 lines at most.
+  available, without routes or endpoint lists; about 350 lines at most.
 - D5 Help inside the program: one help text per tray view in
   `ui/frontend/src/help/<view>.md`, shown by the help button.
 - D6 Developer guide: `docs/development/`, for outside contributors: `setup.md`
