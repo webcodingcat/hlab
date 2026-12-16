@@ -1,7 +1,6 @@
 package main
 
 import (
-	"embed"
 	"errors"
 	"fmt"
 	"sync"
@@ -23,9 +22,6 @@ const (
 
 // errDisabled is returned for a click on a disabled menu item.
 var errDisabled = errors.New("the menu item is disabled")
-
-//go:embed icons/*.ico
-var iconFiles embed.FS
 
 // trayUI is the window, the tray icon and its menu.
 type trayUI struct {
@@ -89,6 +85,7 @@ func (t *trayUI) setup(app *application.App, cloud *bridge.Cloud) {
 	menu.Add(labelQuit).OnClick(onClick(fixed(labelQuit)))
 
 	systray := app.SystemTray.New()
+	systray.SetLabel("HLab")
 	systray.SetMenu(menu)
 	systray.OnClick(t.showWindow)
 
@@ -116,17 +113,11 @@ func (t *trayUI) apply(s bridge.State, emit bool) {
 	t.model = m
 	t.mu.Unlock()
 
-	if m.Icon != prev.Icon {
-		if icon, err := iconFiles.ReadFile("icons/" + m.Icon + ".ico"); err == nil {
-			t.systray.SetIcon(icon)
-		}
-	}
-	t.systray.SetTooltip(m.Tooltip)
 	t.status.SetLabel(m.Status)
 	t.item.SetLabel(m.CloudItem)
 	t.item.SetEnabled(m.CloudAction != "")
 	t.faults.SetHidden(m.Faults == 0)
-	t.menu.Update()
+	t.refresh(m, m.Icon != prev.Icon)
 	if emit {
 		t.app.Event.Emit("cloud", s)
 	}
@@ -182,6 +173,7 @@ func (t *trayUI) showWindow() {
 	if window == nil {
 		return
 	}
+	raise(window)
 	window.Show()
 	window.Restore()
 	window.Focus()
