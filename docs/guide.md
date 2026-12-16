@@ -151,8 +151,13 @@ VNC Password: kRVjPAVG6tjB5TZ0jUdkEa6LZV0kIhFN
   black and the live picture returns when there is one again.
 - Several consoles may be open on one server; they share keyboard and
   mouse. They close when the server is deleted or the cloud stops.
-- The picture refreshes up to 5 times a second. Each open console costs
-  about 0.7 CPU cores, almost all in the Hyper-V service `vmms.exe`.
+- On Windows the picture refreshes up to 5 times a second, and each open
+  console costs about 0.7 CPU cores, almost all in the Hyper-V service
+  `vmms.exe`.
+- On Linux the password has 8 characters, a console of a server that is
+  off does not connect until the server runs, and a second request for the
+  same server replaces the first password (see
+  [Linux host](deviations.md#linux-host)).
 
 ## Servers in the window
 
@@ -853,6 +858,17 @@ Map each account under its own server name, the subaccount under
 `u100011-sub1.storagebox.hetzner.internal`, not under the box's. Run
 `net use` from PowerShell or cmd, not from Git Bash, which turns the
 leading `\\` into `\` so that Windows answers `System error 67`.
+
+On Linux, install `cifs-utils` and mount the share with `mount -t cifs`
+instead of `net use`; a credentials file keeps the password off the command
+line. The module `cifs` of the running kernel must be installed, so reboot
+after a kernel update first:
+
+```
+$ printf 'username=u100011\npassword=Secret-Passw0rd\n' > ~/box.cred
+$ sudo mount -t cifs -o credentials=$HOME/box.cred,uid=$(id -u),gid=$(id -g) //u100011.storagebox.hetzner.internal/backup /mnt/box
+$ sudo umount /mnt/box
+```
 
 ### WebDAV
 

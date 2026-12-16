@@ -193,8 +193,9 @@ action holds it.
   appliance, with a certificate the HLab CA issues at every cloud start.
   The token allows one connection, started within one minute. The
   console speaks RFB 3.8 with VNC Authentication only, Raw encoding and
-  the DesktopSize pseudo-encoding, and shows the Hyper-V screen of the
-  VM; a wrong password fails the VNC handshake with a reason, and an
+  the DesktopSize pseudo-encoding, and shows the screen of the
+  VM (Hyper-V's on Windows, QEMU's VNC on Linux, where the password has 8
+  characters and a server that is off does not connect); a wrong password fails the VNC handshake with a reason, and an
   unknown, used, expired or foreign token gets HTTP 403 before the
   WebSocket upgrade.
 
