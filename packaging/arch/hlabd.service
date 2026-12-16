@@ -1,0 +1,10 @@
+[Unit]
+Description=hlab daemon
+After=network-online.target local-fs.target nss-lookup.target systemd-resolved.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+KillMode=mixed
+TimeoutStopSec=180
+ExecStart=/usr/bin/hlabd

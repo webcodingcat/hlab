@@ -2930,3 +2930,62 @@ another window and from minimized, with and without the Hide first.
 
 Repeat: start the tray without a `.desktop` file and look at the task manager entry, then install a
 `.desktop` file named `<app_id>.desktop` and look again.
+
+Machine for E109 to E113: CachyOS, kernel 7.3.9, QEMU 11.1.4 with nested
+KVM, no sudo on the host. Guest: official Arch cloud image
+(`images/latest/Arch-Linux-x86_64-cloudimg.qcow2`, kernel 7.3.8, pacman 7.1.0,
+systemd 262.2) on a qcow2 overlay, seeded by cloud-init from a FAT image
+labelled CIDATA (`mkfs.fat -C -n CIDATA seed.img 2048; mcopy -i seed.img
+user-data meta-data ::/`; no ISO tool needed), users `t` (sudo, not in hlab),
+`u` (in hlab), `o` (neither). Boot: `qemu-system-x86_64 -machine q35,accel=kvm
+-cpu host -smp 8 -m 8192 -display none -drive file=overlay.qcow2,if=virtio
+-drive file=seed.img,if=virtio,format=raw,readonly=on -netdev
+user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n0
+-serial file:serial.log`; wait for a runcmd marker on ttyS0, then SSH. hlab
+binaries built with `-X internal/profile.Name=release` (the `bin/` of
+`task build` is the dev profile) and packed with `makepkg -f --nodeps`.
+
+## E109 The Arch cloud image boots under SeaBIOS
+
+- Result: confirmed; GRUB, no `/sys/firmware/efi`, cloud-init done after about 68 s; OVMF is not needed
+- Checked on: 2026-12-16, QEMU 11.1.4
+- By: experiment
+- Status: valid
+
+Repeat: boot the image with the line above and no `-bios`/pflash drive, watch `serial.log`.
+
+## E110 `pacman -U` of a local package needs `pacman -Syu` first on a fresh image
+
+- Result: confirmed with a precondition; a plain `pacman -U` fails with a 404 on a package signature because the image's sync DB is older than the mirror; after `pacman -Syu --noconfirm` (2 s) it installs 150 dependencies (qemu-system-x86, qemu-img, gtk4, webkitgtk-6.0, libx11, polkit; 223 MiB download, 979 MiB installed) in about 35 s
+- Checked on: 2026-12-16, Arch cloud image of 2026-12-15
+- By: experiment
+- Status: valid
+
+Repeat: build a dummy package `arch=(any)` with those `depends`, copy it into the fresh VM, `sudo pacman -U --noconfirm` it, then again after `sudo pacman -Syu --noconfirm`.
+
+## E111 The release-profile cloud starts inside the Arch test VM with nested KVM
+
+- Result: confirmed; first start 5 min 23 s (appliance download 67 s, boot to agent 4 min 15 s, about 1.7 times the host), later starts about 2.5 min, stops 11 to 13 s; peak guest memory 1.4 GiB, `/` 3.4 GiB used; the image's systemd-resolved gives DNS mode `resolved` with no setup; `hlab cloud start` and `systemctl start` block until ready and hlabd extends the start timeout; suggested VM 4 GiB RAM (6 to 8 with servers), 20 GiB overlay, deadlines boot 3 min, install 3 min, first start 10 min, later start 5 min, stop 1 min
+- Checked on: 2026-12-16, hlab at 72c83a7
+- By: experiment
+- Status: valid
+
+Repeat: install the package, `usermod -aG hlab u`, as `u` run `hlab cloud start`, time it from the log, then `resolvectl query api.hetzner.internal` and a `curl` to the API with a token.
+
+## E112 Over SSH the polkit rule admits group members and refuses others at once
+
+- Result: confirmed; a member starts and stops `hlabd.service` with `hlab cloud start`, `systemctl --no-ask-password` and busctl `StartUnit`/`StopUnit` (other verbs and units denied); a non-member gets `org.freedesktop.DBus.Error.InteractiveAuthorizationRequired` within 30 to 130 ms in every variant, never `AccessDenied` and no hang; `sudo hlab cloud start` and `stop` work for a sudo user outside the group
+- Checked on: 2026-12-16, polkit 128, systemd 262.2
+- By: experiment
+- Status: valid
+
+Repeat: with the E57 rule installed, call the variants above over SSH as `u`, `o` and `t`; test a denied verb while the unit runs (`systemctl kill` on an inactive unit fails before polkit).
+
+## E113 What stays after `pacman -R` and removing the three folders
+
+- Result: with only `systemctl stop` in `pre_remove`, these remain: the trust anchor `/etc/ca-certificates/trust-source/anchors/hlab-ca.crt` and its generated copies (removing the anchor and `update-ca-trust` clears all), an empty `/run/hlab`, and the tray's `~/.cache/hlab-tray` and `~/.local/share/hlab-tray` written by WebKitGTK; nothing in the pacman cache, no resolv.conf backup, no unit state, no polkit state, no link, route, nftables table or QEMU process; the name appears only in the pacman log, the journal and the kept group in `/etc/group`
+- Checked on: 2026-12-16, hlab at 72c83a7
+- By: experiment
+- Status: valid
+
+Repeat: with the cloud running, CA trusted and the tray run once, `pacman -R hlab`, `rm -rf /etc/hlab /var/lib/hlab /var/log/hlab`, then `find / \( -path /proc -o -path /sys \) -prune -o -iname '*hlab*' -print`.

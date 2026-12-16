@@ -1,6 +1,6 @@
 # CI of hlab on Windows (build, Go unit tests, linter, frontend unit tests,
 # installer build) and on Linux (build, Go unit tests, linter, frontend unit
-# tests) on every push to main and to a milestone branch, and on every pull
+# tests, Arch package build in an archlinux container) on every push to main and to a milestone branch, and on every pull
 # request against main.
 # Tools are pinned to their major version and the newest release of it is used
 # (Go 1, Node.js 24, Task 3, golangci-lint 2, WiX 7).
@@ -257,3 +257,16 @@ jobs:
           wix extension add -g "WixToolset.BootstrapperApplications.wixext/$wix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: task installer VERSION=0.0.0
+
+  package:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # git first, so that actions/checkout makes a real clone.
+      - name: Install git
+        run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v7
+      - run: scripts/ci-arch-package.sh 0.0.0

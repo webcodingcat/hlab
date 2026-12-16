@@ -28,6 +28,8 @@
         return { tone: "warning", text: "Stopping" };
       case "refused":
         return { tone: "error", text: "Start refused" };
+      case "not_in_group":
+        return { tone: "error", text: "Not in group " + c.group };
       case "stopped":
         return c.error ? { tone: "error", text: "Stopped, start failed" } : { tone: "muted", text: "Stopped" };
       default:

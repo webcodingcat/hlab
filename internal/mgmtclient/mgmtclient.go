@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/http"
 	"sync/atomic"
+
+	"github.com/webcodingcat/hlab/internal/sysint"
 )
 
 // ErrNotRunning is a failed connection to the management API.
@@ -119,11 +121,13 @@ func (c *Client) send(ctx context.Context, method, path string, body []byte) (*h
 		req.Header.Set("Content-Type", "application/json")
 	}
 	var dialFailed atomic.Bool
+	var refused atomic.Bool
 	client := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			conn, err := c.dial(ctx)
 			if err != nil {
 				dialFailed.Store(true)
+				refused.Store(errors.Is(err, sysint.ErrNotPermitted))
 			}
 			return conn, err
 		},
@@ -131,6 +135,9 @@ func (c *Client) send(ctx context.Context, method, path string, body []byte) (*h
 	}}
 	resp, err := client.Do(req)
 	if err != nil {
+		if refused.Load() {
+			return nil, fmt.Errorf("the management socket refuses you: %w", sysint.ErrNotPermitted)
+		}
 		if dialFailed.Load() {
 			return nil, ErrNotRunning
 		}

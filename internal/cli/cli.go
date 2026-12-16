@@ -47,6 +47,9 @@ type IO struct {
 	// LogDir is the folder of hlabd.log, read by `hlab logs` while the
 	// cloud is stopped; "" reads nothing.
 	LogDir string
+	// NotPermittedHint is printed instead of an error that is
+	// sysint.ErrNotPermitted; "" prints the error.
+	NotPermittedHint string
 }
 
 // Command is one command with its flags, for the documentation.
@@ -149,7 +152,11 @@ func Run(ctx context.Context, args []string, sys IO) int {
 	c.ctx = ctx
 	c.io = sys
 	if err := cmd.run(c); err != nil {
-		_, _ = fmt.Fprintf(sys.Stderr, "hlab: %v\n", err)
+		if sys.NotPermittedHint != "" && errors.Is(err, sysint.ErrNotPermitted) {
+			_, _ = fmt.Fprintf(sys.Stderr, "hlab: %s\n", sys.NotPermittedHint)
+		} else {
+			_, _ = fmt.Fprintf(sys.Stderr, "hlab: %v\n", err)
+		}
 		if errors.As(err, new(usageError)) {
 			return exitUsage
 		}

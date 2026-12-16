@@ -14,3 +14,6 @@ var (
 func hostService() sysint.ServiceControl {
 	return windows.NewServiceControl(profile.Current().ServiceName)
 }
+
+// hostMembership is nil: every user may use the service.
+var hostMembership func() (group, user string, member bool)

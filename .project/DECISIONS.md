@@ -31,6 +31,94 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: the tray treats a failed group lookup as membership
+
+- Type: decision
+- Phase: phase 37
+- What: If `linux.InGroup` fails, the tray counts the user as a member and lets the service manager's own refusal show.
+- Why: A lookup error must not lock a member out; the service errors still name the group.
+- Cost of change: low
+
+## 2026-12-16 Linux: `tools/package` runs makepkg with `--nodeps`
+
+- Type: decision
+- Phase: phase 37
+- What: `tools/package` stages release binaries and runs makepkg with `--nodeps`, the PKGBUILD reading `HLAB_VERSION` and `HLAB_STAGING` from the environment.
+- Why: The build host and the CI container need no runtime dependencies such as qemu or webkitgtk to pack the files.
+- Cost of change: low
+
+## 2026-12-16 Linux: `hlabd uninstall-cleanup` prints the delete command, no data flag
+
+- Type: decision
+- Phase: phase 37
+- What: `pre_remove` runs the cleanup, which prints the one delete command, naming the data folder too when it lies outside `/var/lib/hlab`; `post_remove` prints nothing and the Linux cleanup has no `--delete-data`.
+- Why: Only hlabd can still read the settings during removal, and `pacman -R` always keeps the data, so no requirement needs the flag.
+- Cost of change: low
+
+## 2026-12-16 Linux: group membership counts from the process's groups
+
+- Type: decision
+- Phase: phase 37
+- What: `hlab` and the tray show the group hint on any "not permitted" error, a refused socket included, with `sudo usermod -aG <group> <user>`; the tray counts a user as member only if the group is among its process groups (root always).
+- Why: polkit sees a new member at once but the socket only after a new login (E57), so the hint must stay until then.
+- Cost of change: low
+
+## 2026-12-16 Linux: `task package` and `tools/package` build the release package
+
+- Type: decision
+- Phase: phase 37
+- What: `tools/package` builds release-profile binaries and `task package` runs `makepkg`; without VERSION the version is 0.0.0, a tagged release passes the tag's version.
+- Why: `task build` builds the dev profile, and pacman needs a numeric version.
+- Cost of change: low
+
+## 2026-12-16 Linux: package tests in `test/archpkg`, run by `task e2e:package` and after `test/e2e` in `task e2e`
+
+- Type: decision
+- Phase: phase 37
+- What: The package tests boot an Arch cloud image VM (SeaBIOS, 4 vCPU, 6 GiB, 20 GiB overlay, seed from `internal/cidata`, image cached 7 days, `pacman -Syu` before each install) and run one after the other with the dev cloud tests.
+- Why: The 6 GiB VM must not run beside the dev cloud's tests, and E109 to E111 give the setup and deadlines.
+- Cost of change: low
+
+## 2026-12-16 Linux: package tests show LLIFE-01 with `hlab` and keep data through a project
+
+- Type: decision
+- Phase: phase 37
+- What: LLIFE-01 is shown with `hlab` only, LPKG-02 checks state through the appliance and a project without a server, and LPKG-04 creates the tray's per-user folders before the removal instead of starting the tray.
+- Why: The tray uses the same service control and socket and is covered by the LUI rows; a server would need an image download inside the VM.
+- Cost of change: low
+
+## 2026-12-16 Linux: CI builds the package with one script in `archlinux:base-devel`
+
+- Type: decision
+- Phase: phase 37
+- What: `scripts/ci-arch-package.sh` builds the package as user `builder` with Arch's go and nodejs, called by `ci.yml` and by `release.yml`, which is split into windows, arch and publish jobs with one `SHA256SUMS.txt` and only publish allowed to write.
+- Why: The cgo tray needs Arch's gtk4 and webkitgtk-6.0, and one script keeps CI and release equal.
+- Cost of change: low
+
+## 2026-12-16 Linux: the tray's menu entry is "HLab" with a scalable hicolor icon
+
+- Type: decision
+- Phase: phase 37
+- What: `hlab-tray.desktop` is named "HLab", `Icon=hlab-tray`, and `app-icon.svg` is installed as the scalable hicolor icon `hlab-tray`.
+- Why: UI-SPEC names the product HLab, and Plasma takes the window icon from the desktop file named after the app_id (E108).
+- Cost of change: low
+
+## 2026-12-16 Linux: what "no file of hlab remains" covers after removal
+
+- Type: decision
+- Phase: phase 37
+- What: `hlabd uninstall-cleanup` removes the trust anchor (with `update-ca-trust`) and `/run/hlab`, the printed command also deletes the calling user's `~/.cache/hlab-tray` and `~/.local/share/hlab-tray`, and the pacman log, the journal and the kept group's line in `/etc/group` are not files of hlab.
+- Why: E113 found exactly these leftovers; system logs belong to the system, and a root scriptlet cannot reach every home folder.
+- Cost of change: low
+
+## 2026-12-16 Linux: a host shutdown stops the cloud like `hlab cloud stop`
+
+- Type: decision
+- Phase: phase 37
+- What: On Linux hlabd stops with `StopRequested` at a host shutdown too; `StopHostShutdown`, which skips halting the VMs, stays Windows only.
+- Why: Only Hyper-V saves the VMs by itself; on Linux skipping the halt would break LLIFE-05.
+- Cost of change: low
+
 ## 2026-12-16 Linux: hlabd sets group and mode of config, catalog and log folders at start
 
 - Type: decision

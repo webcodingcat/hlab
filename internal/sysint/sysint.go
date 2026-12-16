@@ -6,10 +6,21 @@ package sysint
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // ErrNotPermitted is returned when the host refuses an action to the caller.
 var ErrNotPermitted = errors.New("not permitted")
+
+// JoinCommand is the command that adds user to group.
+func JoinCommand(group, user string) string {
+	return fmt.Sprintf("sudo usermod -aG %s %s", group, user)
+}
+
+// GroupHint is what hlab and the tray say to a user outside group.
+func GroupHint(group, user string) string {
+	return fmt.Sprintf("you are not in the group %s; run `%s` and log in again", group, JoinCommand(group, user))
+}
 
 // Paths are the folders hlab uses on the host.
 type Paths struct {

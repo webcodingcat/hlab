@@ -396,6 +396,9 @@ Inside `hlabd` (Go packages under `internal/`):
   failures are notes. `internal/prereq` turns detected machine facts
   (`prereq.Facts`, read by `sysint/windows.Prerequisites`) into the ordered
   list of what is missing (`prereq.Missing`).
+  On Linux `uninstall.RunLinux(ctx, LinuxOptions)` runs the order in
+  "sysint/linux" and returns the data folder; `uninstall.DeleteCommand`
+  builds the printed delete command.
 - Depends on: platform, hostnet/windows, sysint/windows, settings.
 
 #### faults (phase 25)
@@ -723,7 +726,11 @@ Inside `hlabd` (Go packages under `internal/`):
   `GET /status`) is above zero, the item "End all faults" that calls
   `DELETE /mgmt/v1/faults` through `Cloud.EndAllFaults()` (phase 28; the
   window's `State.faults` carries the same count, 0 unless running, the last
-  count kept while the connection is lost); `bridge.Logs` with the log stream, sent as
+  count kept while the connection is lost; on Linux, while the user is not
+  in the group, `CloudDeps.Membership` reports it and the state is
+  `not_in_group` with `group` and `join_command`, the cloud item is
+  disabled and Start/Stop return the group hint without asking the
+  service manager, LLIFE-02); `bridge.Logs` with the log stream, sent as
   one `logs` event per 100 ms batch, plus `Search(query, minLevel)
   SearchResult{lines, capped}` and `Older(oldest) OlderResult{lines,
   at_start}`, which read `hlabd.log` and its rotated files directly
@@ -1750,8 +1757,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 ### sysint/linux
 
 - hlabd is a plain program: `ServiceHost.Run` is a signal loop (SIGTERM
-  and SIGINT run `stop` with `StopRequested`, or `StopHostShutdown` when
-  logind announced a shutdown), paths and names come from the profile,
+  and SIGINT run `stop` with `StopRequested`, also at a host shutdown,
+  so the stop behaviour applies; `StopHostShutdown` is Windows only),
+  paths and names come from the profile,
   and it creates its management socket itself (`/run/hlab/hlab.sock`,
   `root:<group>` 0660). When `$NOTIFY_SOCKET` is set it writes `READY=1`,
   `STOPPING=1` and, while VMs are being saved, `EXTEND_TIMEOUT_USEC`
@@ -1772,7 +1780,12 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   reports that this package supports systemd only; another init system
   brings its own implementation behind the same interface.
 - `ListenManagement`/`DialManagement`: the Unix socket above; a refused
-  dial is `ErrNotPermitted` too.
+  dial (EACCES/EPERM) is `ErrNotPermitted` too, and `mgmtclient` passes
+  it on instead of reporting the cloud as not running. The text comes
+  from `sysint.GroupHint(group, user)` and `sysint.JoinCommand(group,
+  user)` (`sudo usermod -aG <group> <user>`); `linux.InGroup()` tells
+  whether the group is among the process's groups (root always counts),
+  so the tray keeps its notice until the user logs in again.
 - Start parameters (such as the confirmation to discard state): systemd's
   `StartUnit` passes no arguments, so `ServiceControl.Start` writes them
   to `<Config>/start-params` (group-writable, 0660; the config folder is
@@ -1788,10 +1801,15 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `/run/hlab-dev/mnt` without a password, for the end-to-end test of
   LHOST-10 only. Phase 31 delivers the script; the user runs it before
   phase 32. `scripts/dev-setup.sh --remove` takes all of it away again.
-- `hlabd uninstall-cleanup` on Linux: stop the unit, restore
-  `hostnet-restore.json`, remove the trust anchor, `hostnet.Down`, end
-  and remove the profile's VMs and bridge, remove `/run/hlab`; with
-  `--delete-data` also config, state, logs and the data folder.
+- `hlabd uninstall-cleanup` on Linux: stop the unit (waiting up to
+  3 min for it to stop), `hostnet.Down` with what
+  `hostnet-restore.json` records, remove the trust anchor
+  (`update-ca-trust`), end and remove the profile's VMs and bridge, remove `/run/hlab`, then print
+  the one command that deletes the data: `sudo rm -rf /etc/hlab
+  /var/lib/hlab /var/log/hlab`, the configured data folder when it lies
+  outside `/var/lib/hlab` (quoted for the shell), and
+  `~/.cache/hlab-tray ~/.local/share/hlab-tray` of the calling user. It
+  always keeps the data (no flag).
 
 ### Tray on Linux
 
@@ -1832,7 +1850,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
 ### Package
 
 - One package `hlab`, `PKGBUILD` and `hlab.install` in `packaging/arch/`,
-  packaging the binaries `task build` made; `task package` runs
+  packaging release-profile binaries that `tools/package` builds
+  (`task build` builds the dev profile); `task package` runs
   `makepkg`. Depends on `qemu-system-x86`, `qemu-img`,
   `gtk4`, `webkitgtk-6.0`, `libx11` (Wails links it also under
   Wayland, E59), `polkit`.
@@ -1846,8 +1865,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   created by the sysusers hook after it, E58); a failing `pre_remove`
   does not stop pacman, so the cleanup reports what it could not remove
   and the printed command covers it; `pre_remove` runs `hlabd
-  uninstall-cleanup` (data kept); `post_remove` prints `sudo rm -rf
-  /etc/hlab /var/lib/hlab /var/log/hlab`. An upgrade runs neither; the
+  uninstall-cleanup` (data kept), which also prints the delete command,
+  because only it can still read the settings. An upgrade runs neither; the
   running cloud keeps its old binary until it is stopped.
 - Package tests (LPKG-01 to 04, LLIFE-01) run inside an Arch Linux VM
   that the test boots with QEMU from the official Arch cloud image, with
@@ -1862,7 +1881,10 @@ Windows and a Linux implementation (QMP and `vm.json`, netlink, the
 resolver mode). Tests of requirements that exist on one platform only
 carry that platform's build tag. Ansible runs natively. The dev service
 is `hlabd-dev.service`; the tests run as a member of `hlab-dev` without
-root rights.
+root rights. On Linux `task e2e` then runs the package tests in
+`test/archpkg` (tags `e2e && linux`, also alone as `task e2e:package`)
+one after the other with `-p 1`, so the test VM never runs beside the
+dev cloud's tests.
 
 ## Extension to the target vision
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -448,6 +449,8 @@ func TestCLI(t *testing.T) {
 		}
 	})
 
+	t.Run("LLIFE_02", testNotPermitted)
+
 	t.Run("LIFE-09", func(t *testing.T) {
 		const apiLine = `{"time":"2026-11-19T10:00:00Z","level":"INFO","msg":"served by the api","profile":"hlab-dev"}`
 		const fileLine = `{"time":"2026-11-19T11:00:00Z","level":"WARN","msg":"read from the file","vm":"hlab-dev-server-3"}`
@@ -522,6 +525,69 @@ func TestCLI(t *testing.T) {
 		}
 	})
 }
+
+// testNotPermitted checks that a call the host refuses prints the group
+// hint and that other errors keep their text (LLIFE-02).
+func testNotPermitted(t *testing.T) {
+	hint := sysint.GroupHint("hlab", "alice")
+	refusedDial := func(context.Context) (net.Conn, error) {
+		return nil, fmt.Errorf("dial unix /run/hlab/hlab.sock: %w", sysint.ErrNotPermitted)
+	}
+	refusing := func(state string) func(*cli.IO) {
+		return func(sys *cli.IO) {
+			sys.Dial = refusedDial
+			sys.Service = &refusingService{state: state, err: fmt.Errorf("polkit: %w", sysint.ErrNotPermitted)}
+			sys.NotPermittedHint = hint
+		}
+	}
+	for _, c := range []struct {
+		name string
+		with func(*cli.IO)
+		args []string
+	}{
+		{"cloud start", refusing(sysint.StateStopped), []string{"cloud", "start"}},
+		{"cloud stop", refusing(sysint.StateRunning), []string{"cloud", "stop"}},
+		{"project list", refusing(sysint.StateRunning), []string{"project", "list"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			code, _, errOut := (&hlab{}).runWith(t, c.with, c.args...)
+			if code == 0 {
+				t.Errorf("hlab %s refused: exit 0", strings.Join(c.args, " "))
+			}
+			for _, want := range []string{hint, "hlab", "sudo usermod -aG hlab alice", "log in again"} {
+				if !strings.Contains(errOut, want) {
+					t.Errorf("hlab %s refused: stderr %q does not contain %q", strings.Join(c.args, " "), errOut, want)
+				}
+			}
+		})
+	}
+
+	t.Run("other error", func(t *testing.T) {
+		const failure = "the unit hlabd.service failed to start"
+		code, _, errOut := (&hlab{dial: notRunning}).runWith(t, func(sys *cli.IO) {
+			sys.Service = &refusingService{state: sysint.StateStopped, err: errors.New(failure)}
+			sys.NotPermittedHint = hint
+		}, "cloud", "start")
+		if code == 0 {
+			t.Error("hlab cloud start with a failing start: exit 0")
+		}
+		if !strings.Contains(errOut, failure) || strings.Contains(errOut, "usermod") {
+			t.Errorf("hlab cloud start with a failing start: stderr %q, want the error %q and no group hint", errOut, failure)
+		}
+	})
+}
+
+// refusingService is a service control whose Start and Stop fail with err.
+type refusingService struct {
+	state string
+	err   error
+}
+
+func (s *refusingService) Start(context.Context, ...string) error { return s.err }
+
+func (s *refusingService) Stop(context.Context) error { return s.err }
+
+func (s *refusingService) State(context.Context) (string, error) { return s.state, nil }
 
 // notRunning dials the management pipe of a stopped cloud.
 func notRunning(context.Context) (net.Conn, error) {
