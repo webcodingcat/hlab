@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -413,4 +415,142 @@ func storageDataDisk() string {
 func diskUsage(t *testing.T, path string) int64 {
 	t.Helper()
 	return fileSize(t, path)
+}
+
+// guestMouse is the guest's pointer device name (E25).
+const guestMouse = "Microsoft Vmbus HID-compliant Mouse"
+
+// hostPing reports whether one ping from the host to ip gets an answer.
+func hostPing(ip string) bool {
+	ping := filepath.Join(os.Getenv("SystemRoot"), "System32", "PING.EXE")
+	r, _ := command(context.Background(), 30*time.Second, nil, "", ping, "-n", "1", "-w", "1000", ip)
+	return strings.Contains(strings.ToUpper(r.Stdout), "TTL=")
+}
+
+var hostRTTRe = regexp.MustCompile(`[=<](\d+)ms`)
+
+// hostPingStats is the average and mdev in ms of ten pings from the host.
+func hostPingStats(t *testing.T, ip string) pingStats {
+	t.Helper()
+	ping := filepath.Join(os.Getenv("SystemRoot"), "System32", "PING.EXE")
+	r, err := command(context.Background(), time.Minute, nil, "", ping, "-n", "10", "-w", "2000", ip)
+	var times []float64
+	for _, line := range strings.Split(r.Stdout, "\n") {
+		if !strings.Contains(strings.ToUpper(line), "TTL=") {
+			continue
+		}
+		if m := hostRTTRe.FindStringSubmatch(line); m != nil {
+			v, _ := strconv.ParseFloat(m[1], 64)
+			times = append(times, v)
+		}
+	}
+	if err != nil || len(times) < 8 {
+		t.Fatalf("ping %s from the host: %v, %d answers\n%s", ip, err, len(times), r)
+	}
+	var sum, sq float64
+	for _, v := range times {
+		sum += v
+		sq += v * v
+	}
+	avg := sum / float64(len(times))
+	return pingStats{avg, math.Sqrt(math.Max(0, sq/float64(len(times))-avg*avg))}
+}
+
+// vmDrives reads the hard disk drives of a VM.
+func vmDrives(name string) ([]vmDrive, error) {
+	var drives []vmDrive
+	script := fmt.Sprintf(`ConvertTo-Json -Compress -InputObject @(Get-VMHardDiskDrive -VMName '%s' | ForEach-Object { [pscustomobject]@{ Path = [string]$_.Path; ControllerNumber = [int]$_.ControllerNumber; ControllerLocation = [int]$_.ControllerLocation; MaximumIOPS = [long]$_.MaximumIOPS } })`, name)
+	err := powershellJSON(context.Background(), script, &drives)
+	return drives, err
+}
+
+// checkNoFrozenServers checks that no server VM is Paused.
+func checkNoFrozenServers(t *testing.T, f *faultFixture) {
+	t.Helper()
+	var paused []string
+	script := fmt.Sprintf(`ConvertTo-Json -Compress -InputObject @(Get-VM -Name '%s-server-*' | Where-Object { [string]$_.State -eq 'Paused' } | ForEach-Object { [string]$_.Name })`, vmPrefix)
+	if err := powershellJSON(context.Background(), script, &paused); err != nil {
+		t.Fatal(err)
+	}
+	if len(paused) != 0 {
+		t.Errorf("server VMs Paused after stop and start: %v, want none", paused)
+	}
+	f.e.waitSSH(t, f.srv, 5*time.Minute)
+}
+
+// checkNoDiskLimits checks that no drive of the server's VM has a limit.
+func checkNoDiskLimits(t *testing.T, f *faultFixture) {
+	t.Helper()
+	drives, err := vmDrives(vmName(f.srv.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drives) == 0 {
+		t.Fatal("the server's VM has no drives")
+	}
+	for _, d := range drives {
+		if d.MaximumIOPS != 0 {
+			t.Errorf("drive %s: MaximumIOPS %d after stop and start, want 0", d.Path, d.MaximumIOPS)
+		}
+	}
+}
+
+// hostSMBReset drops the host's connections to the fault box and waits
+// until none is left.
+func hostSMBReset(t *testing.T, n *faultNetFixture) {
+	t.Helper()
+	netDelete(`\\` + n.box.Server)
+	var conns []string
+	if err := waitFor(2*time.Minute, 2*time.Second, func() (bool, error) {
+		var err error
+		conns, err = hostSMBConnections(n.boxIP)
+		return err == nil && len(conns) == 0, err
+	}); err != nil {
+		t.Fatalf("host TCP connections to %s:445 before the fault: %v (%v)", n.boxIP, conns, err)
+	}
+}
+
+// hostSMBConnections returns the host's TCP connections to ip:445 as
+// netstat lists them.
+func hostSMBConnections(ip string) ([]string, error) {
+	r, err := command(context.Background(), 30*time.Second, nil, "", "netstat", "-n", "-p", "tcp")
+	if err != nil {
+		return nil, fmt.Errorf("netstat: %v\n%s", err, r)
+	}
+	var conns []string
+	for _, l := range strings.Split(r.Stdout, "\n") {
+		if strings.Contains(l, " "+ip+":445 ") {
+			conns = append(conns, strings.TrimSpace(l))
+		}
+	}
+	return conns, nil
+}
+
+// hostSMBAccess returns the host's SMB access to the fault box: blocked
+// returns nil when the port answers, works maps the share with net use.
+func hostSMBAccess(t *testing.T, n *faultNetFixture) (blocked, works func() error) {
+	t.Helper()
+	box := n.box
+	unc := `\\` + box.Server + `\backup`
+	t.Cleanup(func() { netDelete(unc) })
+	blocked = func() error {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(n.boxIP, "445"), 3*time.Second)
+		if err != nil {
+			return err
+		}
+		_ = conn.Close()
+		return nil
+	}
+	works = func() error {
+		var last error
+		if err := waitFor(2*time.Minute, 5*time.Second, func() (bool, error) {
+			_, last = hostNet(box.Password, "use", unc, box.Password, "/user:"+box.Username, "/persistent:no")
+			return last == nil, nil
+		}); err != nil {
+			return fmt.Errorf("net use %s: %v (last: %v)", unc, err, last)
+		}
+		netDelete(unc)
+		return nil
+	}
+	return blocked, works
 }
