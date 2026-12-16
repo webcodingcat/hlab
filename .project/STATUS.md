@@ -7,9 +7,9 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: 38 done and merged into `wcc/milestone-2` (2026-12-16); milestone 2 built and tagged `wcc-milestone-2`. Full Linux `task e2e` on 81476c3: 269 PASS, 12 Windows-only skips, `CLI-04/tofu` failed once with 423 `locked` under full load and passed three times alone (backlog). The Windows run is the manual check PLAT-02; it also covers UI-01, UI-15 and the UI rows changed by phases 36 and 37
+- Phase: B5 done and merged into `wcc/milestone-2` (2026-12-16); milestone 2 built and tagged `wcc-milestone-2`. Full Linux `task e2e` on a09a62e: 272 PASS, 12 Windows-only skips, 0 failures (71 min). The Windows run is the manual check PLAT-02; it also covers UI-01, UI-15 and the UI rows changed by phases 36 and 37
 - Base branch: wcc/milestone-2
-- Last done: 38 On Linux hcloud, OpenTofu and Ansible pass every client row and build the example environment, the full task e2e runs on Linux (only the known locked flake of CLI-04/tofu under full load), and the release checks guide explains the fresh Linux test VM on the Windows host and its manual checks step by step.
+- Last done: B5 OpenTofu, Ansible and the hcloud CLI no longer fail with locked when they create or attach related resources in parallel, a command on a server waits behind its automatic daily backup instead of being refused, and the full Linux task e2e is green in one run.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
 - Next: all phases of milestone 2 are built
 
