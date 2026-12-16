@@ -31,6 +31,38 @@ in ARCHITECTURE.md or the plan.
 
 <!-- Entries follow below this line, newest first. -->
 
+## 2026-12-16 Linux: leftover UEFI files are deleted at start
+
+- Type: decision
+- Phase: phase 33
+- What: `qemu.New` deletes `<data>/firmware/` and every VM's `OVMF_VARS.fd` left by earlier versions.
+- Why: Nothing hlab wrote for UEFI should stay behind after the switch to legacy BIOS.
+- Cost of change: low
+
+## 2026-12-16 Linux: saved states from UEFI are discarded, disks need no migration
+
+- Type: decision
+- Phase: phase 33
+- What: A state saved under UEFI no longer matches the device set and is discarded through the LLIFE-04 path, the VM boots from its disk.
+- Why: Disks first booted under UEFI boot under SeaBIOS (E78), so no migration is needed.
+- Cost of change: low
+
+## 2026-12-16 Linux: no start check for SeaBIOS
+
+- Type: decision
+- Phase: phase 33
+- What: The Linux start check has no firmware check any more; SeaBIOS comes with QEMU (Arch: `seabios`, a dependency of `qemu-system-x86`).
+- Why: LHOST-03 no longer names firmware.
+- Cost of change: low
+
+## 2026-12-16 Linux: no strict boot
+
+- Type: decision
+- Phase: phase 33
+- What: QEMU runs without `-boot strict=on`, so a VM whose boot devices all fail falls through to the NIC's iPXE ROM for about 10 s.
+- Why: No requirement asks for strict boot (E81).
+- Cost of change: low
+
 ## 2026-12-16 Servers boot with legacy BIOS on Linux, Windows stays on Generation 2 (Q30)
 
 - Type: change
