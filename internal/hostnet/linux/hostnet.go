@@ -140,6 +140,9 @@ func (h *HostNet) Up(ctx context.Context, cfg hostnet.Config) error {
 	h.mu.Lock()
 	h.cfg, h.up = cfg, true
 	h.mu.Unlock()
+	if err := h.probeFirewall(ctx, cfg); err != nil {
+		return err
+	}
 	switch h.Mode(ctx) {
 	case ModeResolvconf:
 		return h.resolvconfAdd(ctx, cfg.ApplianceAddr)
