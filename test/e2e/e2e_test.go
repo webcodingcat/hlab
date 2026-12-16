@@ -88,6 +88,8 @@ func TestE2E(t *testing.T) {
 	// UI-15 opens a second tray window; it runs last of the UI rows, so the
 	// rows before it find only the main window.
 	row(t, "UI-15", testUI15)
+	// The Linux tray rows (a no-op on Windows) come after the UI rows.
+	linuxUIRows(t)
 
 	linuxParallelRows(t)
 	row(t, "PROJ-05", parallel(testPROJ05))

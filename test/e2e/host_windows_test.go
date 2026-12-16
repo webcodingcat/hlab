@@ -49,6 +49,7 @@ func rowSkipped(string) (string, bool) { return "", false }
 // The Linux rows do not exist on Windows.
 func linuxSerialRows(*testing.T)   {}
 func linuxParallelRows(*testing.T) {}
+func linuxUIRows(*testing.T)       {}
 
 // hostCheckUser refuses elevated rights.
 func hostCheckUser() error {
