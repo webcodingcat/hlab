@@ -1806,9 +1806,10 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `hostnet-restore.json` records, remove the trust anchor
   (`update-ca-trust`), end and remove the profile's VMs and bridge, remove `/run/hlab`, then print
   the one command that deletes the data: `sudo rm -rf /etc/hlab
-  /var/lib/hlab /var/log/hlab` plus the configured data folder when it
-  lies outside `/var/lib/hlab`, then `rm -rf ~/.cache/hlab-tray
-  ~/.local/share/hlab-tray`. It always keeps the data (no flag).
+  /var/lib/hlab /var/log/hlab`, the configured data folder when it lies
+  outside `/var/lib/hlab` (quoted for the shell), and
+  `~/.cache/hlab-tray ~/.local/share/hlab-tray` of the calling user. It
+  always keeps the data (no flag).
 
 ### Tray on Linux
 
