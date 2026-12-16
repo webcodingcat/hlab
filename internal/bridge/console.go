@@ -24,14 +24,14 @@ const consoleUnused = time.Minute
 // consoleDialTimeout bounds fetching the CA and dialing the console.
 const consoleDialTimeout = 30 * time.Second
 
-// consoleOrigin is the origin of the tray's pages on Windows (E22).
-const consoleOrigin = "wails.localhost"
-
 // ConsoleDeps are the parts Console uses.
 type ConsoleDeps struct {
 	CA func(ctx context.Context) ([]byte, error) // hlab CA PEM, GET /mgmt/v1/ca.pem
 	// Dial overrides the TCP dial in tests; nil = net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// Origins are extra admitted origins, as host patterns without scheme
+	// ("127.0.0.1:8123"); the server test build of the tray sets one.
+	Origins []string
 }
 
 // Console opens loopback WebSocket proxies from the console window to the
@@ -45,8 +45,8 @@ type Console struct {
 func NewConsole(d ConsoleDeps) *Console { return &Console{d: d} }
 
 // Open starts a one-connection loopback proxy and returns
-// ws://127.0.0.1:<port>/<random>; it accepts only origin wails.localhost
-// and dials wssURL trusting only the hlab CA, ServerName from the URL.
+// ws://127.0.0.1:<port>/<random>; it accepts only origin ConsoleOrigin
+// and ConsoleDeps.Origins and dials wssURL trusting only the hlab CA, ServerName from the URL.
 // The listener closes after its connection or after a minute unused.
 func (c *Console) Open(wssURL string) (string, error) {
 	u, err := url.Parse(wssURL)
@@ -74,11 +74,12 @@ func (c *Console) Open(wssURL string) (string, error) {
 		return "", err
 	}
 	p := &consoleProxy{
-		ln:     ln,
-		path:   path,
-		wssURL: wssURL,
-		tls:    &tls.Config{RootCAs: pool, ServerName: u.Hostname(), MinVersion: tls.VersionTLS12},
-		dial:   c.d.Dial,
+		ln:      ln,
+		path:    path,
+		wssURL:  wssURL,
+		tls:     &tls.Config{RootCAs: pool, ServerName: u.Hostname(), MinVersion: tls.VersionTLS12},
+		dial:    c.d.Dial,
+		origins: append([]string{ConsoleOrigin}, c.d.Origins...),
 	}
 	p.timer = time.AfterFunc(consoleUnused, p.closeListener)
 	srv := &http.Server{Handler: p, ReadHeaderTimeout: consoleDialTimeout}
@@ -88,12 +89,13 @@ func (c *Console) Open(wssURL string) (string, error) {
 
 // consoleProxy serves one WebSocket connection and relays it to wssURL.
 type consoleProxy struct {
-	ln     net.Listener
-	path   string
-	wssURL string
-	tls    *tls.Config
-	dial   func(ctx context.Context, network, addr string) (net.Conn, error)
-	timer  *time.Timer
+	ln      net.Listener
+	path    string
+	wssURL  string
+	tls     *tls.Config
+	dial    func(ctx context.Context, network, addr string) (net.Conn, error)
+	timer   *time.Timer
+	origins []string
 
 	mu   sync.Mutex
 	used bool
@@ -113,7 +115,7 @@ func (p *consoleProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "used", http.StatusGone)
 		return
 	}
-	client, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{consoleOrigin}})
+	client, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: p.origins})
 	if err != nil {
 		return // Accept has answered, a foreign origin with 403
 	}
