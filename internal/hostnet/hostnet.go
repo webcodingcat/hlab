@@ -29,11 +29,12 @@ type HostNet interface {
 
 // Config is the host side of the cloud network.
 type Config struct {
-	PublicRange   netip.Prefix // from settings
-	HostAddr      netip.Prefix // 198.19.0.2/30
-	ApplianceAddr netip.Addr   // 198.19.0.1
-	SwitchName    string       // the profile's tag
-	BaseZones     []string     // "hetzner.internal", reverse zones of PublicRange
+	PublicRange   netip.Prefix   // from settings
+	HostAddr      netip.Prefix   // 198.19.0.2/30
+	ApplianceAddr netip.Addr     // 198.19.0.1
+	SwitchName    string         // the profile's tag
+	BaseZones     []string       // "hetzner.internal", reverse zones of PublicRange
+	Agent         netip.AddrPort // the appliance's agent; Linux probes it through the bridge
 }
 
 // Problem codes reported by Check.
@@ -51,6 +52,7 @@ const (
 	ProblemQEMUMissing          = "qemu_missing"           // fatal
 	ProblemQEMUImgMissing       = "qemu_img_missing"       // fatal
 	ProblemKernelFeatureMissing = "kernel_feature_missing" // fatal, one per feature
+	ProblemFirewallBlocks       = "firewall_blocks"        // fatal, found by Up: the TCP probe through the bridge failed
 	ProblemNamesNotResolved     = "names_not_resolved"     // not fatal: no systemd-resolved
 )
 
@@ -60,6 +62,11 @@ type Problem struct {
 	Message string // English, shown as is
 	Fatal   bool   // true: the cloud does not start
 }
+
+// ProblemError is a fatal problem found after Check, returned by Up.
+type ProblemError struct{ Problem Problem }
+
+func (e *ProblemError) Error() string { return e.Problem.Code + ": " + e.Problem.Message }
 
 // WSLInfo describes the WSL2 networking of the host.
 type WSLInfo struct {
