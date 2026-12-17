@@ -3,7 +3,8 @@
   import Button from "../lib/Button.svelte";
   import StatusPill from "../lib/StatusPill.svelte";
   import { api } from "../lib/api";
-  import { openConsoleProxy } from "../lib/bridge";
+  import { clipboardText, openConsoleProxy } from "../lib/bridge";
+  import { pasteKeys, typeKeys, PASTE_EVENT_DELAY_MS } from "../lib/pasteKeys";
 
   // The console window of one server: its screen through noVNC, scaled to
   // the window. Each connection asks for a new console URL, opens the
@@ -18,6 +19,36 @@
   let rfb: RFB | undefined;
   // attempt numbers the connections; events of an older one are ignored.
   let attempt = 0;
+
+  let pasting = $state(false);
+  let note = $state("");
+
+  async function paste() {
+    const r = rfb;
+    if (!r || pasting) return;
+    pasting = true;
+    note = "";
+    try {
+      const text = await clipboardText();
+      if (text === "") {
+        note = "The clipboard holds no text";
+        return;
+      }
+      const plan = pasteKeys(text, r._remoteCapsLock);
+      if (plan.skipped.length > 0) note = `Not typed (no key on a US keyboard): ${plan.skipped.join(" ")}`;
+      await typeKeys(
+        plan.events,
+        (e) => r.sendKey(e.keysym, e.code, e.down),
+        () => phase === "connected" && rfb === r,
+        (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        PASTE_EVENT_DELAY_MS,
+      );
+    } catch (err) {
+      note = err instanceof Error ? err.message : String(err);
+    } finally {
+      pasting = false;
+    }
+  }
 
   const pill = $derived(
     phase === "connected"
@@ -82,10 +113,13 @@
   <header>
     <StatusPill tone={pill.tone} text={pill.text} />
     {#if phase === "disconnected" && reason}<span class="reason">{reason}</span>{/if}
+    {#if note}<span class="reason">{note}</span>{/if}
     <span class="spacer"></span>
     {#if phase === "disconnected"}
       <Button variant="primary" onclick={() => screen && connect(screen)}>Reconnect</Button>
     {/if}
+    <span class="hint">The server expects a US keyboard</span>
+    <Button disabled={phase !== "connected" || pasting} onclick={paste}>{pasting ? "Pasting…" : "Paste text"}</Button>
     <Button disabled={phase !== "connected"} onclick={() => rfb?.sendCtrlAltDel()}>Send Ctrl+Alt+Del</Button>
   </header>
   <div class="screen" bind:this={screen}></div>
@@ -109,6 +143,10 @@
     color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hint {
+    color: var(--muted);
     white-space: nowrap;
   }
   .spacer {
