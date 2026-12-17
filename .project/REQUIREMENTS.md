@@ -358,6 +358,7 @@ counterparts are listed here.
 - LLIFE-05 shutting the Linux machine down with a running cloud follows the stop behaviour; after the reboot the cloud is stopped (goal 3) [manual]
 - LLIFE-06 the cloud never starts with the Linux machine (goal 3) [none]
 - LLIFE-07 on Linux stopping the cloud removes the network interfaces, routes, DNS entries and firewall rules it added; starting adds them again (goal 4) [e2e]
+- LIFE-11 on Windows and Linux `hlab cloud start` prints each step of the start as it happens, downloads with their progress, and ends when the cloud runs (exit code 0) or the start fails or is refused (exit code 1, with the reason); Ctrl+C ends only the display and the cloud goes on starting (goal 3) [unit]
 
 ### Tray on Linux (`LUI`)
 
@@ -365,6 +366,7 @@ counterparts are listed here.
 - LUI-02 every view of the tray console works against the service on Linux, checked through the same bridge the tray window uses (goal 3) [e2e]
 - LUI-03 the console window of the tray shows a server's screen on Linux and takes keyboard and mouse input (goal 2) [e2e]
 - LUI-04 tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland (goal 3) [manual]
+- UI-19 on Windows and Linux the console window's button "Paste text" types the text of the clipboard into the server as characters of a US keyboard, whatever keyboard the user has, and the window says that the server expects a US keyboard (goal 3) [e2e]
 
 ### Linux package (`LPKG`)
 
@@ -628,10 +630,12 @@ What the target vision in IDEA.md will need, not built yet.
 | LLIFE-05 | 37 | x |
 | LLIFE-06 | 37 | x |
 | LLIFE-07 | 32 | x |
+| LIFE-11 | F2 |  |
 | LUI-01 | 36 | x |
 | LUI-02 | 36 | x |
 | LUI-03 | 36 | x |
 | LUI-04 | 36 | x |
+| UI-19 | F2 |  |
 | LPKG-01 | 37 | x |
 | LPKG-02 | 37 | x |
 | LPKG-03 | 37 | x |

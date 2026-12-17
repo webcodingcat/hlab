@@ -64,8 +64,11 @@ everywhere.
 - Server console: the server's actions menu entry "Console" opens a
   separate window titled "Console: <server name>" that fills it with the
   server's screen (noVNC, scaled to the window), a top bar with the
-  connection state and a "Send Ctrl+Alt+Del" button; when the connection
-  ends the window says so and offers "Reconnect".
+  connection state, a "Paste text" button, a "Send Ctrl+Alt+Del" button
+  and the short hint that the server expects a US keyboard; "Paste text"
+  types the clipboard's text into the server as characters of a US
+  keyboard and is disabled while not connected; when the connection ends
+  the window says so and offers "Reconnect".
 - Form: labelled fields in one column, inline validation message under the
   field (error colour), Hetzner's field error messages from `details.fields`
   shown under the matching field; submit button at the bottom right.

@@ -650,6 +650,14 @@ Inside `hlabd` (Go packages under `internal/`):
   is stopped, except `logs`, which then reads the log files, and `version`.
   `logs` uses `GET /mgmt/v1/logs[?follow=1]`: the last 1000 lines over the
   rotated files as NDJSON, with `follow` streamed until the client leaves.
+- `cloud start` (LIFE-11): `ServiceControl.Start` returns once the service
+  manager accepted the request, on both platforms; the command then shows
+  the steps hlabd reports until the cloud runs or the start ends with an
+  error. On a terminal a download's progress updates in place, otherwise
+  each step is one line; with `--output json` the steps go to stderr and
+  stdout holds one JSON object with the final state. Ctrl+C ends only the
+  display. How hlabd hands over the steps is internal and only adds to what
+  `status.json` and the management API hold.
 - `catalog update`: the token comes from the environment variable named by
   `--hetzner-token-env`, else from a hidden prompt on a terminal; with
   neither, the command fails with exit code 2 and says how to pass it. It
