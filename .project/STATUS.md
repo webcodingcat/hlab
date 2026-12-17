@@ -23,7 +23,6 @@ STATUS: MANUAL_CHECK
 
 - LUI-04 (36): tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland
 - DOC-09 (36): documentation says what to do on Windows and on Linux for every step that differs
-- DOC-10 (38): the release checks guide sets up the fresh CachyOS test VM on the Windows host and walks through the manual Linux checks
 
 ## Open decisions
 

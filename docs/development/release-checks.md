@@ -730,8 +730,10 @@ When it is done, restart, remove the ISO (`Remove-VMDvdDrive`) and sign in.
 
 ### First boot checks
 
-The installer and the guest were not tested for these points; check each
-one before the first check run. In a terminal in the VM:
+Check each point before the first check run. A fresh CachyOS has the
+firewall on without a rule for SSH and the SSH server off, so the commands
+of these two rows are needed; leave the firewall on, as a user would have
+it. In a terminal in the VM:
 
 | Check | Command | Expected | Otherwise |
 |---|---|---|---|
@@ -788,13 +790,14 @@ should see. Run them in this order.
 - Steps:
   1. `sudo pacman -U hlab-0.0.0-1-x86_64.pkg.tar.zst`
   2. Read the text pacman prints at the end.
-  3. `hlab cloud status`
-  4. `sudo usermod -aG hlab $USER`, then log out of Plasma and in again.
+  3. `hlab cloud start`
+  4. `sudo usermod -aG hlab $USER`, then restart the VM.
   5. `id` and `hlab cloud status`
 - Expected: pacman prints "Add your user to the group hlab and log in
   again: sudo usermod -aG hlab $USER". Before step 4, `hlab` says
   `hlab: you are not in the group hlab; run `sudo usermod -aG hlab <user>`
-  and log in again`. After the new login, `id` lists `hlab` and
+  and log in again` and starts nothing (`hlab cloud status` works without
+  the group while the cloud is stopped). After the new login, `id` lists `hlab` and
   `hlab cloud status` shows `state: stopped`.
 
 ### Tray, window and console on Plasma (LUI-04)
@@ -838,13 +841,13 @@ should see. Run them in this order.
   1. Shut the machine down from the Plasma menu (or `systemctl poweroff`)
      while the cloud runs.
   2. Start the VM and sign in. Run `hlab cloud status`.
-  3. `journalctl -b -1 -u hlabd` and read the last lines.
+  3. `tail -n 5 /var/log/hlab/hlabd.log`
   4. `hlab cloud start`, then `hcloud server list` (with the context of
      the project).
   5. Optional: set `stop_behaviour = "shutdown"` in the file with
      `sudoedit /etc/hlab/settings.toml` and repeat steps 1 to 4.
-- Expected: the shutdown waits for HLab and does not hang. The log of the
-  previous boot ends with `cloud stopped` and has no `cloud stopped with
+- Expected: the shutdown waits for HLab and does not hang. The log ends
+  with `cloud stopped` and has no `cloud stopped with
   errors`. After the restart `hlab cloud status` says `state: stopped`;
   the cloud does not start by itself. With `save` the server runs again
   after the start and keeps its state; with `shutdown` it is `off`.
@@ -859,10 +862,13 @@ should see. Run them in this order.
   3. Run the printed `sudo rm -rf` command as your own user.
   4. `sudo find / -xdev -iname '*hlab*' -not -path '/proc/*' 2>/dev/null`
      and `getent group hlab`
+  5. `find ~ -iname '*hlab*'` and `ip -br a`
 - Expected: the removal stops the cloud and deletes its VMs and bridge
   before it removes the files, and prints "To delete the kept settings,
   state and logs of HLab, run:" with one `sudo rm -rf` command. After that
-  command the `find` lists nothing, and only the group `hlab` stays.
+  command the first `find` lists nothing, the one in the home folder only the
+  copied package file, no network interface of HLab is left, and only the
+  group `hlab` stays.
 
 ## Reading the documentation
 
