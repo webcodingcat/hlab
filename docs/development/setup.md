@@ -53,9 +53,8 @@ This section is for CachyOS or Arch Linux, x86-64. In this version the
 programs build and lint on Linux and the cloud starts and stops there with
 QEMU/KVM: `hlab cloud start` boots the appliance and the servers as QEMU
 processes that `hlabd` owns, joins them to a bridge and a veth pair on the
-host, and adds the cloud's names to systemd-resolved. Several functions
-still answer "not available on Linux yet" (see
-[Linux host](../deviations.md#linux-host)). The installers need the Windows
+host, and adds the cloud's names to systemd-resolved. Where Linux differs
+from Windows, see [Linux host](../deviations.md#linux-host). The installers need the Windows
 host above.
 
 Install the packages: `qemu-system-x86`, `qemu-img`, `gtk4`,

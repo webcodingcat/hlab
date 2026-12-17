@@ -9,5 +9,5 @@
 </style>
 <g transform="translate(24 36) scale(0.5)"><rect width="256" height="256" rx="56" fill="#2f6fdf"/><path fill="#ffffff" d="M64 56H104V200H64ZM152 56H192V200H152ZM104 110H152V146H104Z"/></g>
 <text class="title" x="180" y="112">HLab</text>
-<text class="subtitle" x="182" y="152">A local Hetzner-compatible cloud on Hyper-V</text>
+<text class="subtitle" x="182" y="152">Hetzner-compatible cloud on Hyper-V and QEMU</text>
 </svg>

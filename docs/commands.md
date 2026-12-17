@@ -31,13 +31,37 @@ printed). Errors go to standard error, prefixed with `hlab:`.
 
 Starts the cloud: virtual switch, appliance VM, host networking and the
 API. The servers that ran at the last stop are resumed or powered on;
-servers that were off stay off. The command returns at once; follow the
-start with `hlab cloud status`. No administrator rights are needed.
+servers that were off stay off. The command shows the steps of the start
+and returns when the cloud runs. No administrator rights are needed.
 
 ```
 > hlab cloud start
-the cloud is starting
+checking the host
+opening the state
+creating the network
+starting the appliance
+setting up the host network
+starting the API
+restoring the servers
+starting the management API
+the cloud is running
 ```
+
+While an image is downloaded, a step "downloading <name>" follows; on a
+terminal its progress (`42% (120 of 285 MB)`) updates in place. A stop in
+progress is waited out first; a start in progress is followed. If the
+cloud is running already, the command only prints `the cloud is running`.
+Exit codes: `0` when the cloud runs; `1` when the start is refused (the
+message names the problem; see `--discard-state`), fails, or the service
+stops before the cloud starts (`hlab logs` shows why).
+
+With `--output json` the steps go to standard error and standard output
+carries the final status once, with `"state": "running"`.
+
+Ctrl+C ends only the display: the message `stopped watching; the cloud
+goes on starting, hlab cloud status shows its state` and exit code `1`.
+Pressed while a stop is waited out, it says `stopped waiting; the cloud
+was not started, it is still stopping`.
 
 `--discard-state` confirms that HLab may throw away a state it refused to
 start with: a state file this version cannot read (written by a newer
@@ -54,7 +78,8 @@ is then ignored and the log says so:
 
 ```
 > hlab cloud start --discard-state
-the cloud is starting
+...
+the cloud is running
 > hlab logs
 ...
 2026-11-19 19:22:23 INFO discard of the state requested, but the state is compatible; it is kept
