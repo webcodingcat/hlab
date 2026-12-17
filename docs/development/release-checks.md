@@ -687,7 +687,7 @@ In an administrator PowerShell on the Windows host:
 
 ```powershell
 $name = 'release-check-linux'
-New-VM -Name $name -Generation 2 -MemoryStartupBytes 8GB -NewVHDPath "C:\VMs\$name.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch'
+New-VM -Name $name -Generation 2 -MemoryStartupBytes 16GB -NewVHDPath "C:\VMs\$name.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch'
 Set-VM -Name $name -StaticMemory -ProcessorCount 4 -AutomaticCheckpointsEnabled $false
 Set-VMFirmware -VMName $name -EnableSecureBoot Off
 Set-VMProcessor -VMName $name -ExposeVirtualizationExtensions $true
@@ -700,6 +700,12 @@ takes effect then. On an AMD host the nested virtualization needs the VM
 configuration version 9.3 or higher. If `Version` is lower, run
 `Update-VMVersion -Name $name` (the VM must be off; the step cannot be
 undone). Static memory is a precaution, as for the Windows VMs.
+
+16 GB is the size of the user test VM: the desktop, the appliance (1 GB)
+and the servers of the cloud share it. `C:\VMs` is only the default folder of the
+Windows VMs; any folder with room for the disk will do. The resolution is
+for comfort, since the HLab window and a console need room side by side;
+choose what fits your screen or leave the line out.
 
 Download the desktop ISO from <https://mirror.cachyos.org/ISO/desktop/>
 (the newest folder), together with its `.iso.sha256` file, and compare:
