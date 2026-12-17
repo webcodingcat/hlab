@@ -7,10 +7,10 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: F1 done and merged into `wcc/milestone-2` (2026-12-17); milestone 2 built and tagged `wcc-milestone-2`. Full Linux `task e2e` on a09a62e: 272 PASS, 12 Windows-only skips, 0 failures (71 min); full Windows `task e2e` on ff2e62c: 247 PASS, 0 FAIL, 0 SKIP (77 min)
-- Windows (2026-12-17): PLAT-02 fits; full `task e2e` on ff2e62c: 247 PASS, 0 failures, 0 skips (77 min)
+- Phase: F2 done and merged into `wcc/milestone-2` (2026-12-17); milestone 2 built and tagged `wcc-milestone-2` again. Full Linux `task e2e` on 5db422b: all green except CLI-02/load_balancers and the package rows, both fixed in the tests (E130, E131) and green on rerun; Windows run open as PLAT-02 (F2)
+- Windows (2026-12-17): PLAT-02 fitted before F2 (ff2e62c: 247 PASS); needs a new run after F2
 - Base branch: wcc/milestone-2
-- Last done: F1 A server reset that meets the guest's own reboot now succeeds within a second instead of failing after 5 minutes, and existing storage boxes keep accepting SSH on ports 22 and 23 while other boxes or accounts are created or changed.
+- Last done: F2 `hlab cloud start` now shows each step of the start, with download progress, until the cloud runs, and tells a user outside the group hlab how to join it; the console window has a "Paste text" button that types the clipboard correctly whatever the host keyboard layout, the tray windows carry the HLab icon on Plasma under Wayland, and README and developer guide describe Windows and Linux as built.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
 - Next: all phases of milestone 2 are built
 

@@ -22,13 +22,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 38 Clients on Linux and both platforms complete (LCLI-01, LCLI-02, PLAT-02, DOC-10)
 - [x] B5 Backlog
 - [x] F1 Feedback fixes
-- [ ] F2 Feedback fixes. Requirements: LIFE-11, UI-19. Depends on: F1.
-      Success criteria:
-      1. `hlab cloud start` shows its steps until the cloud runs, and tells a user outside the group `hlab` how to join it
-      2. "Paste text" in the console window types a random root password right on a machine with a German keyboard
-      3. the windows of the installed package show the HLab icon on KDE Plasma under Wayland
-      4. README and developer guide describe Windows and Linux as built
-      5. the full `task e2e` is green on Linux
+- [x] F2 Feedback fixes (LIFE-11, UI-19)
 
 ## Later
 
