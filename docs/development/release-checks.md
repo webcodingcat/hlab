@@ -683,30 +683,6 @@ a VM on the same Hyper-V host will do) to build the package.
 
 ### Create the VM
 
-In an administrator PowerShell on the Windows host:
-
-```powershell
-$name = 'release-check-linux'
-New-VM -Name $name -Generation 2 -MemoryStartupBytes 16GB -NewVHDPath "C:\VMs\$name.vhdx" -NewVHDSizeBytes 80GB -SwitchName 'Default Switch'
-Set-VM -Name $name -StaticMemory -ProcessorCount 4 -AutomaticCheckpointsEnabled $false
-Set-VMFirmware -VMName $name -EnableSecureBoot Off
-Set-VMProcessor -VMName $name -ExposeVirtualizationExtensions $true
-Set-VMVideo -VMName $name -HorizontalResolution 1920 -VerticalResolution 1080 -ResolutionType Single
-Get-VM -Name $name | Select-Object Name, Version
-```
-
-Do all of it while the VM is off; `ExposeVirtualizationExtensions` only
-takes effect then. On an AMD host the nested virtualization needs the VM
-configuration version 9.3 or higher. If `Version` is lower, run
-`Update-VMVersion -Name $name` (the VM must be off; the step cannot be
-undone). Static memory is a precaution, as for the Windows VMs.
-
-16 GB is the size of the user test VM: the desktop, the appliance (1 GB)
-and the servers of the cloud share it. `C:\VMs` is only the default folder of the
-Windows VMs; any folder with room for the disk will do. The resolution is
-for comfort, since the HLab window and a console need room side by side;
-choose what fits your screen or leave the line out.
-
 Download the desktop ISO from <https://mirror.cachyos.org/ISO/desktop/>
 (the newest folder), together with its `.iso.sha256` file, and compare:
 
@@ -715,15 +691,38 @@ certUtil -hashfile .\cachyos-desktop-linux-<date>.iso SHA256
 Get-Content .\cachyos-desktop-linux-<date>.iso.sha256
 ```
 
-The two hashes must be the same; if not, download the ISO again. Attach
-the ISO and start the VM:
+The two hashes must be the same; if not, download the ISO again. Then, in
+an administrator PowerShell on the Windows host, with your own paths in
+`$Root` and `$Iso`:
 
 ```powershell
-Add-VMDvdDrive -VMName $name -Path C:\VMs\cachyos-desktop-linux-<date>.iso
-Set-VMFirmware -VMName $name -FirstBootDevice (Get-VMDvdDrive -VMName $name)
-Start-VM -Name $name
-vmconnect.exe localhost $name
+$Name     = 'release-check-linux'
+$Root     = 'C:\path\to\VMs'
+$Iso      = 'C:\path\to\cachyos-desktop-linux-<date>.iso'
+$RAM      = 32GB
+$DiskSize = 80GB
+
+New-VM -Name $Name -Generation 2 -MemoryStartupBytes $RAM `
+       -Path $Root `
+       -NewVHDPath "$Root\$Name\Virtual Hard Disks\$Name.vhdx" -NewVHDSizeBytes $DiskSize `
+       -SwitchName 'Default Switch'
+Set-VM -Name $Name -StaticMemory -AutomaticCheckpointsEnabled $false
+Set-VMProcessor -VMName $Name -Count 4 -ExposeVirtualizationExtensions $true
+Set-VMFirmware -VMName $Name -EnableSecureBoot Off
+$dvd = Add-VMDvdDrive -VMName $Name -Path $Iso -Passthru
+Set-VMFirmware -VMName $Name -FirstBootDevice $dvd
+
+Start-VM $Name
+vmconnect localhost $Name
 ```
+
+With less memory on the host, 16 GB will do: the desktop, the appliance
+(1 GB) and the servers of the cloud share it. Static memory is a
+precaution, as for the Windows VMs. `ExposeVirtualizationExtensions` only
+takes effect while the VM is off. On an AMD host the nested virtualization
+needs the VM configuration version 9.3 or higher; if
+`(Get-VM $Name).Version` is lower, turn the VM off and run
+`Update-VMVersion -Name $Name` (this cannot be undone).
 
 In the installer choose KDE Plasma as the one desktop and keep the
 default bootloader. The VM needs internet access during the installation.
