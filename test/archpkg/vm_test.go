@@ -507,6 +507,7 @@ func (v *vm) installed(t *testing.T) string {
 			v.installErr = err
 			return
 		}
+		start = time.Now() // a reboot does not use up the budget of the install
 		left := installTimeout - time.Since(start)
 		r, err = v.run(userSudo, left, "sudo pacman -U --noconfirm "+v.pkg(pkgOld))
 		if err != nil || r.ExitCode != 0 {
