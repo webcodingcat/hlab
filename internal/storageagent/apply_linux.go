@@ -90,7 +90,10 @@ func (a *Agent) apply(ctx context.Context, doc agentapi.Storage) error {
 	if err := setPasswords(ctx, doc, skipped); err != nil {
 		errs = append(errs, err)
 	}
-	if err := a.applySSHD(ctx, sshdConfig(doc, skipped)); err != nil {
+	if err := applySSHDGroups(ctx, SSHDGroups(doc, skipped)); err != nil {
+		errs = append(errs, err)
+	}
+	if err := a.applySSHD(ctx, SSHDConfig(doc)); err != nil {
 		errs = append(errs, err)
 	}
 	if err := applyServices(ctx, doc, skipped); err != nil {
