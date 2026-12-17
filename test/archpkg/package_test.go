@@ -45,7 +45,7 @@ func testLPKG01(t *testing.T) {
 		t.Errorf("the group hlab has members %q, want none", fields[3])
 	}
 
-	const desktop = "/usr/share/applications/hlab-tray.desktop"
+	const desktop = "/usr/share/applications/com.webcodingcat.hlab-tray.desktop"
 	r = v.must(t, userSudo, cmdTimeout, "sed -n 's/^Icon=//p' "+desktop)
 	icon := strings.TrimSpace(r.Stdout)
 	if icon == "" {
