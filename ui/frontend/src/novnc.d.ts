@@ -15,6 +15,10 @@ declare module "@novnc/novnc" {
     background: string;
     focusOnClick: boolean;
     sendCtrlAltDel(): void;
+    /** sendKey sends one key event; down omitted is a press and release. */
+    sendKey(keysym: number, code: string | null, down?: boolean): void;
+    /** _remoteCapsLock is the guest's CapsLock state, null while unknown (noVNC internal, E128). */
+    _remoteCapsLock: boolean | null;
     disconnect(): void;
     focus(options?: FocusOptions): void;
     // Events: "connect", "disconnect" (detail.clean), "securityfailure"

@@ -676,7 +676,7 @@ Inside `hlabd` (Go packages under `internal/`):
   starts with an empty state. A higher `user_version` is reported as a
   state of a newer hlab version. The same refusal and discard apply to
   `public_range_changed` (assigned IPs outside a changed `public_range`).
-- Status file `<data dir>\status.json`: `{"state":"starting"|"running"|"stopped"}`, `{"state":"stopped","error":...}` after a failed start, `{"state":"refused","problem":{"code","message","fatal"}}` after a refusal; `hlab cloud status` reads it while the service is stopped.
+- Status file `<data dir>\status.json`: `{"state":"starting"|"running"|"stopped"}`, `{"state":"stopped","error":...}` after a failed start, `{"state":"refused","problem":{"code","message","fatal"}}` after a refusal; during and after a start also `steps` (every step of the current start, in order) and while a download runs `download` (`name`, `done`, `total` in bytes); `hlab cloud status` reads it while the service is stopped.
 - `mcp` (`decisions/mcp-server.md`): an MCP server over stdio for MCP
   clients such as Claude Code; stdout carries only protocol messages,
   diagnostics go to stderr. It stays up while the cloud is stopped and uses
@@ -718,6 +718,9 @@ Inside `hlabd` (Go packages under `internal/`):
   `#/server-console/<project>/<id>` (outside `views.json`, no shell) or
   brings the open one of that server to the front; it keeps its own
   window map under a mutex, cleared when a window closes (E24).
+  `Windows.ClipboardText() (string, error)` reads the desktop clipboard in
+  Go for "Paste text" ("" when it holds no text), because the webviews
+  refuse or prompt for `navigator.clipboard` (E123, E124).
 - Interface: Wails v3 application. Go side: `tray` (icon, menu, start/stop
   through SCM), `bridge` (package without a Wails import, bound as four
   Wails services: `bridge.Service` with
@@ -1851,16 +1854,19 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `SetMenu` instead of `menu.Update` (which freezes the D-Bus menu); the
   icon is set again after the tooltip (Plasma re-reads only on a new
   icon); a window shown but not focused is hidden before it is shown,
-  so KWin raises it (E104, E105, E107). `Linux.ProgramName` is
-  `hlab-tray`, the Wayland app_id; the window icon comes from the
-  `.desktop` file of that name (phase 37), not from Wails (E108).
+  so KWin raises it (E104, E105, E107). `Linux.ApplicationID` is
+  `com.webcodingcat.hlab-tray` in both profiles, the Wayland app_id of
+  every tray window; the window icon comes from the `.desktop` file of
+  that name, not from Wails; `Linux.ProgramName` stays `hlab-tray`, which
+  names the WebKitGTK data and cache folders (E119 to E122).
 - Tests: the frontend runs in Playwright's Chromium against the tray's
   e2e build in Wails server mode (`-tags e2e,server`, `CGO_ENABLED=0`),
   which serves the frontend and the bound services on `127.0.0.1` at the
   port in `HLAB_E2E_SERVER_PORT`, starts the cloud poll directly
   (server mode never fires ApplicationStarted) and admits the origin
-  `127.0.0.1:<port>` at the console proxy; the fixture posts bound calls
-  to `/wails/runtime` (E102, E103) (LUI-02, LUI-03). One native test
+  `127.0.0.1:<port>` at the console proxy and replaces the clipboard by
+  an in-memory one that `TrayTest.SetClipboard` sets; the fixture posts
+  bound calls to `/wails/runtime` (E102, E103) (LUI-02, LUI-03, UI-19). One native test
   starts the GUI e2e build in the user's Plasma Wayland session, reads
   its StatusNotifierItem and D-Bus menu with godbus and finds its window
   through a KWin script (E104, E106) (LUI-01). Windows keeps the CDP path.
@@ -1877,7 +1883,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `/usr/share/hlab/catalog/`, the unit, the polkit rule,
   `/usr/lib/sysusers.d/hlab.conf` (group `hlab`),
   `/usr/lib/tmpfiles.d/hlab.conf` (the folders with their modes), the
-  NetworkManager file, `/usr/share/applications/hlab-tray.desktop` and
+  NetworkManager file, `/usr/share/applications/com.webcodingcat.hlab-tray.desktop` and
   the icon. `settings.toml` is created by hlabd when missing, not shipped.
 - `post_install` prints how to join the group (the group itself is
   created by the sysusers hook after it, E58); a failing `pre_remove`

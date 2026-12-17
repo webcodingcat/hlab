@@ -29,6 +29,95 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-17 Ctrl+C before the start was requested says the cloud was not started
+
+- Type: decision
+- Phase: phase F2
+- What: when `hlab cloud start` is interrupted while it still waits for a stop to finish, it says the cloud was not started and exits 1; after the start was requested it says the cloud goes on starting.
+- Why: the start has not been asked for yet, so "goes on starting" would be untrue.
+- Cost of change: low
+
+## 2026-12-17 A download step is recorded on its first progress report
+
+- Type: decision
+- Phase: phase F2
+- What: hlabd records the step "downloading <file name>" when the download sends its first progress report, so an image already in the cache adds no step; stopping clears the steps.
+- Why: a cached image is not downloaded, and a step that does not happen would mislead the user.
+- Cost of change: low
+
+## 2026-12-17 Linux: tray app id is com.webcodingcat.hlab-tray for both profiles
+
+- Type: decision
+- Phase: phase F2
+- What: `LinuxOptions.ApplicationID` is `com.webcodingcat.hlab-tray` in the dev and the release tray, the package ships `com.webcodingcat.hlab-tray.desktop`, and `ProgramName` stays `hlab-tray` so the WebKit folders do not move.
+- Why: Under GTK4 the window's Wayland app_id is the application id and Plasma takes the window icon from `<app_id>.desktop` (E119, E120); one id is enough because only the UniqueID makes instances hand over (E121).
+- Cost of change: medium
+- Replaces: 2026-12-16 Linux: tray window app_id is hlab-tray
+
+## 2026-12-17 LUI-01 proves the app id equals the shipped .desktop file name
+
+- Type: decision
+- Phase: phase F2
+- What: The native LUI-01 test reads the window's `desktopFileName` through the KWin script and compares it with the base name of the .desktop file in packaging/arch; the visible icon stays with the manual check LUI-04.
+- Why: KWin sets `desktopFileName` from the app_id but the shown icon cannot be read (E122).
+- Cost of change: low
+
+## 2026-12-17 No test row for the Linux ServiceControl.Start change
+
+- Type: decision
+- Phase: phase F2
+- What: Linux `ServiceControl.Start` returning once systemd accepted the job has no row of its own; the CLI rows use a fake and the full Linux `task e2e` covers the real path.
+- Why: The real path needs the system bus, which only the end-to-end environment has.
+- Cost of change: low
+
+## 2026-12-17 hlabd hands start steps over in status.json
+
+- Type: decision
+- Phase: phase F2
+- What: status.json gains `steps` (every step of the current start) and `download` (name, done, total of the running download).
+- Why: A polling client must miss no step; the fields only add to the status file.
+- Cost of change: low
+
+## 2026-12-17 How `hlab cloud start` ends its watch
+
+- Type: decision
+- Phase: phase F2
+- What: It has no time limit of its own (hlabd's 1-hour start deadline ends it); it exits 0 when the cloud runs or already ran, 1 on a failed start, 1 with a hint to `hlab logs` when the service stopped and wrote no status within 30 s, and 1 with "the cloud goes on starting" on Ctrl+C.
+- Why: Keeps the documented exit codes 0, 1 and 2.
+- Cost of change: low
+
+## 2026-12-17 `hlab cloud start` off a terminal prints one line per step
+
+- Type: decision
+- Phase: phase F2
+- What: Without a terminal each step is one line and download percentages are left out; `cli.IO` gains `OutIsTerminal`.
+- Why: ARCHITECTURE asks for plain lines off a terminal.
+- Cost of change: low
+
+## 2026-12-17 How "Paste text" types
+
+- Type: decision
+- Phase: phase F2
+- What: The clipboard is read in Go only; every character is sent at its US scan-code position with an explicit ShiftLeft, 12 ms after each key event, with CapsLock pressed before and after when noVNC reports it on; newline becomes Enter, tab becomes Tab; characters without a US key and an empty clipboard are named in the top bar.
+- Why: `navigator.clipboard` is denied or prompts in the webviews (E124), QEMU adds no Shift, drops fast events and needs CapsLock handled (E126 to E128).
+- Cost of change: low
+
+## 2026-12-17 UI-19 end-to-end test compares the typed text in the guest
+
+- Type: decision
+- Phase: phase F2
+- What: The guest reads tty1 into a file which the test compares over SSH, on both hosts; on Linux the server-mode build sets the clipboard through `TrayTest.SetClipboard`.
+- Why: Only the guest can show that every character arrived right.
+- Cost of change: low
+
+## 2026-12-17 No e2e call of `hlab cloud start` is adjusted
+
+- Type: decision
+- Phase: phase F2
+- What: Every e2e call already allows 10 minutes and polls afterwards; F2-04 raises a limit only if a full start takes longer.
+- Why: The new watch ends when the cloud runs, which fits the existing limits.
+- Cost of change: low
+
 ## 2026-12-17 `hlab cloud start` shows its steps until the cloud runs
 
 - Type: change
@@ -309,14 +398,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 36
 - What: On Linux the tray sets the label HLab before Run, hands the menu over again with SetMenu instead of menu.Update, sets the tooltip before setting the icon again after every change, uses 64 px PNG state icons generated by `task icons`, and hides a visible unfocused window before showing it.
 - Why: Wails freezes the dbusmenu after Update, accepts only PNG, never signals a new tooltip, and KWin does not raise a shown window without an activation token (E104, E105, E107).
-- Cost of change: low
-
-## 2026-12-16 Linux: tray window app_id is hlab-tray
-
-- Type: decision
-- Phase: phase 36
-- What: `Linux.ProgramName` is `hlab-tray`, so the window shows Plasma's generic icon until phase 37 installs the matching `.desktop` file.
-- Why: Under GTK4 Wails cannot set a window icon; Plasma takes it from the `.desktop` file named after the app_id (E108).
 - Cost of change: low
 
 ## 2026-12-16 Linux: tray UI rows run on Linux

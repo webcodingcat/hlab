@@ -209,7 +209,14 @@ remove it, or double-click it to edit it.
   screen, scaled to the window. A pill shows **Connecting**,
   **Connected** or **Disconnected** with the reason; **Send
   Ctrl+Alt+Del** sends that key combination, and **Reconnect** appears
-  after the connection drops and connects with a new URL. Each server
+  after the connection drops and connects with a new URL. **Paste text**
+types the text of the clipboard into the server, one key at a time, so it
+also works at a login prompt; it is disabled while the console is not
+connected and reads "Pasting…" while it runs, and a disconnect stops it.
+The server must expect a US keyboard (the window says so); characters
+without a key on a US keyboard are not typed, and the bar names them
+("Not typed (no key on a US keyboard): ..."). An empty clipboard shows
+"The clipboard holds no text". Each server
   has at most one console window; **Console** again brings it to the
   front. Closing the window ends the connection, and quitting the tray
   program closes all console windows. The window works whether or not
@@ -1694,7 +1701,10 @@ load balancers and DNS zones are kept:
 > hlab cloud stop
 the cloud is stopping
 > hlab cloud start
-the cloud is starting
+checking the host
+...
+starting the management API
+the cloud is running
 ```
 
 With `stop_behaviour = "save"` (the default) the stop saves the running
@@ -1719,7 +1729,8 @@ everything in the cloud, confirm the discard:
 
 ```
 > hlab cloud start --discard-state
-the cloud is starting
+...
+the cloud is running
 ```
 
 This deletes all projects, servers with their disks, volumes, snapshots

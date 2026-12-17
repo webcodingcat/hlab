@@ -804,8 +804,8 @@ should see. Run them in this order.
 
 - Start: the application launcher of Plasma.
 - Setup: the group `hlab` joined and the new login done. Start the cloud
-  in a terminal with `hlab cloud start` and wait until `hlab cloud status`
-  says `state: running`; the first start takes several minutes.
+  in a terminal with `hlab cloud start`; it shows its steps and ends with
+  `the cloud is running` (the first start takes several minutes).
   Create a project with one server (`hlab` and the window both can; the
   window is simpler).
 - Steps:
@@ -821,14 +821,16 @@ should see. Run them in this order.
      manager.
   7. Go through every view of the window.
   8. In the project, choose "Console" in the server's actions menu; type
-     in the console and use the mouse.
+     in the console and use the mouse. Copy the server's root password
+     from the window where you created the server and use "Paste text"
+     to type it at the login prompt.
   9. Close the window, then choose "Quit" in the tray menu.
 - Expected: the entry "HLab" has the HLab icon and opens the tray. The tray
   icon is sharp on both themes; tooltip and menu text follow the state of
   the cloud. The window comes to the front on the second click. Its title
   bar and the task manager show the HLab icon, not Plasma's generic one.
   Every view works. The console shows the server's screen and takes keys
-  and mouse. Plasma decides where windows open. After "Quit" the tray icon
+  and mouse; "Paste text" types the root password and the login works. Plasma decides where windows open. After "Quit" the tray icon
   is gone and `hlab cloud status` still says `running`.
 
 ### Shutdown with a running cloud (LLIFE-05)

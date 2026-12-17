@@ -1,4 +1,4 @@
-STATUS: READY
+STATUS: IN_PROGRESS
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -21,8 +21,9 @@ STATUS: READY
      phases/<id>/CHECKS.md. /wcc:project walks through them at the end of the
      milestone. -->
 
-- LUI-04 (36): tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland
-- DOC-09 (36): documentation says what to do on Windows and on Linux for every step that differs
+- LUI-04 (F2): tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland
+- DOC-09 (F2): documentation says what to do on Windows and on Linux for every step that differs
+- PLAT-02 (F2): the full end-to-end suite is green on Windows after phase F2
 
 ## Open decisions
 

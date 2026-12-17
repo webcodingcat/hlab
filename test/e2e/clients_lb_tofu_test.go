@@ -131,10 +131,6 @@ output "label_ids" {
   value = jsonencode(data.hcloud_load_balancers.by_label.load_balancers[*].id)
 }
 
-output "type_id" {
-  value = data.hcloud_load_balancer_type.used.id
-}
-
 output "type_names" {
   value = jsonencode(sort(data.hcloud_load_balancer_types.all.load_balancer_types[*].name))
 }
@@ -180,7 +176,10 @@ output "type_names" {
 	if err := json.Unmarshal([]byte(d.output(t, "type_names")), &names); err != nil || !slices.Equal(names, apiNames) {
 		t.Errorf("data hcloud_load_balancer_types: names %v (%v), the API has %v", names, err, apiNames)
 	}
-	if tid := parseID(t, d.output(t, "type_id")); types[tid] != "lb11" {
+	// The read waits for the apply (its name comes from the load balancer), so
+	// the state holds the ID and an output of it may be planned as null.
+	typeID := fmt.Sprint(d.dataValues(t, "data.hcloud_load_balancer_type.used")["id"])
+	if tid := parseID(t, typeID); types[tid] != "lb11" {
 		t.Errorf("data hcloud_load_balancer_type lb11: ID %d, the API names it %q", tid, types[tid])
 	}
 

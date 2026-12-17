@@ -379,6 +379,41 @@ report(done);`, caption, pid, do))
 	return nil
 }
 
+// kwinDesktopFileName returns the desktopFileName KWin reads for the window
+// with this caption of process pid; it is how Plasma finds the .desktop
+// file and with it the window's icon.
+func kwinDesktopFileName(conn *dbus.Conn, caption string, pid int) (string, error) {
+	out, err := runKWin(conn, fmt.Sprintf(`var out = {found: false, name: ""}; var ws = workspace.windowList();
+for (var i = 0; i < ws.length; i++) { var w = ws[i];
+  if (String(w.caption) === %q && w.pid === %d) { out = {found: true, name: String(w.desktopFileName)}; } }
+report(JSON.stringify(out));`, caption, pid))
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Found bool   `json:"found"`
+		Name  string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		return "", fmt.Errorf("desktopFileName %q: %w", out, err)
+	}
+	if !r.Found {
+		return "", fmt.Errorf("KWin lists no window %q of pid %d", caption, pid)
+	}
+	return r.Name, nil
+}
+
+// shippedDesktopName is the base name (without .desktop) of the one
+// .desktop file the Arch package ships from packaging/arch.
+func shippedDesktopName(t *testing.T) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(harness.root, "packaging", "arch", "*.desktop"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("want exactly one .desktop file in packaging/arch, found %v (%v)", files, err)
+	}
+	return strings.TrimSuffix(filepath.Base(files[0]), ".desktop")
+}
+
 // trayView is what the item shows at one moment.
 type trayView struct {
 	tooltip sniTooltip
@@ -537,6 +572,14 @@ func testLUI01(t *testing.T) {
 
 	// KWin lists the window; minimized, Activate brings it back active.
 	waitWindow(t, conn, pid, time.Minute, "listed", func(w *kwinWindow) bool { return w != nil })
+
+	// KWin maps the window to the shipped .desktop file (its icon and menu
+	// entry): desktopFileName is that file's base name.
+	if got, err := kwinDesktopFileName(conn, "HLab", pid); err != nil {
+		t.Errorf("desktopFileName of the window: %v", err)
+	} else if want := shippedDesktopName(t); got != want {
+		t.Errorf("window desktopFileName = %q, want %q (the .desktop file in packaging/arch)", got, want)
+	}
 	if err := kwinChange(conn, "HLab", pid, "minimize"); err != nil {
 		t.Fatal(err)
 	}

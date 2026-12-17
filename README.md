@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="HLab: a local Hetzner-compatible cloud on Hyper-V" width="720">
+  <img src="docs/images/banner.svg" alt="HLab: Hetzner-compatible cloud on Hyper-V and QEMU" width="720">
 </p>
 
 <p align="center">
   <a href="https://github.com/webcodingcat/hlab/actions/workflows/ci.yml"><img src="https://github.com/webcodingcat/hlab/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Go-1.27-00ADD8" alt="Go 1.27">
-  <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Platform: Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D4" alt="Platform: Windows and Linux">
 </p>
 
 <p align="center">
@@ -17,11 +17,12 @@
   <a href="docs/development/setup.md">Development</a>
 </p>
 
-HLab is a local Hetzner Cloud on Hyper-V under Windows. Unmodified
+HLab is a local Hetzner Cloud on Hyper-V under Windows and on QEMU/KVM
+under Linux (Arch Linux, CachyOS). Unmodified
 Hetzner clients (hcloud CLI, OpenTofu provider hetznercloud/hcloud,
 Ansible collection hetzner.hcloud) talk to it as if it were the real API,
-and the servers they create are real Hyper-V VMs you can reach with SSH
-from Windows and from WSL2. Use it to try out a Hetzner setup on your own
+and the servers they create are real VMs (Hyper-V or QEMU) you can reach
+with SSH from the host and, on Windows, from WSL2. Use it to try out a Hetzner setup on your own
 machine before you run it at Hetzner.
 
 HLab offers projects and API tokens, SSH keys, servers with snapshots,
@@ -67,6 +68,10 @@ storage box unreachable, to test how your setup copes.
   `ansible-galaxy collection install hetzner.hcloud:==7.2.0`.
 - Internet access: HLab downloads system images, ISOs and packages when it
   first needs them.
+- Free disk space and memory: HLab keeps 50 GB of disk and 4 GB of memory
+  free for the host. Creating or starting a server that would use more
+  answers `resource_unavailable`; `reserve_disk_gb` and `reserve_ram_mb`
+  in [settings.toml](docs/configuration.md#settingstoml) change both.
 
 On Linux, HLab runs on Arch Linux and CachyOS (x86-64) with systemd. The
 package pulls in QEMU, GTK 4, WebKitGTK 6, libx11 and polkit. `/dev/kvm`
@@ -161,17 +166,29 @@ developer guide.
 
 ## First steps
 
-Start the cloud. The first start creates the virtual switch and the
-appliance VM and takes a few minutes; wait until the status says
-`running`:
+Start the cloud. The first start creates the virtual switch (Windows
+only; Linux joins the servers to a bridge) and the
+appliance VM and takes a few minutes. The command shows its steps and
+returns when the cloud runs:
 
 ```
 > hlab cloud start
-the cloud is starting
+checking the host
+opening the state
+creating the network
+starting the appliance
+setting up the host network
+starting the API
+restoring the servers
+starting the management API
+the cloud is running
 > hlab cloud status
 state: running
 version: <the installed version>
 ```
+
+On the first start a step "downloading <name>" shows its progress while
+the appliance image downloads.
 
 Create a project and a token for it. `project create` takes a display
 name and prints the project's name, which the other commands use. The
@@ -272,7 +289,8 @@ Closing the window only hides it. Starting `hlab-tray.exe` again shows
 the window of the tray that already runs. The tray program does not start
 with Windows.
 
-On Linux the tray program runs in KDE Plasma (Wayland). Start it from
+On Linux the tray program is `hlab-tray`; it does not start with the
+machine either. It runs in KDE Plasma (Wayland). Start it from
 the menu entry "HLab" of the package, or run `hlab-tray` in a terminal
 (the program built from a working copy has no menu entry); the icon appears in the system tray
 with the same tooltip and menu. The window opens with the same content as
@@ -518,7 +536,7 @@ a step of the cleanup fails, it names it, and the removal continues; run
 - [Known deviations](docs/deviations.md): what differs from Hetzner.
 - [Developer guide](docs/development/setup.md): setup, build and tests,
   components, adding a resource, and the
-  [release checks](docs/development/release-checks.md) in two test VMs.
+  [release checks](docs/development/release-checks.md) in three test VMs.
 - [Releasing](docs/development/releasing.md): the CI, the OpenAPI pins,
   making a release and the secret scan.
 

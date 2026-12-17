@@ -136,6 +136,7 @@ var portedRows = map[string]bool{
 	"UI-14":                   true,
 	"UI-16":                   true,
 	"UI-17":                   true,
+	"UI-19":                   true,
 }
 
 // windowsOnlyRows run on Windows only; the reason names the Linux row that
@@ -167,7 +168,7 @@ func rowSkipped(name string) (string, bool) {
 	if why, ok := windowsOnlyRows[name]; ok {
 		return why, true
 	}
-	return "not on Linux yet (phase 33-38)", true
+	return "no Linux counterpart", true
 }
 
 // hostCheckUser refuses to run as root and without the membership of the

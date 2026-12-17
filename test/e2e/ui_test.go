@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -271,6 +272,125 @@ func testUI15(t *testing.T) {
 		"HLAB_E2E_SERVER_ID=" + strconv.FormatInt(srv.ID, 10),
 		"HLAB_E2E_SERVER_NAME=" + srv.Name,
 	}, e.token)
+}
+
+// testUI19: in the console window of the shared server "Paste text" types
+// the clipboard, a random 20-character password and every printable
+// US-ASCII character followed by a newline, and the guest reads exactly
+// that text from tty1; the window says that the server expects a US
+// keyboard. If "Trust CA" is on, it is switched off for the row and on
+// again afterwards.
+func testUI19(t *testing.T) {
+	e, srv := sharedServer(t)
+	trustCAOff(t)
+	text := pasteText(t)
+	tty := startTTYReader(t, e, srv)
+	runSpec(t, "UI-19", 5*time.Minute, []string{
+		"HLAB_E2E_PROJECT=" + e.project,
+		"HLAB_E2E_API_TOKEN=" + e.token,
+		"HLAB_E2E_SERVER_ID=" + strconv.FormatInt(srv.ID, 10),
+		"HLAB_E2E_SERVER_NAME=" + srv.Name,
+		"HLAB_E2E_PASTE_TEXT=" + text,
+	}, e.token)
+	got := tty.waitLine(t, 2*time.Minute)
+	if got != text {
+		t.Errorf("the guest read from tty1\n%q\nwant the pasted text\n%q", got, text)
+	}
+}
+
+// pasteText is a random 20-character password, every printable US-ASCII
+// character and a newline.
+func pasteText(t *testing.T) string {
+	t.Helper()
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	b := make([]byte, 20)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatalf("random password: %v", err)
+	}
+	var sb strings.Builder
+	for _, c := range b {
+		sb.WriteByte(alphabet[int(c)%len(alphabet)])
+	}
+	for c := byte(0x20); c <= 0x7e; c++ {
+		sb.WriteByte(c)
+	}
+	sb.WriteByte('\n')
+	return sb.String()
+}
+
+// ttyReader is a unit on the server that reads tty1 into a file in place
+// of its login prompt.
+type ttyReader struct {
+	e    *env
+	s    *server
+	file string
+}
+
+// ttyReaderUnit takes tty1 from its getty and copies what is typed there
+// into the file.
+const ttyReaderUnit = `[Unit]
+Description=hlab e2e reader of tty1
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+ExecStart=/bin/sh -c 'exec cat > /root/hlab-e2e-ui19.txt'
+StandardInput=tty-force
+StandardOutput=null
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+`
+
+// startTTYReader starts the reader of tty1 on the server and waits until it
+// runs; when the test ends it stops and tty1 gets its login prompt back.
+func startTTYReader(t *testing.T, e *env, s *server) *ttyReader {
+	t.Helper()
+	const unit = "hlab-e2e-ui19.service"
+	r := &ttyReader{e: e, s: s, file: "/root/hlab-e2e-ui19.txt"}
+	stop := "systemctl stop " + unit + "; rm -f /run/systemd/system/" + unit + " " + r.file +
+		"; systemctl daemon-reload; systemctl start getty@tty1.service"
+	if out, err := e.ssh(s, time.Minute, ttyReaderUnit, "systemctl stop "+unit+" 2>/dev/null; rm -f "+r.file+
+		" && cat > /run/systemd/system/"+unit+" && systemctl daemon-reload && systemctl start "+unit); err != nil || out.ExitCode != 0 {
+		t.Fatalf("start the reader of tty1 on %s: %v\n%s", s.Name, err, out)
+	}
+	t.Cleanup(func() {
+		if out, err := e.ssh(s, time.Minute, "", stop); err != nil || out.ExitCode != 0 {
+			t.Errorf("stop the reader of tty1 on %s: %v\n%s", s.Name, err, out)
+		}
+	})
+	var state string
+	err := waitFor(time.Minute, time.Second, func() (bool, error) {
+		out, err := e.ssh(s, 30*time.Second, "", "systemctl is-active "+unit+"; true")
+		if err != nil {
+			return false, nil
+		}
+		state = strings.TrimSpace(out.Stdout)
+		return state == "active", nil
+	})
+	if err != nil {
+		t.Fatalf("reader of tty1 on %s (state %q): %v", s.Name, state, err)
+	}
+	return r
+}
+
+// waitLine waits until the reader has a whole line and returns what it
+// read, newline included.
+func (r *ttyReader) waitLine(t *testing.T, timeout time.Duration) string {
+	t.Helper()
+	var got string
+	err := waitFor(timeout, time.Second, func() (bool, error) {
+		out, err := r.e.ssh(r.s, 30*time.Second, "", "cat "+r.file+" 2>/dev/null; true")
+		if err != nil {
+			return false, nil
+		}
+		got = out.Stdout
+		return strings.Contains(got, "\n"), nil
+	})
+	if err != nil {
+		t.Fatalf("a line read from tty1 on %s (read so far %q): %v", r.s.Name, got, err)
+	}
+	return got
 }
 
 // trustCAOff switches "Trust CA" off for the row if it is on and on again

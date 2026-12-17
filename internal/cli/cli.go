@@ -50,6 +50,12 @@ type IO struct {
 	// NotPermittedHint is printed instead of an error that is
 	// sysint.ErrNotPermitted; "" prints the error.
 	NotPermittedHint string
+	// OutIsTerminal reports whether w is a terminal (download progress
+	// updates in place there); nil means never.
+	OutIsTerminal func(w io.Writer) bool
+	// StartGrace is how long `cloud start` waits for a stopped service to
+	// write a status before it gives up; 0 means 30 s. Tests set it short.
+	StartGrace time.Duration
 }
 
 // Command is one command with its flags, for the documentation.
@@ -335,17 +341,6 @@ func pathEscape(s string) string { return url.PathEscape(s) }
 
 type serviceState struct {
 	State string `json:"state"`
-}
-
-func cloudStart(c *call) error {
-	var params []string
-	if c.flags[discardParam] == "true" {
-		params = append(params, discardParam)
-	}
-	if err := c.io.Service.Start(c.ctx, params...); err != nil {
-		return err
-	}
-	return c.out(serviceState{"starting"}, "the cloud is starting\n")
 }
 
 func cloudStop(c *call) error {

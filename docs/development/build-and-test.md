@@ -160,7 +160,7 @@ normal user may read (links, routes, resolver entries, forwarding sysctls,
 the reason "Windows only" and the Linux row that covers the requirement
 (for example `LIFE-01` with `LLIFE-01`, `INST-01` with `LPKG-01`; the list
 is `windowsOnlyRows` in the same file). The other rows are skipped with
-"not on Linux yet" until their functions are ported.
+a reason.
 The rows that run are the host rows and the milestone 1 rows listed in
 `portedRows` in `test/e2e/host_linux_test.go` (the client rows CLI-01
 to CLI-07, CAT-03, META-01, SRV-01 to

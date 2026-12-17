@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import type { Page } from "@playwright/test";
-import { test, expect, env, api, bound, appOrigin } from "./fixtures";
+import { test, expect, env, api, bound, appOrigin, onServer } from "./fixtures";
 import { openConsole, section, openRow, menuAction } from "./console";
 
 // UI-15 runs against the run's shared server, which the Go harness
@@ -8,7 +8,8 @@ import { openConsole, section, openRow, menuAction } from "./console";
 // "Trust CA" switched off. LUI-03 is its Linux counterpart against the test
 // build in Wails server mode, which opens no real window: the tray lists the
 // console windows it holds (TrayTest.Windows) and the test opens that route
-// in a page of the same browser.
+// in a page of the same browser. UI-19 runs on both hosts the same way:
+// Windows with the real console window, Linux with the test build's page.
 
 /** The canvas of noVNC in the console window, measured in the page. */
 type Screen = { width: number; height: number; lit: number };
@@ -229,6 +230,73 @@ test("LUI-03 console window on Linux shows the screen and takes keys and the poi
       for (let i = 0; i < typed.length; i++) await win.keyboard.press("Backspace");
     }
   } finally {
+    await Promise.race([win.close().catch(() => undefined), new Promise((r) => setTimeout(r, 10_000))]);
+  }
+});
+
+test("UI-19 paste text", async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  const project = env("HLAB_E2E_PROJECT");
+  const token = env("HLAB_E2E_API_TOKEN");
+  const id = Number(env("HLAB_E2E_SERVER_ID"));
+  const name = env("HLAB_E2E_SERVER_NAME");
+  // The text the Go harness compares with what the guest reads from tty1.
+  const text = env("HLAB_E2E_PASTE_TEXT");
+
+  // The server is running.
+  await expect
+    .poll(async () => {
+      const r = await api(token, `/servers/${id}`);
+      return r.status === 200 ? (r.body as { server: { status: string } }).server.status : `status ${r.status}`;
+    }, { timeout: 60_000 })
+    .toBe("running");
+
+  // The clipboard holds the text (TrayTest.SetClipboard, e2e builds).
+  await bound<null>(page, "main.TrayTest.SetClipboard", text);
+
+  // "Console" in the server's actions menu opens the console window.
+  await openConsole(page, project);
+  await section(page, "Servers");
+  await openRow(page, name);
+  await menuAction(page, "Console");
+
+  const title = `Console: ${name}`;
+  const route = `#/server-console/${project}/${id}`;
+  let win: Page;
+  if (onServer) {
+    // The test build holds the window; its route opens in a page.
+    let held: OpenWindow | undefined;
+    await expect
+      .poll(
+        async () => {
+          const list = await bound<OpenWindow[] | null>(page, "main.TrayTest.Windows");
+          held = (list ?? []).find((w) => w.title === title && w.url.endsWith(route));
+          return held !== undefined;
+        },
+        { timeout: 30_000, message: `a console window titled ${title} at ${route}` },
+      )
+      .toBe(true);
+    win = await page.context().newPage();
+    await win.goto(appOrigin + held!.url, { timeout: 30_000 });
+  } else {
+    win = await consolePage(page, route);
+  }
+  try {
+    // The window says that the server expects a US keyboard.
+    await expect(win.getByText("The server expects a US keyboard")).toBeVisible({ timeout: 30_000 });
+
+    // "Paste text" is enabled once the console is connected; it types the
+    // clipboard and is enabled again when the text is typed.
+    const paste = win.getByRole("button", { name: "Paste text" });
+    await expect(paste).toBeEnabled({ timeout: 60_000 });
+    await paste.click({ timeout: 10_000 });
+    await expect(win.getByRole("button", { name: "Pasting…" })).toBeVisible({ timeout: 10_000 });
+    await expect(paste).toBeEnabled({ timeout: 60_000 });
+    // Every character of the text has a US key.
+    await expect(win.getByText("Not typed")).toHaveCount(0, { timeout: 5_000 });
+  } finally {
+    // Close the console window, so the open console ends; a close that does
+    // not finish in time is left to the tray's quit at the end of the run.
     await Promise.race([win.close().catch(() => undefined), new Promise((r) => setTimeout(r, 10_000))]);
   }
 });

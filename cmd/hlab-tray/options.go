@@ -40,7 +40,8 @@ func appOptions(svc *bridge.Service, cloud *bridge.Cloud, logs *bridge.Logs, ext
 			DisableQuitOnLastWindowClosed: true,
 		},
 		Linux: application.LinuxOptions{
-			ProgramName: "hlab-tray",
+			ProgramName:   "hlab-tray",
+			ApplicationID: "com.webcodingcat.hlab-tray",
 		},
 		OnShutdown: func() { tray.quitting.Store(true) },
 	}
