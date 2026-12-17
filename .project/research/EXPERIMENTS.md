@@ -3135,3 +3135,22 @@ Repeat: as E127 with keysym-only events, and with CapsLock on in the guest, with
 - Status: valid
 
 Repeat: read `core/rfb.js` `sendKey` and `core/input/xtscancodes.js`.
+
+## E130 `pacman -Syu` on the Arch cloud image can remove the running kernel's modules
+
+- Result: confirmed; when `-Syu` upgrades `linux`, `/usr/lib/modules/$(uname -r)` is gone and the bridge module cannot load ("create bridge hlab: operation not supported") until the VM reboots; with a reboot after such an upgrade the package rows pass (about 20 min)
+- Checked on: 2026-12-17, Arch cloud image of 2026-12-15
+- By: experiment (TestPackage at the close of phase F2)
+- Status: valid
+
+Repeat: after `pacman -Syu` in the image, check whether `/usr/lib/modules/$(uname -r)` exists and `ip link add b0 type bridge` works.
+
+## E131 OpenTofu does not keep an output fed by a data source that waits for the apply
+
+- Result: confirmed; `data hcloud_load_balancer_type` named from a load balancer resource is read after the apply, and OpenTofu 1.13.11 leaves the output built from it out of the state (`Output "type_id" not found`); the value is in `tofu show -json`
+- Checked on: 2026-12-17, OpenTofu 1.13.11
+- By: experiment (TestE2E/CLI-02/load_balancers)
+- Status: valid
+
+Repeat: apply the CLI-02 load balancer configuration, then `tofu output -raw type_id` and `tofu show -json`.
+

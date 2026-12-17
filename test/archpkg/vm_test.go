@@ -497,7 +497,6 @@ func (v *vm) pkg(version string) string {
 func (v *vm) installed(t *testing.T) string {
 	t.Helper()
 	v.installOnce.Do(func() {
-		start := time.Now()
 		r, err := v.run(userSudo, installTimeout, "sudo pacman -Syu --noconfirm")
 		if err != nil || r.ExitCode != 0 {
 			v.installErr = fmt.Errorf("pacman -Syu: %v\n%s", err, r)
@@ -507,9 +506,7 @@ func (v *vm) installed(t *testing.T) string {
 			v.installErr = err
 			return
 		}
-		start = time.Now() // a reboot does not use up the budget of the install
-		left := installTimeout - time.Since(start)
-		r, err = v.run(userSudo, left, "sudo pacman -U --noconfirm "+v.pkg(pkgOld))
+		r, err = v.run(userSudo, installTimeout, "sudo pacman -U --noconfirm "+v.pkg(pkgOld))
 		if err != nil || r.ExitCode != 0 {
 			v.installErr = fmt.Errorf("pacman -U %s: %v\n%s", pkgOld, err, r)
 			return
