@@ -328,7 +328,9 @@ func shutdown(ctx context.Context, name string, timeout, interval time.Duration,
 // Power runs a power operation; Shutdown returns once the guest was asked,
 // ShutdownRetry once the guest accepted the request, asking a still
 // booting guest again until guestReadyTimeout;
-// Reboot once the guest was asked or, in its fallback, started again.
+// Reboot once the guest was asked or, in its fallback, started again;
+// Reset once Hyper-V reset the VM, also when the guest's own reboot came
+// first (reset).
 func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) error {
 	var body string
 	vars := map[string]any{"name": name}
@@ -348,7 +350,10 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 	case platform.PowerReboot:
 		return p.reboot(ctx, name)
 	case platform.PowerReset:
-		body = `Restart-VM -VM $vm -Force`
+		if err := p.ensureConsole(name); err != nil {
+			return err
+		}
+		return reset(ctx, name, time.Now(), p.resetCalls(name), defaultResetLimits)
 	case platform.PowerSave:
 		body = `Save-VM -VM $vm`
 	case platform.PowerPause:
@@ -358,7 +363,7 @@ func (p *Platform) Power(ctx context.Context, name string, op platform.PowerOp) 
 	default:
 		return &platform.Error{Kind: platform.Failed, Op: "Power", Err: fmt.Errorf("unknown power operation %v", op)}
 	}
-	if op == platform.PowerStart || op == platform.PowerReset {
+	if op == platform.PowerStart {
 		if err := p.ensureConsole(name); err != nil {
 			return err
 		}
