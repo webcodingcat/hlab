@@ -13,6 +13,7 @@ func TestStorageAgent(t *testing.T) {
 	t.Run("SBOX-03/keep_data", testPlanKeepsData)
 	t.Run("SBOX-03/keys", testAuthorizedKeys)
 	t.Run("SBOX-13/commands", testPort23)
+	t.Run("SBOX-13/sshd", testSSHD)
 	t.Run("SBOX-07/keep_snapshots", testPlanKeepsSnapshots)
 	t.Run("SBOX-14/config", testSambaConfig)
 	t.Run("SBOX-15/config", testWebDAVConfig)

@@ -2998,3 +2998,39 @@ Repeat: with the cloud running, CA trusted and the tray run once, `pacman -R hla
 - Status: valid
 
 Repeat: project and token via `bin/hlab`; create a server of the type, `enable_backup`, wait until its qcow2 under `/var/lib/hlab-dev/data/disks/` stops growing, then time `POST /v1/servers/{id}/actions/create_image` `{"type":"backup"}` until the action leaves `running`; load with guests looping `dd ... oflag=direct` and host `dd` loops; delete servers, project and token afterwards.
+
+## E115 Restart-VM hangs when it meets a guest's own reboot
+
+- Result: `Restart-VM -Force` sent about 45 to 110 ms after a guest-initiated reset began (event 18514) resets the VM (18512, then 18601) but never returns and fails after 300 s with VirtualizationException `OperationFailed`; sent at 0 to 30 ms it fails at once with `InvalidState`, at 120 ms it succeeds in 0.23 s; `Get-VM` State stays `Running` throughout, only `Msvm_ComputerSystem.EnabledState` shows 4 for 70 to 140 ms; reproduced 4 of 4. Killing the PowerShell process that hangs is clean: the VM is Running and reset, the next `Restart-VM` returns in 0.24 s. `Restart-VM -AsJob` does not hang but ends with a spurious ObjectDisposedException
+- Checked on: 2026-12-17, Hyper-V on 10.0.26300, Windows PowerShell 5.1.26100, Debian 13 Gen 2 guest with Secure Boot
+- By: experiment
+- Status: valid
+
+Repeat: test VM in the dev cloud; trigger the guest reboot with `Msvm_ShutdownComponent.InitiateReboot` (what `hcloud server reboot` does), watch `Msvm_ComputerSystem.TimeOfLastStateChange` and send `Restart-VM -VM $vm -Force` 0 to 120 ms after it changes; read events 18512/18514/18601 of Hyper-V-Worker for the VM ID.
+
+## E116 A CIM reset with retry and a boot-time check survives the guest-reboot race
+
+- Result: `Msvm_ComputerSystem.RequestStateChange(RequestedState=11)` never hangs in the race: 32775 (invalid state) after 0.03 s at 0 to 30 ms, a retry 300 ms later returns 4096; at 45 to 90 ms it returns 4096 and the job ends JobState 7, ErrorCode 0 after about 0.2 s. On Off it returns 32775, but on Saved and Paused it returns 4096 and resets the VM (saved state lost), so the caller checks `State -eq Running` first; `Restart-VM -Force` on Off, Saved and Paused fails with `InvalidState` within 0.07 s. `now - (Get-VM).Uptime` read after the job matches the 18512 time within 3 ms and proves a reset after a given moment (`OnTimeInMilliseconds` gives the same). Script "require Running, RequestStateChange(11), retry 32775 every 200 ms up to about 10 s, poll a 4096 job up to about 30 s, success if JobState 7 or the boot time is after the start" succeeded 4 of 4 in the race in 0.16 to 0.46 s
+- Checked on: 2026-12-17, Hyper-V on 10.0.26300, member of Hyper-V Administrators, not elevated
+- By: experiment
+- Status: valid
+
+Repeat: as E115, with the script above instead of `Restart-VM`; for the states, `Stop-VM`, `Save-VM`, `Suspend-VM` the test VM and call both.
+
+## E117 sshd closes its listening sockets on every reload
+
+- Result: on the storage VM (OpenSSH 10.0p2 Debian-7+deb13u4) every `systemctl reload-or-restart ssh.service` logs "Received SIGHUP; restarting.", closes the listeners and re-executes: new connections on ports 22 and 23 are refused for 5 to 15 ms (median about 9 ms), 20 of 20 reloads; creating a box or switching its SSH on or off (which rewrites `sshd_config`) gave 2 to 3 refused per change at about 300 connects per second, a password reset (same apply, no config change) gave none, so box addresses and the port 23 filter are not the cause. No OpenSSH option or signal reloads without closing listeners. Debian 13's `ssh.socket` (Accept=no) breaks on reload ("Cannot bind any address"); `Accept=yes` (per-connection `sshd -i`) works with all features used (Match LocalPort, AllowUsers, ChrootDirectory, internal-sftp, AuthorizedKeysCommand, PAM) but needs `TriggerLimitIntervalSec=0`, `PollLimitIntervalSec=0`, a higher `MaxConnections`, costs about 40 ms per login and loses MaxStartups and the per-source penalties; dropping SYNs in nftables during the reload avoids refusals but adds 1 s
+- Checked on: 2026-12-17, hlab dev service on Windows, storage VM and a debian-13 dev server
+- By: experiment
+- Status: valid
+
+Repeat: two boxes; from WSL2 loop TCP connects to box A on 22 and 23 while creating box B and toggling its `ssh_enabled`; count ECONNREFUSED; `journalctl -u ssh` on the storage VM.
+
+## E118 Group membership changes sshd access without a reload
+
+- Result: with a static `sshd_config` using `AllowGroups` and `Match Group` instead of user lists, adding or removing a user with `gpasswd` changes port 23 access (allow, and the read-only forced command) on the next connection without any reload; port 22 is unaffected, open sessions continue
+- Checked on: 2026-12-17, debian-13 dev server with OpenSSH 10.0p2 Debian-7+deb13u4
+- By: experiment
+- Status: valid
+
+Repeat: `sshd_config` with `Match LocalPort 23` and `Match Group hlab-ssh`; `gpasswd -a`/`-d` a test user and connect on port 23 after each change.

@@ -29,6 +29,30 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-17 Hyper-V reset through CIM with retry and boot-time check
+
+- Type: decision
+- Phase: phase F1
+- What: a server reset on Hyper-V requires a Running VM and calls `Msvm_ComputerSystem.RequestStateChange(11)` instead of `Restart-VM -Force`, retries answer 32775 every 100 ms for up to 10 s, polls a 4096 job for up to 30 s, and counts as done when the VM's boot time (now minus Uptime) lies after the start; the loop is in Go with injected calls so a unit table tests the race outcomes.
+- Why: `Restart-VM` hangs 300 s when it meets the guest's own reboot, the CIM call never hangs (E115, E116).
+- Cost of change: low
+
+## 2026-12-17 Storage VM sshd access follows system groups
+
+- Type: decision
+- Phase: phase F1
+- What: the storage VM's `sshd_config` names no account; access follows the groups hlab-login, hlab-ssh, hlab-ssh-ro, hlab-write and hlab-internal, which the agent sets with `gpasswd -M` before writing the config, so sshd reloads only at the first apply after a start or when PublicRange or HostNet change; `sshd.go` loses its linux build tag and exports `SSHDConfig` and `SSHDGroups` so the unit row runs on Windows.
+- Why: every sshd reload refuses new connections for about 10 ms, group changes take effect without one, and sshd keeps its MaxStartups and per-source protection (E117, E118).
+- Cost of change: low
+
+## 2026-12-17 F1 proofs: unit table for the reset race, SBOX-13 from a dev server
+
+- Type: decision
+- Phase: phase F1
+- What: the reset race gets no new e2e test (the 50 to 110 ms window cannot be hit on purpose), only a unit table and a rerun of SRV-07; the SBOX-13 refusal check loops connects from a dev cloud server of its own and needs one server slot.
+- Why: OpenSSH's per-source penalties would block the shared WSL2 address for the other storage box rows, and a Windows client hides refused connects.
+- Cost of change: low
+
 ## 2026-12-17 Q32: the two rare errors of the Windows run are fixed before milestone 2 ends
 
 - Type: change

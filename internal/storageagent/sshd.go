@@ -1,9 +1,8 @@
-//go:build linux
-
 package storageagent
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/webcodingcat/hlab/internal/agentapi"
@@ -17,51 +16,71 @@ const (
 	agentBinary    = "/usr/local/sbin/hlab-agent"
 )
 
-// sshdConfig returns the sshd configuration for doc, leaving out the
-// accounts in skipped and the subaccounts of a skipped box.
-//
-// Port 22 runs internal-sftp in the account's chroot, read-only unless the
-// account may write; port 23 runs hlab-agent storage-shell (Port23) for
-// accounts with SSH enabled and refuses the others. Keys come from
-// hlab-agent storage-keys on both ports. Accounts that are not reachable
-// externally are refused for sources outside the public range or inside
-// the host's transit network. Only the accounts of doc may log in.
-//
-// sshd applies the first value of a keyword among the matching Match
-// blocks over the global one, so the specific blocks come first.
-func sshdConfig(doc agentapi.Storage, skipped map[string]bool) string {
-	var all, writable, ssh, sshReadOnly, internal []string
-	var allowLines []string
+// Groups of the storage VM's accounts that sshd_config refers to.
+const (
+	GroupLogin    = "hlab-login"    // every account of doc not skipped (AllowGroups)
+	GroupSSH      = "hlab-ssh"      // accounts with SSH on (port 23 allowed)
+	GroupSSHRO    = "hlab-ssh-ro"   // accounts with SSH on that are read-only
+	GroupWrite    = "hlab-write"    // accounts that may write (port 22 without -R)
+	GroupInternal = "hlab-internal" // accounts not reachable externally
+)
+
+// SSHDGroups returns the sorted members of every group above (each group
+// present, possibly empty) for the boxes and subaccounts of doc not in
+// skipped; a skipped box takes its subaccounts with it. A box's own
+// account is never read-only.
+func SSHDGroups(doc agentapi.Storage, skipped map[string]bool) map[string][]string {
+	g := map[string][]string{}
+	for _, n := range []string{GroupLogin, GroupSSH, GroupSSHRO, GroupWrite, GroupInternal} {
+		g[n] = []string{}
+	}
 	add := func(user string, a agentapi.Access) {
-		all = append(all, user)
+		g[GroupLogin] = append(g[GroupLogin], user)
 		if !a.ReadOnly {
-			writable = append(writable, user)
+			g[GroupWrite] = append(g[GroupWrite], user)
 		}
 		if a.SSH {
-			ssh = append(ssh, user)
+			g[GroupSSH] = append(g[GroupSSH], user)
 			if a.ReadOnly {
-				sshReadOnly = append(sshReadOnly, user)
+				g[GroupSSHRO] = append(g[GroupSSHRO], user)
 			}
 		}
 		if !a.ReachableExternally {
-			internal = append(internal, user)
+			g[GroupInternal] = append(g[GroupInternal], user)
 		}
 	}
 	for _, b := range doc.Boxes {
 		if skipped[b.User] {
 			continue
 		}
-		users := []string{b.User}
 		add(b.User, agentapi.Access{SSH: b.Access.SSH, ReachableExternally: b.Access.ReachableExternally})
 		for _, s := range b.Subaccounts {
 			if !skipped[s.User] {
-				users = append(users, s.User)
 				add(s.User, s.Access)
 			}
 		}
-		allowLines = append(allowLines, "AllowUsers "+strings.Join(users, " "))
 	}
+	for _, m := range g {
+		slices.Sort(m)
+	}
+	return g
+}
 
+// SSHDConfig returns the whole sshd configuration of the storage VM. It
+// names no account: access follows membership of the groups above, which
+// sshd reads at every login, so box and account changes need no reload
+// (E117, E118). It depends only on doc.HostNet and doc.PublicRange.
+//
+// Port 22 runs internal-sftp in the account's chroot, read-only unless the
+// account is in hlab-write; port 23 runs hlab-agent storage-shell for
+// accounts in hlab-ssh (with -ro in hlab-ssh-ro) and refuses the others.
+// Keys come from hlab-agent storage-keys on both ports. Accounts in
+// hlab-internal are refused for sources outside the public range or inside
+// the host's transit network. Only accounts in hlab-login may log in.
+//
+// sshd applies the first value of a keyword among the matching Match
+// blocks over the global one, so the specific blocks come first.
+func SSHDConfig(doc agentapi.Storage) string {
 	var c strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&c, format+"\n", args...) }
 	line("# Written by hlab-agent (role storage); every apply replaces it.")
@@ -83,37 +102,21 @@ func sshdConfig(doc agentapi.Storage, skipped map[string]bool) string {
 	line("ChrootDirectory %s/%%u", chrootBase)
 	line("Subsystem sftp internal-sftp")
 	line("ForceCommand internal-sftp -R -d %s", chrootHome)
-	if len(allowLines) == 0 {
-		line("DenyUsers *")
-	}
-	for _, l := range allowLines {
-		line("%s", l)
-	}
+	line("AllowGroups %s", GroupLogin)
 
-	if len(internal) > 0 {
-		users := strings.Join(internal, ",")
-		line("Match User %s Address %s", users, doc.HostNet.Masked())
-		line("\tDenyUsers *")
-		if doc.PublicRange.IsValid() {
-			line("Match User %s Address *,!%s", users, doc.PublicRange.Masked())
-			line("\tDenyUsers *")
-		}
-	}
-	if len(ssh) == 0 {
-		line("Match LocalPort 23")
-	} else {
-		line("Match LocalPort 23 User *,!%s", strings.Join(ssh, ",!"))
-	}
+	line("Match Group %s Address %s", GroupInternal, doc.HostNet.Masked())
 	line("\tDenyUsers *")
-	if len(sshReadOnly) > 0 {
-		line("Match LocalPort 23 User %s", strings.Join(sshReadOnly, ","))
-		line("\tForceCommand %s storage-shell -ro", agentBinary)
+	if doc.PublicRange.IsValid() {
+		line("Match Group %s Address *,!%s", GroupInternal, doc.PublicRange.Masked())
+		line("\tDenyUsers *")
 	}
+	line("Match LocalPort 23 User *,!root")
+	line("\tAllowGroups %s", GroupSSH)
+	line("Match LocalPort 23 Group %s", GroupSSHRO)
+	line("\tForceCommand %s storage-shell -ro", agentBinary)
 	line("Match LocalPort 23")
 	line("\tForceCommand %s storage-shell", agentBinary)
-	if len(writable) > 0 {
-		line("Match LocalPort 22 User %s", strings.Join(writable, ","))
-		line("\tForceCommand internal-sftp -d %s", chrootHome)
-	}
+	line("Match LocalPort 22 Group %s", GroupWrite)
+	line("\tForceCommand internal-sftp -d %s", chrootHome)
 	return c.String()
 }
