@@ -2926,7 +2926,7 @@ another window and from minimized, with and without the Hide first.
 - Result: from source reading, not run on Plasma; the `app_id` is `g_get_prgname()`, set only by `Options.Linux.ProgramName` or `Options.Linux.ApplicationID`, otherwise the executable name `hlab-tray`; `Options.Name` and the UniqueID do not set it; under the default GTK4 build `Options.Icon` and the window icon are no-ops, so Plasma shows the HLab icon only through a `.desktop` file named after the `app_id` with `Icon=`
 - Checked on: 2026-12-16, Wails v3.1.0 source
 - By: source reading
-- Status: unverified
+- Status: superseded (E119: under GTK4 the app_id is the GtkApplication id from `ApplicationID`, otherwise `org.wails.<name>`)
 
 Repeat: start the tray without a `.desktop` file and look at the task manager entry, then install a
 `.desktop` file named `<app_id>.desktop` and look again.
@@ -3034,3 +3034,104 @@ Repeat: two boxes; from WSL2 loop TCP connects to box A on 22 and 23 while creat
 - Status: valid
 
 Repeat: `sshd_config` with `Match LocalPort 23` and `Match Group hlab-ssh`; `gpasswd -a`/`-d` a test user and connect on port 23 after each change.
+
+Machine for E119 to E129: CachyOS, Plasma 6.8.4 Wayland, GTK 4.24.2, WebKitGTK 6.0 2.54.5, Wails v3.1.0 probes, QEMU 11.1.4 with KVM; noVNC 1.7.0 read from `ui/frontend/node_modules/@novnc/novnc`.
+
+## E119 Wails `LinuxOptions.ApplicationID` sets the Wayland app_id of every window
+
+- Result: confirmed; with `ApplicationID=com.webcodingcat.hlab-tray` every WebviewWindow sends `set_app_id("com.webcodingcat.hlab-tray")`; with `ProgramName` alone it stays `org.wails.<name>`; ids need two dot-separated elements of `A-Za-z0-9_-`, not starting with a digit; an invalid id falls back to `org.wails.<name>` with a logged error
+- Checked on: 2026-12-17, Wails v3.1.0, GTK 4.24.2
+- By: experiment
+- Status: valid
+
+Repeat: build a probe with two windows and `ApplicationID` set, run it with `WAYLAND_DEBUG=1`, grep `set_app_id`.
+
+## E120 `ProgramName` keeps the WebKitGTK data and cache folders
+
+- Result: confirmed; with `ApplicationID` alone the folders move to `~/.local/share/<id>` and `~/.cache/<id>`; with `ProgramName: "hlab-tray"` set too they stay `~/.local/share/hlab-tray` and `~/.cache/hlab-tray`
+- Checked on: 2026-12-17, Wails v3.1.0
+- By: experiment
+- Status: valid
+
+Repeat: run the probe with and without `ProgramName`, list the new folders under `~/.local/share` and `~/.cache`.
+
+## E121 The same app id twice causes no hand-over; only the SingleInstance UniqueID does
+
+- Result: confirmed; Wails creates the GtkApplication `G_APPLICATION_NON_UNIQUE`, so two processes with the same id (or a `.dev` id) run side by side; only the same UniqueID makes the second exit; the tray's StatusNotifierItem does not depend on the app id
+- Checked on: 2026-12-17, Wails v3.1.0
+- By: experiment
+- Status: valid
+
+Repeat: start two probes with the same id and different UniqueIDs, then with the same UniqueID; check which keep running.
+
+## E122 A KWin script reads `desktopFileName`, which equals the app_id
+
+- Result: confirmed; the E106 script reads `desktopFileName` and `resourceClass`, both equal the app_id; KWin sets it even when no such .desktop file exists, and the shown icon is not readable; that `Icon=` of `<app_id>.desktop` gives the title bar icon was not seen (screen locked), only read in KWin's source
+- Checked on: 2026-12-17, KWin 6.8.4
+- By: experiment (icon: source reading)
+- Status: valid
+
+Repeat: E106's script printing `desktopFileName`; for the icon, in an unlocked session install a test `<id>.desktop` with a distinct `Icon=` and look at the title bar.
+
+## E123 Wails `Clipboard.Text()` reads the desktop clipboard
+
+- Result: from source; Linux wraps `gdk_clipboard_read_text_async` and under Wayland sees the clipboard only while a window has keyboard focus (not observed: the session was locked); always returns ok=true, so a failed read is ""; Windows uses the Win32 clipboard without focus or prompt; in server mode (Linux e2e build) it does nothing
+- Checked on: 2026-12-17, Wails v3.1.0
+- By: source reading, server mode by experiment
+- Status: unverified
+
+Repeat: in an unlocked Plasma Wayland session copy text in another app, focus a probe window and call `app.Clipboard.Text()`.
+
+## E124 `navigator.clipboard.readText()` fails in the Wails webviews
+
+- Result: confirmed for WebKitGTK (Wails leaves `javascript-can-access-clipboard` off; NotAllowedError, no popup); for WebView2 from source, Wails answers PermissionRequested with Default, which shows a prompt
+- Checked on: 2026-12-17, WebKitGTK 6.0 2.54.5
+- By: experiment (WebView2: source reading)
+- Status: valid
+
+Repeat: call `navigator.clipboard.readText()` from a probe page after a click.
+
+## E125 Playwright Chromium feeds `navigator.clipboard` after `grantPermissions`
+
+- Result: confirmed; with `grantPermissions(['clipboard-read','clipboard-write'], {origin})` the page reads what the test wrote; the clipboard is the browser's, it cannot reach Go in server mode
+- Checked on: 2026-12-17, Playwright headless Chromium
+- By: experiment
+- Status: valid
+
+Repeat: a Playwright test writes the clipboard and the page reads it, with and without the grant.
+
+## E126 QEMU's VNC drops key events beyond a backlog of about 341
+
+- Result: confirmed; sending as fast as possible lost text silently (about 113 of 299 characters arrived, Enter lost, a dropped Shift release leaves Shift held); `key-delay-ms` defaults to 10 ms per event and the queue of 1024 entries (3 per event) is shared by all VNC clients
+- Checked on: 2026-12-17, QEMU 11.1.4, PS/2 keyboard, `-vnc unix:`
+- By: experiment
+- Status: valid
+
+Repeat: send 299 printable US-ASCII characters as QEMU Extended Key Events without delay to a Debian 13 guest reading tty1 with `cat` into a file; compare over SSH.
+
+## E127 11 ms after every key event delivers a pasted text whole
+
+- Result: confirmed; 11 ms after each press and release (Shift included) delivered 299 characters in 10.5 s, three of three runs; 10 ms per character lost 50 characters; 12 ms per event is the proposed value
+- Checked on: 2026-12-17, QEMU 11.1.4
+- By: experiment
+- Status: valid
+
+Repeat: as E126 with a delay after each key event.
+
+## E128 QEMU adds no Shift; noVNC's LED-state encoding turns off QEMU's CapsLock fix
+
+- Result: confirmed; with plain KeyEvents and with Extended Key Events the client must send Shift itself (`!` arrives as `1` otherwise); noVNC 1.7.0 announces the LED-state encoding (-261), so with CapsLock on in the guest pasted letters arrive in the wrong case unless the client toggles CapsLock (noVNC's `_remoteCapsLock`)
+- Checked on: 2026-12-17, QEMU 11.1.4, noVNC 1.7.0
+- By: experiment
+- Status: valid
+
+Repeat: as E127 with keysym-only events, and with CapsLock on in the guest, with and without -261.
+
+## E129 noVNC `sendKey` takes the scan code from `code` and does not throttle
+
+- Result: from source; with the QEMU extended key encoding negotiated `sendKey(keysym, code)` sends the US-position scan code of `code` (`KeyZ` 0x2C, `ShiftLeft` 0x2A) whatever the host layout; otherwise a plain KeyEvent; no queue or throttle; after disconnect or in viewOnly it does nothing and does not throw
+- Checked on: 2026-12-17, noVNC 1.7.0
+- By: source reading
+- Status: valid
+
+Repeat: read `core/rfb.js` `sendKey` and `core/input/xtscancodes.js`.
