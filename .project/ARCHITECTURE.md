@@ -718,6 +718,9 @@ Inside `hlabd` (Go packages under `internal/`):
   `#/server-console/<project>/<id>` (outside `views.json`, no shell) or
   brings the open one of that server to the front; it keeps its own
   window map under a mutex, cleared when a window closes (E24).
+  `Windows.ClipboardText() (string, error)` reads the desktop clipboard in
+  Go for "Paste text" ("" when it holds no text), because the webviews
+  refuse or prompt for `navigator.clipboard` (E123, E124).
 - Interface: Wails v3 application. Go side: `tray` (icon, menu, start/stop
   through SCM), `bridge` (package without a Wails import, bound as four
   Wails services: `bridge.Service` with
@@ -1861,8 +1864,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   which serves the frontend and the bound services on `127.0.0.1` at the
   port in `HLAB_E2E_SERVER_PORT`, starts the cloud poll directly
   (server mode never fires ApplicationStarted) and admits the origin
-  `127.0.0.1:<port>` at the console proxy; the fixture posts bound calls
-  to `/wails/runtime` (E102, E103) (LUI-02, LUI-03). One native test
+  `127.0.0.1:<port>` at the console proxy and replaces the clipboard by
+  an in-memory one that `TrayTest.SetClipboard` sets; the fixture posts
+  bound calls to `/wails/runtime` (E102, E103) (LUI-02, LUI-03, UI-19). One native test
   starts the GUI e2e build in the user's Plasma Wayland session, reads
   its StatusNotifierItem and D-Bus menu with godbus and finds its window
   through a KWin script (E104, E106) (LUI-01). Windows keeps the CDP path.
