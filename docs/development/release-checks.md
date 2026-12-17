@@ -699,7 +699,7 @@ an administrator PowerShell on the Windows host, with your own paths in
 $Name     = 'release-check-linux'
 $Root     = 'C:\path\to\VMs'
 $Iso      = 'C:\path\to\cachyos-desktop-linux-<date>.iso'
-$RAM      = 32GB
+$RAM      = 16GB
 $DiskSize = 80GB
 
 New-VM -Name $Name -Generation 2 -MemoryStartupBytes $RAM `
@@ -716,9 +716,8 @@ Start-VM $Name
 vmconnect localhost $Name
 ```
 
-With less memory on the host, 16 GB will do: the desktop, the appliance
-(1 GB) and the servers of the cloud share it. Static memory is a
-precaution, as for the Windows VMs. `ExposeVirtualizationExtensions` only
+The desktop, the appliance (1 GB) and the servers of the cloud share the
+16 GB. Static memory is a precaution, as for the Windows VMs. `ExposeVirtualizationExtensions` only
 takes effect while the VM is off. On an AMD host the nested virtualization
 needs the VM configuration version 9.3 or higher; if
 `(Get-VM $Name).Version` is lower, turn the VM off and run
