@@ -62,7 +62,7 @@ func (s *Store) fetchOwn(ctx context.Context, src Source, f *os.File) error {
 	}
 	defer func() { _ = body.Close() }()
 	if src.SHA256 == "" {
-		if _, err := copyReported(ctx, f, body, from); err != nil {
+		if err := copyReported(ctx, f, body, from); err != nil {
 			return fmt.Errorf("copy %s: %w", from, err)
 		}
 		return nil
@@ -219,7 +219,7 @@ func download(ctx context.Context, client *http.Client, rawURL string, f *os.Fil
 // digest with want.
 func copyVerified(ctx context.Context, body io.Reader, w io.Writer, rawURL string, want checksum) error {
 	h := want.hash()
-	if _, err := copyReported(ctx, io.MultiWriter(w, h), body, rawURL); err != nil {
+	if err := copyReported(ctx, io.MultiWriter(w, h), body, rawURL); err != nil {
 		return err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want.hex {
@@ -234,14 +234,13 @@ const progressEvery = 250 * time.Millisecond
 // copyReported copies body into w and reports the progress under the file
 // name of from to the function in ctx: at most every progressEvery and once
 // at the end, with done = total.
-func copyReported(ctx context.Context, w io.Writer, body io.Reader, from string) (int64, error) {
+func copyReported(ctx context.Context, w io.Writer, body io.Reader, from string) error {
 	report := progressOf(ctx)
 	if report == nil {
-		n, err := io.Copy(w, body)
-		if err != nil {
-			err = fmt.Errorf("download %s: %w", from, err)
+		if _, err := io.Copy(w, body); err != nil {
+			return fmt.Errorf("download %s: %w", from, err)
 		}
-		return n, err
+		return nil
 	}
 	var total int64
 	if sb, ok := body.(*sizedBody); ok {
@@ -260,10 +259,10 @@ func copyReported(ctx context.Context, w io.Writer, body io.Reader, from string)
 		return n, err
 	})
 	if _, err := io.Copy(pw, body); err != nil {
-		return done, fmt.Errorf("download %s: %w", from, err)
+		return fmt.Errorf("download %s: %w", from, err)
 	}
 	report(name, done, done)
-	return done, nil
+	return nil
 }
 
 type writerFunc func([]byte) (int, error)

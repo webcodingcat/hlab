@@ -285,7 +285,6 @@ func (c *Cloud) progress(name string, done, total int64) {
 
 func (c *Cloud) start(ctx context.Context, params []string) error {
 	c.step("checking the host")
-	ctx = images.WithProgress(ctx, c.progress)
 	set, err := settings.Load(filepath.Join(c.d.Paths.Config, "settings.toml"))
 	if err != nil {
 		return err
@@ -387,7 +386,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		return err
 	}
 	c.step("starting the appliance")
-	if err := c.startAppliance(ctx, secret); err != nil {
+	if err := c.startAppliance(images.WithProgress(ctx, c.progress), secret); err != nil {
 		return err
 	}
 
