@@ -72,7 +72,9 @@ func (w *wslEnv) wslPassword(dir string, account *storageBox, script string) (re
 
 // testSBOX13: from WSL2, port 23 serves sftp, scp, rsync and borg (init,
 // create, list) on data written over port 22; with ssh_enabled off port 23
-// refuses.
+// refuses. While another box is created and its ssh_enabled switched on and
+// off again, TCP connects from a server of the row's own to ports 22 and 23
+// of the shared box are never refused.
 func testSBOX13(t *testing.T) {
 	e, box := sharedBox(t)
 	_, w := sharedWSL(t)
@@ -105,6 +107,10 @@ func testSBOX13(t *testing.T) {
 		}
 	}
 
+	takeServerSlots(t, 1)
+	srv := ownServer(t, e, "sbox13")
+	stop := e.startConnectProbe(t, srv, box)
+
 	off := newTestBox(t, e, "sbox13-off", "bx11", map[string]bool{"reachable_externally": true, "ssh_enabled": false})
 	ls := "printf 'ls\\n' > bls\nsftp $SSHOPTS -P %d -b bls \"$LOGIN\"\n"
 	var last result
@@ -119,6 +125,125 @@ func testSBOX13(t *testing.T) {
 	if r, err := w.wslPassword(dir, off, fmt.Sprintf(ls, 23)); err == nil {
 		t.Errorf("sftp on port 23 of %s with ssh_enabled off succeeded\n%s", off.Server, r)
 	}
+	e.updateAccess(t, boxPath(off), map[string]bool{"reachable_externally": true, "ssh_enabled": true})
+	eventually(t, "sftp on port 23 of "+off.Server+" after ssh_enabled on", func() (result, error) {
+		return w.wslPassword(dir, off, fmt.Sprintf(ls, 23))
+	})
+	e.updateAccess(t, boxPath(off), map[string]bool{"reachable_externally": true, "ssh_enabled": false})
+	refusedWithin(t, "sftp on port 23 of "+off.Server+" after ssh_enabled off", func() (result, error) {
+		return w.wslPassword(dir, off, fmt.Sprintf(ls, 23))
+	})
+
+	counts := stop()
+	for _, port := range []int{22, 23} {
+		c := counts[port]
+		if c.accepted == 0 {
+			t.Errorf("port %d of %s from %s: no connect accepted (%+v)", port, box.Server, srv.Name, c)
+		}
+		if c.refused > 0 {
+			t.Errorf("port %d of %s from %s: %d of %d connects refused while %s was created and switched (%+v)",
+				port, box.Server, srv.Name, c.refused, c.accepted+c.failed, off.Server, c)
+		}
+	}
+}
+
+// probeCounts are the connects of a probe to one port: accepted (sshd may
+// close them at once), failed, and of the failed those refused.
+type probeCounts struct{ accepted, failed, refused int }
+
+// probeMaxSeconds ends a probe that is never stopped; probeStopTimeout
+// bounds the wait for its counts after the stop.
+const (
+	probeMaxSeconds  = 1500
+	probeStopTimeout = time.Minute
+)
+
+// startConnectProbe starts, on srv, TCP connects to ports 22 and 23 of
+// box in a loop of about 200 per second per port (bash /dev/tcp and a
+// read timeout as the pause, no fork per connect) and waits until it runs.
+// The returned stop ends it and returns its counts per port; a row that
+// ends early stops it in its cleanup.
+func (e *env) startConnectProbe(t *testing.T, srv *server, box *storageBox) func() map[int]probeCounts {
+	t.Helper()
+	const dir = "/run/hlab-probe"
+	script := "set -u\nrm -rf " + dir + "\nmkdir -p " + dir + "\ncd " + dir + "\n" +
+		"ip=$(getent ahostsv4 '" + box.Server + "' | awk '{print $1; exit}')\n" +
+		"[ -n \"$ip\" ] || { echo 'no address for " + box.Server + "' >&2; exit 2; }\n" +
+		"mkfifo pause\nexec 4<>pause\n" +
+		"a22=0 f22=0 a23=0 f23=0\n" +
+		"touch running\n" +
+		"end=$((SECONDS + " + fmt.Sprint(probeMaxSeconds) + "))\n" +
+		"while [ ! -e stop ] && [ $SECONDS -lt $end ]; do\n" +
+		"  if : 2>>err22 3<>/dev/tcp/$ip/22; then a22=$((a22+1)); else f22=$((f22+1)); fi\n" +
+		"  if : 2>>err23 3<>/dev/tcp/$ip/23; then a23=$((a23+1)); else f23=$((f23+1)); fi\n" +
+		"  read -t 0.005 -u 4 || true\n" +
+		"done\n" +
+		"touch err22 err23\n" +
+		"echo \"22 $a22 $f22 $(grep -c 'connect: Connection refused' err22)\"\n" +
+		"echo \"23 $a23 $f23 $(grep -c 'connect: Connection refused' err23)\"\n" +
+		"sort err22 err23 | uniq -c | head -20 >&2\n"
+	type outcome struct {
+		r   result
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		r, err := e.ssh(srv, time.Duration(probeMaxSeconds)*time.Second+5*time.Minute, "", script)
+		done <- outcome{r, err}
+	}()
+	var stopped bool
+	var counts map[int]probeCounts
+	stop := func() map[int]probeCounts {
+		if stopped {
+			return counts
+		}
+		stopped = true
+		if r, err := e.ssh(srv, time.Minute, "", "touch "+dir+"/stop"); err != nil {
+			t.Errorf("stopping the probe on %s: %v\n%s", srv.Name, err, r)
+		}
+		var o outcome
+		select {
+		case o = <-done:
+		case <-time.After(probeStopTimeout):
+			t.Errorf("the probe on %s did not end within %s of its stop", srv.Name, probeStopTimeout)
+			return nil
+		}
+		if o.err != nil {
+			t.Errorf("probe on %s: %v\n%s", srv.Name, o.err, o.r)
+			return nil
+		}
+		t.Logf("probe on %s: %s", srv.Name, o.r)
+		counts = map[int]probeCounts{}
+		for _, line := range strings.Split(strings.TrimSpace(o.r.Stdout), "\n") {
+			var port int
+			var c probeCounts
+			if _, err := fmt.Sscan(line, &port, &c.accepted, &c.failed, &c.refused); err == nil {
+				counts[port] = c
+			}
+		}
+		if len(counts) != 2 {
+			t.Errorf("probe on %s printed no counts for ports 22 and 23\n%s", srv.Name, o.r)
+		}
+		return counts
+	}
+	t.Cleanup(func() { stop() })
+
+	var last result
+	err := waitFor(time.Minute, time.Second, func() (bool, error) {
+		select {
+		case o := <-done:
+			done <- o
+			return false, fmt.Errorf("probe ended before it ran: %v\n%s", o.err, o.r)
+		default:
+		}
+		r, err := e.ssh(srv, 30*time.Second, "", "test -e "+dir+"/running")
+		last = r
+		return err == nil, nil
+	})
+	if err != nil {
+		t.Fatalf("probe on %s does not run: %v\n%s", srv.Name, err, last)
+	}
+	return stop
 }
 
 // createSubaccount creates a subaccount of box with its own password and
