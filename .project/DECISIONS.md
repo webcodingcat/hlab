@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-17 `hlab cloud start` shows its steps until the cloud runs
+
+- Type: change
+- Phase: change
+- What: on Windows and Linux `hlab cloud start` stays open, prints each step of the start as it happens (downloads with their progress) and ends when the cloud runs or the start fails; Ctrl+C ends only the display, the cloud goes on starting. It replaces "the command returns at once"; scripts wait until the cloud is ready. Built in the next feedback phase, with its requirement and the documentation.
+- Why: during the check in the Linux test VM the command printed nothing for 1 min 46 s and the user thought the machine hangs; the user chose the steps over an immediate return.
+- Cost of change: low
+
 ## 2026-12-17 Upgrade to wcc 0.40.3
 
 - Type: approval
