@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-17 Ctrl+C before the start was requested says the cloud was not started
+
+- Type: decision
+- Phase: phase F2
+- What: when `hlab cloud start` is interrupted while it still waits for a stop to finish, it says the cloud was not started and exits 1; after the start was requested it says the cloud goes on starting.
+- Why: the start has not been asked for yet, so "goes on starting" would be untrue.
+- Cost of change: low
+
 ## 2026-12-17 A download step is recorded on its first progress report
 
 - Type: decision
