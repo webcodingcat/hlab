@@ -35,7 +35,17 @@ func (c serviceControl) Start(ctx context.Context, params ...string) error {
 	if err := writeStartParams(cfg.Config, params); err != nil {
 		return err
 	}
-	return c.job(ctx, "StartUnit")
+	// The start job is only queued: the caller follows the start through
+	// State and the status file; polkit refuses at once (E112).
+	conn, err := dbus.SystemBus()
+	if err != nil {
+		return mapErr(err)
+	}
+	var job dbus.ObjectPath
+	if err := conn.Object(sdDest, sdPath).CallWithContext(ctx, sdManager+".StartUnit", 0, c.unit, "replace").Store(&job); err != nil {
+		return mapErr(err)
+	}
+	return nil
 }
 
 func (c serviceControl) Stop(ctx context.Context) error {
@@ -67,7 +77,7 @@ func (c serviceControl) State(ctx context.Context) (string, error) {
 	return sysint.StateStopped, nil
 }
 
-// job calls StartUnit or StopUnit in mode replace and waits for its job.
+// job calls StopUnit in mode replace and waits for its job.
 func (c serviceControl) job(ctx context.Context, method string) error {
 	conn, err := dbus.SystemBus()
 	if err != nil {

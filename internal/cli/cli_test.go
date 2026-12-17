@@ -417,6 +417,9 @@ func TestCLI(t *testing.T) {
 		if got := svc.takeStarts(); len(got) != 1 || !slices.Equal(got[0], []string{"discard-state"}) {
 			t.Errorf("hlab cloud start --discard-state started the service with parameters %q, want once with [discard-state]", got)
 		}
+		svc.mu.Lock()
+		svc.state = sysint.StateStopped
+		svc.mu.Unlock()
 		if code, _, errOut := down.runWith(t, withService, "cloud", "start"); code != 0 {
 			t.Fatalf("hlab cloud start: exit %d, stderr %q", code, errOut)
 		}
@@ -426,6 +429,9 @@ func TestCLI(t *testing.T) {
 
 		const message = "the state was written by a newer HLab version (state version 7, this version reads 1); " +
 			"start with hlab cloud start --discard-state to discard it"
+		svc.mu.Lock()
+		svc.state = sysint.StateStopped
+		svc.mu.Unlock()
 		status := filepath.Join(t.TempDir(), "status.json")
 		doc, err := json.Marshal(map[string]any{
 			"state":   "refused",
@@ -607,6 +613,7 @@ func (s *fakeService) Start(_ context.Context, params ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.starts = append(s.starts, append([]string{}, params...))
+	s.state = sysint.StateRunning
 	return nil
 }
 
