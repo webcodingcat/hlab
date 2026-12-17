@@ -85,9 +85,10 @@ func TestE2E(t *testing.T) {
 	row(t, "UI-17", testUI17)
 	row(t, "UI-12", testUI12)
 	row(t, "UI-13", testUI13)
-	// UI-15 opens a second tray window; it runs last of the UI rows, so the
-	// rows before it find only the main window.
+	// UI-15 and UI-19 open a second tray window; they run last of the UI
+	// rows, so the rows before them find only the main window.
 	row(t, "UI-15", testUI15)
+	row(t, "UI-19", testUI19)
 	// The Linux tray rows (a no-op on Windows) come after the UI rows.
 	linuxUIRows(t)
 
