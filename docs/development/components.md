@@ -177,6 +177,17 @@ and closes them all when the tray quits. That route is outside
 which requests a console URL through the project proxy, opens the
 proxy and loads noVNC (`@novnc/novnc`) with a dynamic `import()`.
 
+"Paste text" in that view types the clipboard into the server. The text
+is read in Go by `Windows.ClipboardText` in
+[cmd/hlab-tray/windows.go](../../cmd/hlab-tray/windows.go), because the web
+view's own clipboard read is denied on Linux and asks on Windows. The pure
+[src/lib/pasteKeys.ts](../../ui/frontend/src/lib/pasteKeys.ts) turns the
+text into key events of a US keyboard (and lists the characters that have
+no key), and the view sends them through noVNC's `rfb.sendKey`, 12 ms per
+event. The end-to-end builds of the tray have an in-memory clipboard
+instead of the system one, which `TrayTest.SetClipboard` fills
+([cmd/hlab-tray/e2e.go](../../cmd/hlab-tray/e2e.go)).
+
 The frontend in [ui/frontend](../../ui/frontend) is Svelte 5 with Vite;
 [ui/embed.go](../../ui/embed.go) embeds its build. The views are in
 `src/views` and listed in `src/views.json`; the shell has three areas
@@ -335,7 +346,7 @@ only links the `.syso` files.
 | [internal/prereq](../../internal/prereq) | `Missing` turns the machine facts (architecture, Windows build and edition, hardware virtualization, Hyper-V, its PowerShell module, a pending restart) into one English line per missing prerequisite; no Windows calls, so its tests run anywhere. |
 | [internal/uninstall](../../internal/uninstall) | On Linux `RunLinux`, called by `hlabd uninstall-cleanup` (which the package runs in `pre_remove`), stops the unit with the "shutdown" override, removes the host network, the CA trust, the profile's VMs and bridge and the run folder, and keeps config, state, logs and data; `DeleteCommand` builds the `sudo rm -rf` line that the cleanup prints. The files of the Arch package are in [packaging/arch](../../packaging/arch) and [tools/package](../../tools/package) builds it. On Windows `Run` removes everything of a profile in a fixed order: service, IPv4 forwarding restore, CA trust (thumbprint from `ca\ca.pem` before any file goes), host network, VMs matched by exact name (`<tag>-appliance`, `<tag>-storage`, `<tag>-server-<digits>`), the switch named exactly `<tag>`, files. Every step runs; missing objects are no error, and the error names each existing object that could not be removed. `RemoveFiles` deletes only the folders hlabd creates in a `data_folder` outside the data folder; `RemoveUserData` deletes the tray data of the calling user. |
 | [internal/settings](../../internal/settings) | Reads and validates `settings.toml` (including the rules for `public_range`); `Save` rewrites it for the trust switch; `Write` writes the tray's form in place and keeps `trust_ca` from the file. |
-| [internal/mgmtclient](../../internal/mgmtclient), [internal/cloudstatus](../../internal/cloudstatus) | Client of the management pipe, used by `hlab` and the tray; reader of the status file `status.json` that reports a refused or failed start. |
+| [internal/mgmtclient](../../internal/mgmtclient), [internal/cloudstatus](../../internal/cloudstatus) | Client of the management pipe, used by `hlab` and the tray; reader of the status file `status.json`, which reports a refused or failed start and, while a start runs, its `steps` and the `download` in progress; `hlab cloud start` follows them. |
 | [internal/profile](../../internal/profile) | Names of the `release` and `dev` profiles. |
 
 Platform seams: `internal/cloud` has no build tag and imports no platform
