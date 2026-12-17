@@ -25,7 +25,7 @@
 
   async function paste() {
     const r = rfb;
-    if (!r || pasting) return;
+    if (!r) return;
     pasting = true;
     note = "";
     try {
