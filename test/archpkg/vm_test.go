@@ -497,14 +497,16 @@ func (v *vm) pkg(version string) string {
 func (v *vm) installed(t *testing.T) string {
 	t.Helper()
 	v.installOnce.Do(func() {
-		start := time.Now()
 		r, err := v.run(userSudo, installTimeout, "sudo pacman -Syu --noconfirm")
 		if err != nil || r.ExitCode != 0 {
 			v.installErr = fmt.Errorf("pacman -Syu: %v\n%s", err, r)
 			return
 		}
-		left := installTimeout - time.Since(start)
-		r, err = v.run(userSudo, left, "sudo pacman -U --noconfirm "+v.pkg(pkgOld))
+		if err := v.rebootIfKernelGone(); err != nil {
+			v.installErr = err
+			return
+		}
+		r, err = v.run(userSudo, installTimeout, "sudo pacman -U --noconfirm "+v.pkg(pkgOld))
 		if err != nil || r.ExitCode != 0 {
 			v.installErr = fmt.Errorf("pacman -U %s: %v\n%s", pkgOld, err, r)
 			return
@@ -515,6 +517,29 @@ func (v *vm) installed(t *testing.T) string {
 		t.Fatal(v.installErr)
 	}
 	return v.installOut
+}
+
+// rebootIfKernelGone reboots the VM when `pacman -Syu` replaced the kernel:
+// the modules of the running kernel are removed, so the bridge module of the
+// cloud network could not load.
+func (v *vm) rebootIfKernelGone() error {
+	r, err := v.run(userSudo, cmdTimeout, "test -d /usr/lib/modules/$(uname -r) || cat /proc/sys/kernel/random/boot_id")
+	if err != nil {
+		return fmt.Errorf("checking the kernel modules: %v\n%s", err, r)
+	}
+	oldID := strings.TrimSpace(r.Stdout)
+	if r.ExitCode == 0 && oldID == "" {
+		return nil
+	}
+	_, _ = v.run(userSudo, cmdTimeout, "sudo systemctl reboot")
+	return waitFor(bootTimeout, 3*time.Second, func() (bool, error) {
+		r, err := v.run(userSudo, 20*time.Second, "cat /proc/sys/kernel/random/boot_id")
+		if err != nil || r.ExitCode != 0 {
+			return false, nil
+		}
+		id := strings.TrimSpace(r.Stdout)
+		return id != "" && id != oldID, nil
+	})
 }
 
 // memberAdded installs the package and adds userMember to the group hlab
