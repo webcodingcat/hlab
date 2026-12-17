@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"strconv"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -26,6 +27,18 @@ func init() {
 		if p, err := strconv.Atoi(port); err == nil && p > 0 {
 			o.Server.Port = p
 		}
+	}
+	var mu sync.Mutex
+	var clip string
+	clipboardText = func() (string, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		return clip, true
+	}
+	setClipboard = func(text string) {
+		mu.Lock()
+		defer mu.Unlock()
+		clip = text
 	}
 	startPoll = func(_ *application.App, run func()) { go run() }
 }

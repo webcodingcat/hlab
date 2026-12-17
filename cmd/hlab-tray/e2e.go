@@ -42,6 +42,20 @@ func (*TrayTest) State() bridge.TrayModel { return tray.state() }
 // cloud"); a label the menu does not show is an error.
 func (*TrayTest) Click(item string) error { return tray.click(item) }
 
+// setClipboard puts text on the clipboard; the server build keeps it in
+// memory instead.
+var setClipboard = func(text string) {
+	consoleWindows.mu.Lock()
+	app := consoleWindows.app
+	consoleWindows.mu.Unlock()
+	if app != nil {
+		app.Clipboard.SetText(text)
+	}
+}
+
+// SetClipboard sets the text the console window's "Paste text" reads.
+func (*TrayTest) SetClipboard(text string) { setClipboard(text) }
+
 // OpenWindow is a console window the tray holds open.
 type OpenWindow struct {
 	Title string `json:"title"` // "Console: <name>"

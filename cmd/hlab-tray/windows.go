@@ -31,6 +31,27 @@ type openWindow struct{ title, url string }
 // consoleWindows is the window service of this process.
 var consoleWindows = &Windows{}
 
+// clipboardText reads the clipboard's text. The e2e server build replaces
+// it, because Wails' clipboard does nothing in server mode.
+var clipboardText = func() (string, bool) {
+	consoleWindows.mu.Lock()
+	app := consoleWindows.app
+	consoleWindows.mu.Unlock()
+	if app == nil {
+		return "", false
+	}
+	return app.Clipboard.Text()
+}
+
+// ClipboardText returns the text on the clipboard, "" when it holds none
+// (on Linux also when the read fails). The console window reads it here
+// because the web view's own clipboard read is denied on Linux and asks on
+// Windows.
+func (w *Windows) ClipboardText() (string, error) {
+	text, _ := clipboardText()
+	return text, nil
+}
+
 // setApp gives the service the application it creates windows in.
 func (w *Windows) setApp(app *application.App) {
 	w.mu.Lock()
