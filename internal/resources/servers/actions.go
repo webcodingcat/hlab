@@ -85,7 +85,7 @@ func (m *Module) requestConsole(w http.ResponseWriter, req *http.Request) {
 		}
 		action = started[0]
 		if m.d.Console == nil {
-			return &api.FieldError{Code: "unsupported_error", Message: "the console is not available on Linux yet"}
+			return &api.FieldError{Code: "unsupported_error", Message: "the console is not available on this host"}
 		}
 		wssURL, password, err = m.d.Console.Issue(id, m.vmName(id))
 		return err

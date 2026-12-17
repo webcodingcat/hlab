@@ -168,7 +168,7 @@ func rowSkipped(name string) (string, bool) {
 	if why, ok := windowsOnlyRows[name]; ok {
 		return why, true
 	}
-	return "not on Linux yet (phase 33-38)", true
+	return "no Linux counterpart", true
 }
 
 // hostCheckUser refuses to run as root and without the membership of the
