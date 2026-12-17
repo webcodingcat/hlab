@@ -676,7 +676,7 @@ Inside `hlabd` (Go packages under `internal/`):
   starts with an empty state. A higher `user_version` is reported as a
   state of a newer hlab version. The same refusal and discard apply to
   `public_range_changed` (assigned IPs outside a changed `public_range`).
-- Status file `<data dir>\status.json`: `{"state":"starting"|"running"|"stopped"}`, `{"state":"stopped","error":...}` after a failed start, `{"state":"refused","problem":{"code","message","fatal"}}` after a refusal; `hlab cloud status` reads it while the service is stopped.
+- Status file `<data dir>\status.json`: `{"state":"starting"|"running"|"stopped"}`, `{"state":"stopped","error":...}` after a failed start, `{"state":"refused","problem":{"code","message","fatal"}}` after a refusal; during and after a start also `steps` (every step of the current start, in order) and while a download runs `download` (`name`, `done`, `total` in bytes); `hlab cloud status` reads it while the service is stopped.
 - `mcp` (`decisions/mcp-server.md`): an MCP server over stdio for MCP
   clients such as Claude Code; stdout carries only protocol messages,
   diagnostics go to stderr. It stays up while the cloud is stopped and uses
