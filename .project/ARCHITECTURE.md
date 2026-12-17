@@ -1851,9 +1851,11 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `SetMenu` instead of `menu.Update` (which freezes the D-Bus menu); the
   icon is set again after the tooltip (Plasma re-reads only on a new
   icon); a window shown but not focused is hidden before it is shown,
-  so KWin raises it (E104, E105, E107). `Linux.ProgramName` is
-  `hlab-tray`, the Wayland app_id; the window icon comes from the
-  `.desktop` file of that name (phase 37), not from Wails (E108).
+  so KWin raises it (E104, E105, E107). `Linux.ApplicationID` is
+  `com.webcodingcat.hlab-tray` in both profiles, the Wayland app_id of
+  every tray window; the window icon comes from the `.desktop` file of
+  that name, not from Wails; `Linux.ProgramName` stays `hlab-tray`, which
+  names the WebKitGTK data and cache folders (E119 to E122).
 - Tests: the frontend runs in Playwright's Chromium against the tray's
   e2e build in Wails server mode (`-tags e2e,server`, `CGO_ENABLED=0`),
   which serves the frontend and the bound services on `127.0.0.1` at the
@@ -1877,7 +1879,7 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `/usr/share/hlab/catalog/`, the unit, the polkit rule,
   `/usr/lib/sysusers.d/hlab.conf` (group `hlab`),
   `/usr/lib/tmpfiles.d/hlab.conf` (the folders with their modes), the
-  NetworkManager file, `/usr/share/applications/hlab-tray.desktop` and
+  NetworkManager file, `/usr/share/applications/com.webcodingcat.hlab-tray.desktop` and
   the icon. `settings.toml` is created by hlabd when missing, not shipped.
 - `post_install` prints how to join the group (the group itself is
   created by the sysusers hook after it, E58); a failing `pre_remove`

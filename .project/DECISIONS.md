@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-17 A download step is recorded on its first progress report
+
+- Type: decision
+- Phase: phase F2
+- What: hlabd records the step "downloading <file name>" when the download sends its first progress report, so an image already in the cache adds no step; stopping clears the steps.
+- Why: a cached image is not downloaded, and a step that does not happen would mislead the user.
+- Cost of change: low
+
 ## 2026-12-17 Linux: tray app id is com.webcodingcat.hlab-tray for both profiles
 
 - Type: decision
