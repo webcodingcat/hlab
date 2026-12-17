@@ -343,17 +343,6 @@ type serviceState struct {
 	State string `json:"state"`
 }
 
-func cloudStart(c *call) error {
-	var params []string
-	if c.flags[discardParam] == "true" {
-		params = append(params, discardParam)
-	}
-	if err := c.io.Service.Start(c.ctx, params...); err != nil {
-		return err
-	}
-	return c.out(serviceState{"starting"}, "the cloud is starting\n")
-}
-
 func cloudStop(c *call) error {
 	if err := c.io.Service.Stop(c.ctx); err != nil {
 		return err
