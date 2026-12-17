@@ -1,4 +1,4 @@
-STATUS: MANUAL_CHECK
+STATUS: READY
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -24,7 +24,7 @@ STATUS: MANUAL_CHECK
 - DOC-09 (36): documentation says what to do on Windows and on Linux for every step that differs
 - LLIFE-05 (37): shutting the Linux machine down with a running cloud follows the stop behaviour; after the reboot the cloud is stopped
 - PLAT-02 (38): every end-to-end test of milestone 1 still passes on Windows with Hyper-V in the user's full `task e2e` run
-  - Run of 2026-12-17 on 2835d3d (76 min): 233 PASS, 13 rows failed, 0 skips. 11 of them (LIFE-02, LIFE-03, LIFE-04, LIFE-04/netplan_private, LIFE-07, SBOX-03/compact, SBOX-05, SBOX-06, SBOX-07, UI-03, SRV-19) failed because the test helper replaced settings files by rename, which the interactive user may not do on Windows, and are fixed in the helper; CLI-01/servers and SBOX-13 are in Q32. Repeated on their own with the fix, all 13 pass. Not yet green in one full run.
+  - Run of 2026-12-17 on 2835d3d (76 min): 233 PASS, 13 rows failed, 0 skips. 11 of them (LIFE-02, LIFE-03, LIFE-04, LIFE-04/netplan_private, LIFE-07, SBOX-03/compact, SBOX-05, SBOX-06, SBOX-07, UI-03, SRV-19) failed because the test helper replaced settings files by rename, which the interactive user may not do on Windows, and are fixed in the helper; CLI-01/servers and SBOX-13 are product errors that phase F1 fixes. Repeated on their own with the fix, all 13 pass. Not yet green in one full run.
 - DOC-10 (38): the release checks guide sets up the fresh CachyOS test VM on the Windows host and walks through the manual Linux checks
 
 ## Open decisions
@@ -35,11 +35,7 @@ STATUS: MANUAL_CHECK
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- Q32: Are the two rare errors the Windows run of 2026-12-17 showed fixed before milestone 2 is finished?
-  - Context, reset: `hcloud server reset` reached server 134 0.12 s after the guest's own reboot (Hyper-V events 18514 and 18512). Hyper-V did the reset, but `Restart-VM -Force` (`internal/platform/hyperv/hyperv.go`, PowerReset) did not return and failed after 300 s, so the action ended as failed although the server had been reset. Seen once, in CLI-01/servers.
-  - Context, storage box: in SBOX-13 borg got "connection refused" on port 23 in the same second in which other storage boxes were created. Probable cause, not proven: `applySSHD` in `internal/storageagent/apply_linux.go` reloads sshd whenever the accounts change, and sshd closes and reopens its listening sockets on a reload, so a new SSH connection to any box can be refused for a moment.
-  - Options: fix both in a feedback phase, then a full Windows run; or leave both as they are and repeat only the full Windows run.
-  - Recommendation: fix both; the full run afterwards settles PLAT-02 as well.
+- none
 
 ## If BLOCKED
 

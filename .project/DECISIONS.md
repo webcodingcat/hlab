@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-17 Q32: the two rare errors of the Windows run are fixed before milestone 2 ends
+
+- Type: change
+- Phase: change
+- What: feedback phase F1 fixes the reset that reports a failure although Hyper-V carried it out (SRV-07) and the SSH connection to a storage box refused while other boxes are created (SBOX-13); a full Windows `task e2e` follows and settles PLAT-02.
+- Why: the user chose to fix both instead of only repeating the full run.
+- Cost of change: low
+
 ## 2026-12-16 Deviations document up to about 350 lines
 
 - Type: change
