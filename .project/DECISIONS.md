@@ -37,6 +37,14 @@ in ARCHITECTURE.md or the plan.
 - Why: during the check in the Linux test VM the command printed nothing for 1 min 46 s and the user thought the machine hangs; the user chose the steps over an immediate return.
 - Cost of change: low
 
+## 2026-12-17 Console window types pasted text
+
+- Type: change
+- Phase: change
+- What: the console window gets a button "Paste text" that types the text of the clipboard into the server as characters of a US keyboard layout, and a short hint that the server expects a US keyboard, on Windows and Linux. Typed keys still pass through as physical keys ("Console keyboard: physical keys and characters"). Built in the next feedback phase, with its requirement, UI-SPEC.md and the documentation.
+- Why: on a German keyboard Y and Z are swapped, so the user could not type a server's random root password in the check of the console.
+- Cost of change: low
+
 ## 2026-12-17 Upgrade to wcc 0.40.3
 
 - Type: approval
