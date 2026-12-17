@@ -191,6 +191,12 @@ func settingsPath() string {
 	return filepath.Join(os.Getenv("ProgramData"), "hlab-dev", "settings.toml")
 }
 
+// replaceFile writes a settings or own types file in place: Interactive
+// Users may modify these files but create none in their folder.
+func replaceFile(file string, b []byte) error {
+	return os.WriteFile(file, b, 0o644)
+}
+
 // hostLookup asks the host resolver (through NRPT) for the A records of a
 // name or, for an IP address, its PTR names.
 func hostLookup(query string, ptr bool) ([]string, error) {

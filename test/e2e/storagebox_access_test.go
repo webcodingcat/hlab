@@ -254,16 +254,6 @@ func ownStorageBoxTypes() string {
 	return filepath.Join(filepath.Dir(settingsPath()), "storage-box-types.custom.json")
 }
 
-// replaceFile writes file through a temporary file and a rename, which needs
-// only write access to the folder (the file may belong to another user).
-func replaceFile(file string, b []byte) error {
-	tmp := file + ".e2e.tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
-}
-
 // ownTypesFile serializes the rows that add own types: each adds its own
 // types and removes only those at cleanup; the last one restores the file
 // as found before the first.

@@ -489,6 +489,17 @@ func settingsPath() string { return "/etc/hlab-dev/settings.toml" }
 
 func defaultDataFolder() string { return "/var/lib/hlab-dev/data" }
 
+// replaceFile writes a settings or own types file through a temporary file
+// and a rename, which needs only write access to the folder (the file may
+// belong to another user).
+func replaceFile(file string, b []byte) error {
+	tmp := file + ".e2e.tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
+}
+
 // vmDef is the part of vm.json the harness reads.
 type vmDef struct {
 	Disks []struct {
