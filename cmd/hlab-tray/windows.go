@@ -37,9 +37,6 @@ var clipboardText = func() (string, bool) {
 	consoleWindows.mu.Lock()
 	app := consoleWindows.app
 	consoleWindows.mu.Unlock()
-	if app == nil {
-		return "", false
-	}
 	return app.Clipboard.Text()
 }
 

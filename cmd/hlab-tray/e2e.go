@@ -48,9 +48,7 @@ var setClipboard = func(text string) {
 	consoleWindows.mu.Lock()
 	app := consoleWindows.app
 	consoleWindows.mu.Unlock()
-	if app != nil {
-		app.Clipboard.SetText(text)
-	}
+	app.Clipboard.SetText(text)
 }
 
 // SetClipboard sets the text the console window's "Paste text" reads.
