@@ -104,12 +104,8 @@ export async function typeKeys(
   for (const e of events) {
     if (!connected()) {
       if (shiftHeld) {
-        try {
-          send({ keysym: KEYSYM_SHIFT_L, code: "ShiftLeft", down: false });
-          sent++;
-        } catch {
-          // the connection is gone
-        }
+        send({ keysym: KEYSYM_SHIFT_L, code: "ShiftLeft", down: false });
+        sent++;
       }
       return sent;
     }
