@@ -85,6 +85,9 @@ func (w *startWatch) interrupted(err error) error {
 		return err
 	}
 	w.closeLine()
+	if w.requested.IsZero() && !w.follow {
+		return errors.New("stopped waiting; the cloud was not started, it is still stopping")
+	}
 	return errors.New("stopped watching; the cloud goes on starting, `hlab cloud status` shows its state")
 }
 

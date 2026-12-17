@@ -49,7 +49,7 @@ func (c serviceControl) Start(ctx context.Context, params ...string) error {
 }
 
 func (c serviceControl) Stop(ctx context.Context) error {
-	return c.job(ctx, "StopUnit")
+	return c.stopJob(ctx)
 }
 
 func (c serviceControl) State(ctx context.Context) (string, error) {
@@ -77,8 +77,8 @@ func (c serviceControl) State(ctx context.Context) (string, error) {
 	return sysint.StateStopped, nil
 }
 
-// job calls StopUnit in mode replace and waits for its job.
-func (c serviceControl) job(ctx context.Context, method string) error {
+// stopJob calls StopUnit in mode replace and waits for its job.
+func (c serviceControl) stopJob(ctx context.Context) error {
 	conn, err := dbus.SystemBus()
 	if err != nil {
 		return mapErr(err)
@@ -105,7 +105,7 @@ func (c serviceControl) job(ctx context.Context, method string) error {
 		}
 	}
 	var job dbus.ObjectPath
-	if err := mgr.CallWithContext(ctx, sdManager+"."+method, 0, c.unit, "replace").Store(&job); err != nil {
+	if err := mgr.CallWithContext(ctx, sdManager+".StopUnit", 0, c.unit, "replace").Store(&job); err != nil {
 		return mapErr(err)
 	}
 	for {
@@ -118,7 +118,7 @@ func (c serviceControl) job(ctx context.Context, method string) error {
 				continue
 			}
 			if res, _ := sig.Body[3].(string); res != "done" {
-				return fmt.Errorf("%s of %s: job result %q", method, c.unit, res)
+				return fmt.Errorf("StopUnit of %s: job result %q", c.unit, res)
 			}
 			return nil
 		case <-ctx.Done():
