@@ -700,7 +700,7 @@ $Name     = 'release-check-linux'
 $Root     = 'C:\path\to\VMs'
 $Iso      = 'C:\path\to\cachyos-desktop-linux-<date>.iso'
 $RAM      = 16GB
-$DiskSize = 80GB
+$DiskSize = 150GB
 
 New-VM -Name $Name -Generation 2 -MemoryStartupBytes $RAM `
        -Path $Root `
@@ -717,7 +717,8 @@ vmconnect localhost $Name
 ```
 
 The desktop, the appliance (1 GB) and the servers of the cloud share the
-16 GB. Static memory is a precaution, as for the Windows VMs. `ExposeVirtualizationExtensions` only
+16 GB. HLab keeps 50 GB of the disk free (`reserve_disk_gb`), so a smaller
+disk leaves no room for servers; the file only grows as it is used. Static memory is a precaution, as for the Windows VMs. `ExposeVirtualizationExtensions` only
 takes effect while the VM is off. On an AMD host the nested virtualization
 needs the VM configuration version 9.3 or higher; if
 `(Get-VM $Name).Version` is lower, turn the VM off and run
