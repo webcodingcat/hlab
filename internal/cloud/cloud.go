@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,6 +26,7 @@ import (
 	"github.com/webcodingcat/hlab/internal/api"
 	"github.com/webcodingcat/hlab/internal/ca"
 	"github.com/webcodingcat/hlab/internal/catalog"
+	"github.com/webcodingcat/hlab/internal/cloudstatus"
 	"github.com/webcodingcat/hlab/internal/console"
 	"github.com/webcodingcat/hlab/internal/dnszone"
 	"github.com/webcodingcat/hlab/internal/faults"
@@ -168,6 +170,12 @@ type Cloud struct {
 	// start). Tests replace both.
 	startTimeout time.Duration
 	startSteps   func(ctx context.Context, params []string) error
+
+	// statusMu guards steps and download, the steps of this start and the
+	// download running now, which every status file carries.
+	statusMu sync.Mutex
+	steps    []string
+	download *cloudstatus.Download
 }
 
 // New returns a stopped cloud.
@@ -188,6 +196,9 @@ type status struct {
 	State   string   `json:"state"` // "starting", "running", "refused", "stopped"
 	Problem *problem `json:"problem,omitempty"`
 	Error   string   `json:"error,omitempty"`
+
+	Steps    []string              `json:"steps,omitempty"`
+	Download *cloudstatus.Download `json:"download,omitempty"`
 }
 
 // problem is a problem of hostnet.Check in the status file.
@@ -207,6 +218,9 @@ func (r *refusal) Error() string { return "refused: " + r.p.Code + ": " + r.p.Me
 // and returns the error. A start that does not finish within startTimeout
 // fails with an error wrapping context.DeadlineExceeded.
 func (c *Cloud) Start(ctx context.Context, params []string) error {
+	c.statusMu.Lock()
+	c.steps, c.download = nil, nil
+	c.statusMu.Unlock()
 	c.writeStatus(status{State: "starting"})
 	steps := c.startSteps
 	if steps == nil {
@@ -247,7 +261,31 @@ func (c *Cloud) Start(ctx context.Context, params []string) error {
 	return err
 }
 
+// step records the step of the start that begins now in the status file.
+func (c *Cloud) step(s string) {
+	c.statusMu.Lock()
+	c.steps = append(c.steps, s)
+	c.download = nil
+	c.statusMu.Unlock()
+	c.writeStatus(status{State: "starting"})
+}
+
+// progress records a running download; the first report of a download is
+// also a step.
+func (c *Cloud) progress(name string, done, total int64) {
+	c.statusMu.Lock()
+	first := c.download == nil || c.download.Name != name
+	if first {
+		c.steps = append(c.steps, "downloading "+name)
+	}
+	c.download = &cloudstatus.Download{Name: name, Done: done, Total: total}
+	c.statusMu.Unlock()
+	c.writeStatus(status{State: "starting"})
+}
+
 func (c *Cloud) start(ctx context.Context, params []string) error {
+	c.step("checking the host")
+	ctx = images.WithProgress(ctx, c.progress)
 	set, err := settings.Load(filepath.Join(c.d.Paths.Config, "settings.toml"))
 	if err != nil {
 		return err
@@ -302,6 +340,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if err := c.applyKVM(ctx); err != nil {
 		return err
 	}
+	c.step("opening the state")
 	if err := c.openState(ctx, params); err != nil {
 		return err
 	}
@@ -339,6 +378,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	})
 	c.loadOwnISOs(ctx)
 
+	c.step("creating the network")
 	if err := c.plat.EnsureSwitch(ctx, platform.SwitchSpec{Name: c.tag, PVLANPrimary: pvlanPrimary, PVLANSecondary: pvlanSecondary}); err != nil {
 		return err
 	}
@@ -346,15 +386,18 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if err != nil {
 		return err
 	}
+	c.step("starting the appliance")
 	if err := c.startAppliance(ctx, secret); err != nil {
 		return err
 	}
 
+	c.step("setting up the host network")
 	c.netUp = true // Up may stop half way; Down removes what it added
 	if err := c.net.Up(ctx, c.netCfg); err != nil {
 		return err
 	}
 
+	c.step("starting the API")
 	if err := c.openCA(ctx); err != nil {
 		return err
 	}
@@ -398,11 +441,13 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if err != nil {
 		return fmt.Errorf("first agent document push: %w", err)
 	}
+	c.step("restoring the servers")
 	restoreCtx, cancel := context.WithTimeout(ctx, restoreTimeout)
 	c.restore(restoreCtx)
 	cancel()
 	c.startStorage(ctx)
 
+	c.step("starting the management API")
 	if err := c.serveManagement(router); err != nil {
 		return err
 	}
@@ -729,6 +774,9 @@ func (c *Cloud) mgmtStatus() mgmt.Status {
 func (c *Cloud) Stop(ctx context.Context, reason sysint.StopReason) error {
 	slog.Info("cloud stopping", "reason", reason.String())
 	err := c.teardown(ctx, reason)
+	c.statusMu.Lock()
+	c.steps, c.download = nil, nil
+	c.statusMu.Unlock()
 	c.writeStatus(status{State: sysint.StateStopped})
 	if err != nil {
 		slog.Error("cloud stopped with errors", "err", err)
@@ -810,6 +858,13 @@ func (c *Cloud) teardown(ctx context.Context, reason sysint.StopReason) error {
 
 // writeStatus replaces the status file; a failure is only logged.
 func (c *Cloud) writeStatus(s status) {
+	c.statusMu.Lock()
+	defer c.statusMu.Unlock()
+	s.Steps = slices.Clone(c.steps)
+	if c.download != nil {
+		d := *c.download
+		s.Download = &d
+	}
 	data, err := json.Marshal(s)
 	if err == nil {
 		path := filepath.Join(c.d.Paths.State, statusFile)

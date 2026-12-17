@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/webcodingcat/hlab/internal/version"
 )
@@ -61,12 +62,12 @@ func (s *Store) fetchOwn(ctx context.Context, src Source, f *os.File) error {
 	}
 	defer func() { _ = body.Close() }()
 	if src.SHA256 == "" {
-		if _, err := io.Copy(f, body); err != nil {
+		if _, err := copyReported(ctx, f, body, from); err != nil {
 			return fmt.Errorf("copy %s: %w", from, err)
 		}
 		return nil
 	}
-	return copyVerified(body, f, from, checksum{hex: strings.ToLower(src.SHA256), hash: sha256.New})
+	return copyVerified(ctx, body, f, from, checksum{hex: strings.ToLower(src.SHA256), hash: sha256.New})
 }
 
 // fetchPair downloads fileURL into f and verifies it against the entry for
@@ -123,7 +124,7 @@ func Fetch(ctx context.Context, client *http.Client, urls []string, sha256hex, d
 		if body, err = get(ctx, client, u); err != nil {
 			continue
 		}
-		err = copyVerified(body, f, u, want)
+		err = copyVerified(ctx, body, f, u, want)
 		_ = body.Close()
 		break
 	}
@@ -211,19 +212,86 @@ func download(ctx context.Context, client *http.Client, rawURL string, f *os.Fil
 		return err
 	}
 	defer func() { _ = body.Close() }()
-	return copyVerified(body, f, rawURL, want)
+	return copyVerified(ctx, body, f, rawURL, want)
 }
 
-// copyVerified copies body into w and compares its digest with want.
-func copyVerified(body io.Reader, w io.Writer, rawURL string, want checksum) error {
+// copyVerified copies body into w, reporting the progress, and compares its
+// digest with want.
+func copyVerified(ctx context.Context, body io.Reader, w io.Writer, rawURL string, want checksum) error {
 	h := want.hash()
-	if _, err := io.Copy(io.MultiWriter(w, h), body); err != nil {
-		return fmt.Errorf("download %s: %w", rawURL, err)
+	if _, err := copyReported(ctx, io.MultiWriter(w, h), body, rawURL); err != nil {
+		return err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want.hex {
 		return fmt.Errorf("checksum mismatch for %s: got %s, want %s", rawURL, got, want.hex)
 	}
 	return nil
+}
+
+// progressEvery is the least time between two progress reports.
+const progressEvery = 250 * time.Millisecond
+
+// copyReported copies body into w and reports the progress under the file
+// name of from to the function in ctx: at most every progressEvery and once
+// at the end, with done = total.
+func copyReported(ctx context.Context, w io.Writer, body io.Reader, from string) (int64, error) {
+	report := progressOf(ctx)
+	if report == nil {
+		n, err := io.Copy(w, body)
+		if err != nil {
+			err = fmt.Errorf("download %s: %w", from, err)
+		}
+		return n, err
+	}
+	var total int64
+	if sb, ok := body.(*sizedBody); ok {
+		total = sb.total
+	}
+	name := path.Base(strings.ReplaceAll(from, "\\", "/"))
+	var done int64
+	last := time.Now()
+	pw := writerFunc(func(p []byte) (int, error) {
+		n, err := w.Write(p)
+		done += int64(n)
+		if now := time.Now(); now.Sub(last) >= progressEvery {
+			last = now
+			report(name, done, total)
+		}
+		return n, err
+	})
+	if _, err := io.Copy(pw, body); err != nil {
+		return done, fmt.Errorf("download %s: %w", from, err)
+	}
+	report(name, done, done)
+	return done, nil
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+// sizedBody is a response body that knows its length (0 when unknown).
+type sizedBody struct {
+	io.ReadCloser
+	total int64
+}
+
+// progressKey is the context key of the progress function.
+type progressKey struct{}
+
+// Progress receives the progress of a download: its name, the bytes done
+// and the bytes in all (0 when unknown).
+type Progress func(name string, done, total int64)
+
+// WithProgress returns a context whose downloads report to p, at most about
+// every 250 ms and once at the end with done = total.
+func WithProgress(ctx context.Context, p Progress) context.Context {
+	return context.WithValue(ctx, progressKey{}, p)
+}
+
+func progressOf(ctx context.Context) Progress {
+	p, _ := ctx.Value(progressKey{}).(Progress)
+	return p
 }
 
 // get answers the body of rawURL. Every request carries the User-Agent
@@ -255,5 +323,5 @@ func getOnce(ctx context.Context, client *http.Client, rawURL string) (io.ReadCl
 		}
 		return nil, fmt.Errorf("GET %s: %s", rawURL, resp.Status)
 	}
-	return resp.Body, nil
+	return &sizedBody{ReadCloser: resp.Body, total: max(resp.ContentLength, 0)}, nil
 }
