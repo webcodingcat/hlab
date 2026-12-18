@@ -21,7 +21,6 @@ STATUS: MANUAL_CHECK
      phases/<id>/CHECKS.md. /wcc:project walks through them at the end of the
      milestone. -->
 
-- LUI-04 (F2): tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland
 - DOC-09 (F2): documentation says what to do on Windows and on Linux for every step that differs
 
 ## Open decisions
