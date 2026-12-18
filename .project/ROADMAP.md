@@ -23,7 +23,43 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] B5 Backlog
 - [x] F1 Feedback fixes
 - [x] F2 Feedback fixes (LIFE-11, UI-19)
+- [ ] 39 Package for Debian and Ubuntu. Requirements: DEB-01, DEB-03,
+      DEB-04, DEB-05, DEB-06, DEB-08, DEB-09. Depends on: 37.
+      Success criteria:
+      1. `task package` also builds one `.deb` file, and the hosted CI
+         builds it on every push and attaches it to a release.
+      2. `apt install ./<file>` on a fresh Debian 13 and a fresh Ubuntu
+         26.04 installs hlab with everything it needs, creates the group
+         `hlab` and prints how to join it.
+      3. A newer `.deb` over an older one keeps settings and state.
+      4. `apt remove` leaves only the user data, `apt purge` only the
+         group `hlab`.
+      5. The trust switch adds the hlab CA to the system's trust store on
+         both systems and removes it again.
+- [ ] 40 The cloud on Debian and Ubuntu. Requirements: DEB-02, DEB-07,
+      DEB-10. Depends on: 39.
+      Success criteria:
+      1. On Debian 13 and Ubuntu 26.04 a member of the group starts the
+         cloud from the installed package, reaches a server via SSH under
+         its name, and stop leaves nothing behind.
+      2. With a QEMU older than the minimum the cloud does not start and
+         hlab names the version found and the version needed.
+      3. An Ubuntu 26.04 machine set up as the developer guide says
+         builds hlab and runs `task e2e`.
+- [ ] 41 Tray on GNOME, Cinnamon and Xfce. Requirements: DUI-01, DUI-02,
+      DUI-03, DUI-04, DUI-05, DOC-11, DOC-12. Depends on: 39.
+      Success criteria:
+      1. The tray program shows its icon, menu, window and console window
+         on Ubuntu with GNOME, Kubuntu with KDE Plasma, Linux Mint with
+         Cinnamon and Debian with Xfce, under Wayland and under X11.
+      2. On a desktop without a place for tray icons the window opens
+         directly and says what to install.
+      3. The README lists the checked systems and desktops and the
+         components with their minimum versions.
+      4. The developer guide says how to set up the four test VMs and the
+         Ubuntu development machine.
 
 ## Later
 
-- Linux hosts beyond Arch/CachyOS and desktops beyond KDE Plasma
+- Linux hosts of other distribution families, and further checked
+  desktops (for example MATE)

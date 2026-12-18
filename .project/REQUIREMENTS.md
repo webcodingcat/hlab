@@ -315,7 +315,10 @@ of IDEA.md rather than a numbered goal.
 
 ## Milestone 2
 
-The Linux host (Arch Linux and CachyOS, KDE Plasma, QEMU). "The end-to-end
+The Linux host with QEMU: Arch Linux and CachyOS with KDE Plasma, and the
+Debian family (checked on Debian 13, Ubuntu 26.04, Kubuntu 26.04 and Linux
+Mint 27 with GNOME, KDE Plasma, Cinnamon and Xfce;
+`decisions/linux-releases.md`). "The end-to-end
 requirements of milestone 1 for X hold on a Linux host" means: the
 end-to-end tests of those categories pass unchanged in what they check
 against a cloud on Linux; requirements about WSL2, NRPT, `net use`, the
@@ -377,6 +380,27 @@ counterparts are listed here.
 - LPKG-05 a pushed tag `vX.Y.Z` also builds `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` in the hosted CI and publishes it with the Windows files and its checksum in the GitHub release (goal 3) [none]
 - LPKG-06 every push to `main` and to a milestone branch and every pull request against `main` runs build, fast tests and linter for Linux as well as for Windows, and from phase 37, which adds that job, the package build (goal 3) [none]
 
+### Debian family (`DEB`)
+
+- DEB-01 `apt install ./hlab_X.Y.Z-1_amd64.deb` installs hlab with its dependencies on a fresh Debian 13 and on a fresh Ubuntu 26.04, creates the group `hlab` without members, adds a menu entry for the tray and prints how to join the group (goal 3) [e2e]
+- DEB-02 on Debian 13 and on Ubuntu 26.04 a member of the group `hlab` starts the cloud from the installed package, a server boots and is reachable via SSH from the host under its name, and stopping the cloud removes the network interfaces, routes, DNS entries and firewall rules (goals 2, 4) [e2e]
+- DEB-03 installing a newer `.deb` over an older one keeps settings and state (goal 3) [e2e]
+- DEB-04 `apt remove` stops the cloud and removes VMs, network interfaces, routes, DNS entries, firewall rules, the service and the CA from the trust store; it keeps the user data (goal 4) [e2e]
+- DEB-05 `apt purge` also deletes the user data; afterwards no file of hlab remains on the machine, only the group `hlab` (goal 4) [e2e]
+- DEB-06 on Debian 13 and Ubuntu 26.04 the trust switch adds the hlab CA to the trust store of the system and removes it again (goal 2) [e2e]
+- DEB-07 when QEMU on the host is older than the minimum version, the cloud refuses to start and names the version it found and the version it needs; hlab never refuses a system because of the name or release of its distribution (goal 3) [unit]
+- DEB-08 a pushed tag `vX.Y.Z` also builds `hlab_X.Y.Z-1_amd64.deb` in the hosted CI, in a way that the one file runs on Debian 12 and later and Ubuntu 24.04 and later, and publishes it with the other files and its checksum in the GitHub release (goal 3) [none]
+- DEB-09 every push to `main` and to a milestone branch and every pull request against `main` also builds the `.deb` (goal 3) [none]
+- DEB-10 every end-to-end test of the Linux host passes on an Ubuntu 26.04 development machine set up as the developer guide says; the user runs them there (goal 2) [manual]
+
+### Tray on Debian-family desktops (`DUI`)
+
+- DUI-01 on Ubuntu 26.04 with GNOME, tray icon with the cloud status, menu, window with its icon, console window and the password dialog for a user outside the group `hlab` work and look right (goal 3) [manual]
+- DUI-02 the same on Kubuntu 26.04 with KDE Plasma (goal 3) [manual]
+- DUI-03 the same on Linux Mint 27 with Cinnamon (goal 3) [manual]
+- DUI-04 the same on Debian 13 with Xfce (goal 3) [manual]
+- DUI-05 when the desktop offers no place for a tray icon, the tray program opens its window directly and names what has to be installed for the icon (goal 3) [unit]
+
 ### Clients on Linux (`LCLI`)
 
 - LCLI-01 on a Linux host each client passes the same per-resource runs as on Windows with only its endpoint changed, Ansible running natively (goal 1) [e2e]
@@ -386,12 +410,14 @@ counterparts are listed here.
 
 - DOC-09 README, guides and help texts say for every step that differs between Windows and Linux what to do on each: installation, the group `hlab`, removal, the known differences, and end-to-end tests against QEMU in the developer guide; like the other documentation rows it holds at the close of every phase, measured against what is built so far [manual]
 - DOC-10 `docs/development/release-checks.md` describes the Linux test VM of the release checks (a fresh CachyOS with KDE Plasma in Hyper-V on the Windows host, nested virtualization, no development tools), how the user sets it up, and which Linux checks run in it: installing the package, tray, window and console, shutdown with a running cloud, removal (goal 3) [manual]
+- DOC-11 the README lists the checked Linux systems and desktops, and the components hlab needs on Linux with their minimum versions, saying where a version is only the lowest one checked (goal 3) [manual]
+- DOC-12 the developer guide describes the Ubuntu 26.04 development machine for the full end-to-end run and the four Debian-family test VMs of the release checks (Ubuntu, Kubuntu, Linux Mint, Debian with Xfce), how the user sets each up, and what is checked in which (goal 3) [manual]
 
 ## Later
 
 What the target vision in IDEA.md will need, not built yet.
 
-- LINUX-02 run hlab on Linux distributions beyond Arch/CachyOS and on desktops beyond KDE Plasma
+- LINUX-02 run hlab on Linux distributions of other families, and check further desktops (for example MATE)
 
 ## Out of scope
 
@@ -646,3 +672,20 @@ What the target vision in IDEA.md will need, not built yet.
 | LCLI-02 | 38 | x |
 | DOC-09 | all |  |
 | DOC-10 | 38 | x |
+| DEB-01 | 39 |  |
+| DEB-02 | 40 |  |
+| DEB-03 | 39 |  |
+| DEB-04 | 39 |  |
+| DEB-05 | 39 |  |
+| DEB-06 | 39 |  |
+| DEB-07 | 40 |  |
+| DEB-08 | 39 |  |
+| DEB-09 | 39 |  |
+| DEB-10 | 40 |  |
+| DUI-01 | 41 |  |
+| DUI-02 | 41 |  |
+| DUI-03 | 41 |  |
+| DUI-04 | 41 |  |
+| DUI-05 | 41 |  |
+| DOC-11 | 41 |  |
+| DOC-12 | 41 |  |

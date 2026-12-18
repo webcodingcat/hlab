@@ -12,7 +12,7 @@ STATUS: DONE
 - Base branch: wcc/milestone-2
 - Last done: F2 `hlab cloud start` now shows each step of the start, with download progress, until the cloud runs, and tells a user outside the group hlab how to join it; the console window has a "Paste text" button that types the clipboard correctly whatever the host keyboard layout, the tray windows carry the HLab icon on Plasma under Wayland, and README and developer guide describe Windows and Linux as built.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: all phases of milestone 2 are built
+- Next: milestone 2 is extended to the Debian family (phases 39 to 41, drafted 2026-12-18); the user confirms the draft, then SPEC.md and ARCHITECTURE.md follow, the feasibility check and the review run, and the status turns READY
 
 ## Open manual checks
 
@@ -30,8 +30,7 @@ STATUS: DONE
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- Q33 Which releases of Debian, Ubuntu, Kubuntu and Linux Mint does v0.2.0 support? Context: one `.deb` can serve all of them; Ubuntu 22.04 and Mint 21 are out in any case (GTK 4.6, polkit 0.105, QEMU 6.2); Debian 12 (QEMU 7.2) and Ubuntu 24.04 / Mint 22 (QEMU 8.2) lack `mapped-ram`, which saving the server state at cloud stop uses, so they need a second way or "shut down" only (`research/linux-distributions.md`). Options: (a) current releases only: Debian 13, Ubuntu and Kubuntu 26.04, Linux Mint 27, LMDE 7; (b) also the predecessors Debian 12, Ubuntu and Kubuntu 24.04, Mint 22; (c) current plus Ubuntu 24.04 and Mint 22, without Debian 12. Recommendation: (a).
-  - In clarification: decisions/linux-releases.md
+- none
 
 ## If BLOCKED
 

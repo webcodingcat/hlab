@@ -134,9 +134,24 @@ official clients.
 
 ## Scope of the second version: Linux host
 
-- hlab runs on Linux as a full host next to Windows, first on Arch Linux
-  and CachyOS (x86-64) with KDE Plasma 6 under Wayland, including the tray
-  program. X11 is not checked.
+- hlab runs on Linux (x86-64) as a full host next to Windows, including
+  the tray program: on Arch Linux and CachyOS with KDE Plasma 6 under
+  Wayland, and on the Debian family, checked on Debian 13, Ubuntu 26.04,
+  Kubuntu 26.04 and Linux Mint 27 with the desktops GNOME, KDE Plasma,
+  Cinnamon and Xfce, each under the session it starts by default (Wayland
+  or X11).
+- On Linux the floor is the version of the components, not the name of
+  the distribution (`decisions/linux-releases.md`). The README lists the
+  checked systems, and the components hlab needs with their minimum
+  versions. A system that meets them and is not on the checked list
+  counts as "should work, not checked": interim releases such as Ubuntu
+  26.10, LMDE, the desktop MATE, and older releases with a newer QEMU.
+  hlab never refuses a system because of its name or release. When QEMU
+  is older than the minimum, the cloud does not start and hlab says which
+  version it found and which it needs.
+- On a desktop that shows no tray icon by itself (stock GNOME on Debian,
+  MATE) the tray program opens its window directly and names what has to
+  be installed for the icon.
 - Same scope as on Windows: all resources, the tray with the full console,
   fault injection, the MCP server, Storage Boxes. What exists only on
   Windows has no counterpart: everything about WSL2 and mapping a share
@@ -144,12 +159,13 @@ official clients.
   directly.
 - On Linux hlab starts QEMU itself, without libvirt or another
   virtualization layer; the package pulls in QEMU and the few standard
-  Arch packages hlab needs (for example the web view of the tray). KVM is used when the host offers it; without KVM
+  packages of the distribution hlab needs (for example the web view of the tray). KVM is used when the host offers it; without KVM
   everything works, only much slower, and hlab says so.
 - Windows and Linux are supported equally: every later feature is built
   for both, and the end-to-end tests of both run before a release (the
   Windows ones on a Windows machine with Hyper-V, started by the user; the
-  Linux ones on the developer's Linux machine). The hosted CI builds both
+  Linux ones on the developer's Linux machine with CachyOS, and once on
+  an Ubuntu 26.04 development machine). The hosted CI builds both
   and runs the fast tests of both.
 - Installation on Arch/CachyOS from a package file in the GitHub release
   (`pacman -U`). A newer package over an older one keeps settings and
@@ -158,18 +174,25 @@ official clients.
   the service. Unlike on Windows the user data stay, because pacman cannot
   ask; pacman prints the one command that deletes them. After both,
   nothing of hlab remains except the group `hlab`.
+- Installation on the Debian family from one `.deb` file in the GitHub
+  release, the same file for all of them (`apt install ./<file>`). A
+  newer package over an older one keeps settings and state. No package
+  repository for now.
+- `apt remove` removes what `pacman -R` removes and keeps the user data;
+  `apt purge` also deletes them, as is usual there. After the purge
+  nothing of hlab remains except the group `hlab`.
 - hlab does not depend on systemd alone: like Tailscale, it finds out at
   cloud start how the host resolves names (systemd-resolved,
   NetworkManager, resolvconf, at last `/etc/resolv.conf` itself, restored
-  at stop) and uses that. The program needs no systemd; the Arch package
-  brings the systemd integration, other init systems get theirs with
+  at stop) and uses that. The program needs no systemd; the packages
+  bring the systemd integration, other init systems get theirs with
   their distribution. Checked in this version: systemd-resolved,
   NetworkManager without resolved, a plain `/etc/resolv.conf`.
 - Rights on Linux follow what other programs that need root do there
   (Docker, libvirt), not the Windows rule that every interactive user may
   start and stop the cloud: the package creates a group `hlab` and adds
-  nobody; pacman prints the command to join. Members use tray and `hlab`
-  without a password, everyone else is asked for one (Plasma's password
+  nobody; the package prints the command to join. Members use tray and `hlab`
+  without a password, everyone else is asked for one (the desktop's password
   dialog in the tray, `sudo` in a terminal). hlab is meant for a
   developer's machine, so nothing is hardened further against the members
   of that group.
@@ -189,7 +212,8 @@ official clients.
 The architecture is designed for this target vision; the first and the
 second version are what is built for now.
 
-- Linux hosts beyond Arch/CachyOS and desktops beyond KDE Plasma
+- Linux hosts of other distribution families, and further checked
+  desktops (for example MATE)
 
 ## Non-goals
 
@@ -210,6 +234,9 @@ second version are what is built for now.
 - An AUR entry for the Linux package
 - Containers on the Linux host (Docker, Podman) reaching the servers
 - Running the VMs through libvirt
+- Ubuntu 24.04 and Linux Mint 22 with their own, older QEMU (a second
+  way to save the server state), when users ask for it
+- A package repository for the Debian family (apt source)
 
 ## Constraints
 
@@ -220,8 +247,11 @@ second version are what is built for now.
   on Linux).
 - Any Windows edition with Hyper-V and desktop, x64: Windows 10/11
   Pro/Enterprise/Education, Windows Server with Desktop Experience.
-- Linux: Arch Linux and CachyOS, x86-64, KDE Plasma 6 under Wayland, QEMU
-  from the distribution's package.
+- Linux, x86-64, QEMU from the distribution's package: Arch Linux and
+  CachyOS with KDE Plasma 6 under Wayland; Debian 13, Ubuntu 26.04,
+  Kubuntu 26.04 and Linux Mint 27 with GNOME, KDE Plasma, Cinnamon and
+  Xfce. Other systems by the minimum versions of the components
+  (`decisions/linux-releases.md`).
 - Clients are installed by the user (Ansible in WSL2 on Windows, natively
   on Linux); no telemetry; hlab
   needs no outside service except image and ISO downloads and the optional
@@ -234,8 +264,8 @@ second version are what is built for now.
 
 - Repository: public on GitHub (`webcodingcat/hlab`) under Apache-2.0
 - Publication: release artifacts: a GitHub release per version with the
-  MSI, the setup EXE, from the second version the Arch package file, and
-  `SHA256SUMS.txt`
+  MSI, the setup EXE, from the second version the Arch package file and the
+  `.deb` file, and `SHA256SUMS.txt`
 
 ## Documentation
 
@@ -247,7 +277,9 @@ second version are what is built for now.
   setup, build/test, E2E against Hyper-V, components, and how to add a
   resource.
 - From the second version both cover Linux as well: installation, the
-  group, removal, the differences to Windows, and E2E against QEMU.
+  group, removal, the differences to Windows, the checked systems and
+  desktops, the components with their minimum versions, and E2E against
+  QEMU.
 
 ## Success criterion
 
@@ -271,6 +303,14 @@ printed delete command nothing of hlab remains except the group. This
 is checked on CachyOS with systemd-resolved; the other ways of resolving
 names and the run without KVM are checked as REQUIREMENTS.md says. The per-resource client
 tests pass on Linux, and all end-to-end tests still pass on Windows.
+
+On the Debian family: the `.deb` installs with `apt install` on a fresh
+Debian 13 and a fresh Ubuntu 26.04, a member of the group `hlab` starts
+the cloud and reaches a server via SSH, and after `apt purge` nothing of
+hlab remains except the group. All end-to-end tests pass once on an
+Ubuntu 26.04 development machine. The tray with its window and console
+is checked by hand on Ubuntu 26.04 (GNOME), Kubuntu 26.04 (KDE Plasma),
+Linux Mint 27 (Cinnamon) and Debian 13 (Xfce).
 
 ## In clarification
 

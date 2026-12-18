@@ -11,3 +11,4 @@ are deleted.
 
 - [ ] minor: e2e storage box rows: in a full `task e2e` run `SBOX-04/smb` and `SBOX-12/smb` waited 5 min on 423 locked for the shared box while SBOX-14 held it (5m31s); alone they pass; the shared box serialises them and the 5-minute wait is too short under full load (source: phase 16)
 - [ ] later: discard on Linux (phase 33, LLIFE-03/04): `internal/discard` removes all of `<data>/vms`, which on Linux also holds the appliance's and storage VM's definitions, so discarding an incompatible state recreates the appliance although discard promises it stays (the storage data disk is kept) (source: phase 32 32-12 review)
+- [ ] later: Ubuntu 24.04 and Linux Mint 22 with their own QEMU 8.2: the cloud does not start there, because saving the server state needs QEMU 9.0; users of these systems need a second, plain way to save the state and a place to check it; taken up when users ask (source: decisions/linux-releases.md)

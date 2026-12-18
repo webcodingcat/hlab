@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-18 Linux floor is component versions; Debian family checked on four releases
+
+- Type: change
+- Phase: change
+- What: v0.2.0 is checked on Debian 13, Ubuntu 26.04, Kubuntu 26.04 and Linux Mint 27; the floor is the version of the components (QEMU 9.0 checked at cloud start, the libraries through the package), other systems that meet it are "should work, not checked", hlab never refuses a system by name, and no second way to save the server state is built (`decisions/linux-releases.md`, answers Q33). IDEA.md, REQUIREMENTS.md (DEB-01 to DEB-10, DUI-01 to DUI-05, DOC-11, DOC-12) and ROADMAP.md (phases 39 to 41) are changed; SPEC.md and ARCHITECTURE.md follow once the user has confirmed the draft.
+- Why: the user, after a clarification session: start with the current releases and widen on demand, without locking anyone out by name.
+- Cost of change: low
+
 ## 2026-12-18 Debian-family desktops: GNOME, Cinnamon and Xfce checked, MATE not
 
 - Type: change
@@ -6608,6 +6616,6 @@ in ARCHITECTURE.md or the plan.
 
 - Type: change
 - Phase: change
-- What: milestone 2 is not released with Arch/CachyOS and KDE Plasma alone. It is extended to the common Debian-family systems (the user named Debian, Ubuntu, Kubuntu and Linux Mint) and their desktops (GNOME, Cinnamon, Xfce and MATE); v0.2.0 follows after that. Desktops and the way of checking are settled in the two entries of the same day; which releases are supported is open as Q33 in STATUS.md, and until then IDEA.md keeps its present wording.
+- What: milestone 2 is not released with Arch/CachyOS and KDE Plasma alone. It is extended to the common Debian-family systems (the user named Debian, Ubuntu, Kubuntu and Linux Mint) and their desktops (GNOME, Cinnamon, Xfce and MATE); v0.2.0 follows after that. Desktops, the way of checking and the supported releases are settled in the entries of the same day.
 - Why: the user: the milestone is to cover Linux, not only CachyOS/Arch. The proposal to release v0.2.0 now and make the other systems milestone 3 was rejected.
 - Cost of change: medium
