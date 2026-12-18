@@ -1,4 +1,4 @@
-STATUS: MANUAL_CHECK
+STATUS: DONE
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -21,7 +21,6 @@ STATUS: MANUAL_CHECK
      phases/<id>/CHECKS.md. /wcc:project walks through them at the end of the
      milestone. -->
 
-- DOC-09 (F2): documentation says what to do on Windows and on Linux for every step that differs
 
 ## Open decisions
 
