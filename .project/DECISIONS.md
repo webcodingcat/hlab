@@ -6579,3 +6579,11 @@ in ARCHITECTURE.md or the plan.
 - What: IDEA.md gets "Repository and publication" (public on GitHub `webcodingcat/hlab` under Apache-2.0, a GitHub release per version with MSI, setup EXE and `SHA256SUMS.txt`); SPEC.md "Repository", REL-01, the project CLAUDE.md and `docs/development/releasing.md` say public, and the done steps "phase 30 creates it private, the user makes it public" are removed.
 - Why: the user made the repository public with the release v0.1.0.
 - Cost of change: low
+
+## 2026-12-18 Milestone 2 covers more Linux systems before v0.2.0
+
+- Type: change
+- Phase: change
+- What: milestone 2 is not released with Arch/CachyOS and KDE Plasma alone. It is extended to the common Debian-family systems (the user named Debian, Ubuntu, Kubuntu and Linux Mint) and their desktops (GNOME, Cinnamon, Xfce and MATE); v0.2.0 follows after that. Which versions, which desktops count as supported and how far the support goes on each are still to be worked out with the user; until then IDEA.md keeps its present wording.
+- Why: the user: the milestone is to cover Linux, not only CachyOS/Arch. The proposal to release v0.2.0 now and make the other systems milestone 3 was rejected.
+- Cost of change: medium
