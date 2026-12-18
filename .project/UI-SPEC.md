@@ -274,7 +274,7 @@ in the building blocks that exist:
   store of their own (Firefox) may need the CA imported by hand (LDNS-04).
 - On a desktop without a place for tray icons the main window opens at
   the start of the tray program with a notice on top: "Your desktop
-  shows no tray icon. Install <what this desktop needs> to get one.",
+  shows no tray icon. Install … to get one.",
   naming the AppIndicator extension on GNOME and the status applet on
   MATE, and a general sentence elsewhere (DUI-05). The notice can be
   closed; closing the window ends nothing, the menu entry of the tray
