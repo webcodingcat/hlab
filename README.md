@@ -52,19 +52,34 @@ storage box unreachable, to test how your setup copes.
 
 ## Prerequisites
 
+HLab runs on Windows or on Linux; you need one of the two.
+
+**On Windows**
+
 - Windows 11 Pro, Enterprise or Education (or Windows Server 2022/2025 with
   Desktop Experience), x64, with hardware virtualization on.
 - Hyper-V and its PowerShell module enabled.
 - For access from WSL2: WSL2 in NAT networking mode with `dnsTunneling`
   on, which are the defaults (see [WSL2](#wsl2)).
+
+**On Linux**
+
+- Arch Linux or CachyOS (x86-64) with systemd. The package pulls in QEMU,
+  GTK 4, WebKitGTK 6, libx11 and polkit.
+- `/dev/kvm` should be usable; without it the servers run in slow
+  emulation.
+- KDE Plasma (Wayland) for the tray program.
+
+**On both**
+
 - The clients you want to use. HLab is tested with hcloud CLI v1.70.2,
-  OpenTofu 1.13.9 with the provider hetznercloud/hcloud 1.70.2, and in
-  WSL2 ansible-core 2.22.0 with hcloud-python 2.27.0 and the collection
-  hetzner.hcloud 7.2.0:
+  OpenTofu 1.13.9 with the provider hetznercloud/hcloud 1.70.2, and
+  ansible-core 2.22.0 with hcloud-python 2.27.0 and the collection
+  hetzner.hcloud 7.2.0. On Windows Ansible runs in WSL2:
   `uv tool install ansible-core==2.22.0 --with hcloud==2.27.0` and
-  `ansible-galaxy collection install hetzner.hcloud:==7.2.0`. On Linux
-  Ansible runs natively, not in WSL2: install `ansible-core` and
-  `python-hcloud` with pacman, then the collection with
+  `ansible-galaxy collection install hetzner.hcloud:==7.2.0`. On Linux it
+  runs natively: install `ansible-core` and `python-hcloud` with pacman,
+  then the collection with
   `ansible-galaxy collection install hetzner.hcloud:==7.2.0`.
 - Internet access: HLab downloads system images, ISOs and packages when it
   first needs them.
@@ -72,11 +87,6 @@ storage box unreachable, to test how your setup copes.
   free for the host. Creating or starting a server that would use more
   answers `resource_unavailable`; `reserve_disk_gb` and `reserve_ram_mb`
   in [settings.toml](docs/configuration.md#settingstoml) change both.
-
-On Linux, HLab runs on Arch Linux and CachyOS (x86-64) with systemd. The
-package pulls in QEMU, GTK 4, WebKitGTK 6, libx11 and polkit. `/dev/kvm`
-should be usable; without it the servers run in slow emulation. The tray
-program needs KDE Plasma (Wayland). The clients are the same as above.
 
 ## Installation
 
