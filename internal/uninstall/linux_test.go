@@ -301,4 +301,75 @@ func TestUninstallLinux(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("DEB_05", func(t *testing.T) {
+		p := sysint.Paths{Config: "/etc/hlab", State: "/var/lib/hlab", Logs: "/var/log/hlab"}
+		homes := []string{"/home/a", "/root", "/home/a", "relative/home", ""}
+		base := []uninstall.PurgeEntry{
+			{Op: "rm-rf", Path: p.Config},
+			{Op: "rm-rf", Path: p.State},
+			{Op: "rm-rf", Path: p.Logs},
+			{Op: "rm-rf", Path: "/home/a/.cache/hlab-tray"},
+			{Op: "rm-rf", Path: "/home/a/.local/share/hlab-tray"},
+			{Op: "rm-rf", Path: "/root/.cache/hlab-tray"},
+			{Op: "rm-rf", Path: "/root/.local/share/hlab-tray"},
+		}
+		outside := slices.Clone(base)
+		for _, d := range []string{"disks", "volumes", "images", "isos", "cache", "appliance", "vms"} {
+			outside = append(outside, uninstall.PurgeEntry{Op: "rm-rf", Path: "/srv/hlab-data/" + d})
+		}
+		outside = append(outside, uninstall.PurgeEntry{Op: "rmdir", Path: "/srv/hlab-data"})
+		for _, c := range []struct {
+			name       string
+			dataFolder string
+			want       []uninstall.PurgeEntry // nil: only checked for "/" and relative paths
+		}{
+			{"default", "/var/lib/hlab/data", base},
+			{"data folder inside", "/var/lib/hlab/vms/data", base},
+			{"data folder outside", "/srv/hlab-data", outside},
+			{"relative data folder", "hlab-data", base},
+			{"root data folder", "/", nil},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				got := uninstall.PurgeList(p, c.dataFolder, homes)
+				for _, e := range got {
+					if e.Path == "/" || !filepath.IsAbs(e.Path) {
+						t.Errorf("PurgeList(%q) has the entry %+v", c.dataFolder, e)
+					}
+				}
+				if c.want != nil {
+					key := func(e uninstall.PurgeEntry) string { return e.Op + " " + e.Path }
+					gotKeys := make([]string, 0, len(got))
+					for _, e := range got {
+						gotKeys = append(gotKeys, key(e))
+					}
+					wantKeys := make([]string, 0, len(c.want))
+					for _, e := range c.want {
+						wantKeys = append(wantKeys, key(e))
+					}
+					slices.Sort(gotKeys)
+					slices.Sort(wantKeys)
+					if !slices.Equal(gotKeys, wantKeys) {
+						t.Errorf("PurgeList(%q) =\n%s\nwant\n%s", c.dataFolder, strings.Join(gotKeys, "\n"), strings.Join(wantKeys, "\n"))
+					}
+				}
+
+				file := filepath.Join(t.TempDir(), "purge-paths")
+				if err := uninstall.WritePurgeList(file, got); err != nil {
+					t.Fatalf("WritePurgeList: %v", err)
+				}
+				b, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var want strings.Builder
+				for _, e := range got {
+					fmt.Fprintf(&want, "%s %s\n", e.Op, e.Path)
+				}
+				if string(b) != want.String() {
+					t.Errorf("purge list file =\n%s\nwant\n%s", b, want.String())
+				}
+			})
+		}
+	})
 }
