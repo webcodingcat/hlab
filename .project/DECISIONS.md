@@ -6,6 +6,30 @@ here, as long as it holds. Newest entries first.
 Format:
 
 ```
+## 2026-12-18 Debian-family desktops: GNOME, Cinnamon and Xfce checked, MATE not
+
+- Type: change
+- Phase: change
+- What: besides KDE Plasma the tray counts as supported on GNOME, Cinnamon and Xfce, each checked by hand in a fresh VM; where a desktop shows no tray icon (stock Debian GNOME, MATE) hlab-tray opens its window directly and names the missing package, and MATE is "should work, not checked".
+- Why: the user chose this from three options; KDE, Xfce, Cinnamon and Ubuntu's GNOME show a StatusNotifierItem out of the box, Debian's GNOME and MATE do not (`research/linux-distributions.md`).
+- Cost of change: low
+
+## 2026-12-18 Debian-family check: package test, hand checks and one full e2e run on Ubuntu
+
+- Type: change
+- Phase: change
+- What: the `.deb` gets an automatic package test in a Debian and an Ubuntu cloud image (install, start the cloud, one server, remove), tray, window and console are checked by hand per desktop in fresh VMs, and before the release the full `task e2e` runs once on an Ubuntu 26.04 development VM the user sets up; the full run on CachyOS stays.
+- Why: the user chose the thorough option: a full run on a Debian-family system finds differences below the package that the short package test cannot.
+- Cost of change: low
+
+## 2026-12-18 `apt remove` keeps the user data, `apt purge` deletes them
+
+- Type: assumption
+- Phase: change
+- What: on Debian-family systems removing the package keeps the user data and purging it deletes them, in place of the delete command the Arch package prints.
+- Why: this is the convention there and gives the user the choice pacman cannot offer; told to the user on 2026-12-18 without objection so far.
+- Cost of change: low
+
 ## <date> <short title>
 
 - Type: decision | assumption | change | approval
@@ -6584,6 +6608,6 @@ in ARCHITECTURE.md or the plan.
 
 - Type: change
 - Phase: change
-- What: milestone 2 is not released with Arch/CachyOS and KDE Plasma alone. It is extended to the common Debian-family systems (the user named Debian, Ubuntu, Kubuntu and Linux Mint) and their desktops (GNOME, Cinnamon, Xfce and MATE); v0.2.0 follows after that. Which versions, which desktops count as supported and how far the support goes on each are still to be worked out with the user; until then IDEA.md keeps its present wording.
+- What: milestone 2 is not released with Arch/CachyOS and KDE Plasma alone. It is extended to the common Debian-family systems (the user named Debian, Ubuntu, Kubuntu and Linux Mint) and their desktops (GNOME, Cinnamon, Xfce and MATE); v0.2.0 follows after that. Desktops and the way of checking are settled in the two entries of the same day; which releases are supported is open as Q33 in STATUS.md, and until then IDEA.md keeps its present wording.
 - Why: the user: the milestone is to cover Linux, not only CachyOS/Arch. The proposal to release v0.2.0 now and make the other systems milestone 3 was rejected.
 - Cost of change: medium

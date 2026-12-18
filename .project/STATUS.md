@@ -30,7 +30,8 @@ STATUS: DONE
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- none
+- Q33 Which releases of Debian, Ubuntu, Kubuntu and Linux Mint does v0.2.0 support? Context: one `.deb` can serve all of them; Ubuntu 22.04 and Mint 21 are out in any case (GTK 4.6, polkit 0.105, QEMU 6.2); Debian 12 (QEMU 7.2) and Ubuntu 24.04 / Mint 22 (QEMU 8.2) lack `mapped-ram`, which saving the server state at cloud stop uses, so they need a second way or "shut down" only (`research/linux-distributions.md`). Options: (a) current releases only: Debian 13, Ubuntu and Kubuntu 26.04, Linux Mint 27, LMDE 7; (b) also the predecessors Debian 12, Ubuntu and Kubuntu 24.04, Mint 22; (c) current plus Ubuntu 24.04 and Mint 22, without Debian 12. Recommendation: (a).
+  - In clarification: decisions/linux-releases.md
 
 ## If BLOCKED
 
