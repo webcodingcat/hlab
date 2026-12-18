@@ -24,13 +24,14 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] F1 Feedback fixes
 - [x] F2 Feedback fixes (LIFE-11, UI-19)
 - [ ] 39 Package for Debian and Ubuntu. Requirements: DEB-01, DEB-03,
-      DEB-04, DEB-05, DEB-06, DEB-08, DEB-09. Depends on: 37.
+      DEB-04, DEB-05, DEB-06, DEB-08, DEB-09, DEB-11. Depends on: 37.
       Success criteria:
       1. `task package` also builds one `.deb` file, and the hosted CI
          builds it on every push and attaches it to a release.
       2. `apt install ./<file>` on a fresh Debian 13 and a fresh Ubuntu
          26.04 installs hlab with everything it needs, creates the group
-         `hlab` and prints how to join it.
+         `hlab` and prints how to join it; where a component is too old
+         `apt` refuses and names it.
       3. A newer `.deb` over an older one keeps settings and state.
       4. `apt remove` leaves only the user data, `apt purge` only the
          group `hlab`.
@@ -47,7 +48,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
       3. An Ubuntu 26.04 machine set up as the developer guide says
          builds hlab and runs `task e2e`.
 - [ ] 41 Tray on GNOME, Cinnamon and Xfce. Requirements: DUI-01, DUI-02,
-      DUI-03, DUI-04, DUI-05, DOC-11, DOC-12. Depends on: 39.
+      DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13. Depends on: 39.
       Success criteria:
       1. The tray program shows its icon, menu, window and console window
          on Ubuntu with GNOME, Kubuntu with KDE Plasma, Linux Mint with
@@ -57,7 +58,8 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
       3. The README lists the checked systems and desktops and the
          components with their minimum versions.
       4. The developer guide says how to set up the four test VMs and the
-         Ubuntu development machine.
+         Ubuntu development machine, and how to build and install hlab
+         from source on Linux.
 
 ## Later
 

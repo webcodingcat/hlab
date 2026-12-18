@@ -146,9 +146,12 @@ official clients.
   versions. A system that meets them and is not on the checked list
   counts as "should work, not checked": interim releases such as Ubuntu
   26.10, LMDE, the desktop MATE, and older releases with a newer QEMU.
-  hlab never refuses a system because of its name or release. When QEMU
-  is older than the minimum, the cloud does not start and hlab says which
-  version it found and which it needs.
+  hlab never refuses a system because of its name or release. The `.deb`
+  declares the minimum version of every component, QEMU included, so
+  `apt` refuses the installation where one is too old and names it. Who
+  compiled a component by hand builds hlab from source, by a guide in
+  the documentation; there hlab itself checks QEMU at cloud start and
+  says which version it found and which it needs.
 - On a desktop that shows no tray icon by itself (stock GNOME on Debian,
   MATE) the tray program opens its window directly and names what has to
   be installed for the icon.
@@ -278,8 +281,8 @@ second version are what is built for now.
   resource.
 - From the second version both cover Linux as well: installation, the
   group, removal, the differences to Windows, the checked systems and
-  desktops, the components with their minimum versions, and E2E against
-  QEMU.
+  desktops, the components with their minimum versions, building and
+  installing from source on Linux, and E2E against QEMU.
 
 ## Success criterion
 

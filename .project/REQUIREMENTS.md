@@ -388,9 +388,10 @@ counterparts are listed here.
 - DEB-04 `apt remove` stops the cloud and removes VMs, network interfaces, routes, DNS entries, firewall rules, the service and the CA from the trust store; it keeps the user data (goal 4) [e2e]
 - DEB-05 `apt purge` also deletes the user data; afterwards no file of hlab remains on the machine, only the group `hlab` (goal 4) [e2e]
 - DEB-06 on Debian 13 and Ubuntu 26.04 the trust switch adds the hlab CA to the trust store of the system and removes it again (goal 2) [e2e]
-- DEB-07 when QEMU on the host is older than the minimum version, the cloud refuses to start and names the version it found and the version it needs; hlab never refuses a system because of the name or release of its distribution (goal 3) [unit]
+- DEB-07 when QEMU on the host is older than the minimum version, as can happen with an hlab built from source, the cloud refuses to start and names the version it found and the version it needs; hlab never refuses a system because of the name or release of its distribution (goal 3) [unit]
 - DEB-08 a pushed tag `vX.Y.Z` also builds `hlab_X.Y.Z-1_amd64.deb` in the hosted CI, in a way that the one file runs on Debian 12 and later and Ubuntu 24.04 and later, and publishes it with the other files and its checksum in the GitHub release (goal 3) [none]
 - DEB-09 every push to `main` and to a milestone branch and every pull request against `main` also builds the `.deb` (goal 3) [none]
+- DEB-11 the `.deb` declares the minimum version of every component it depends on, QEMU 9.0 included, so `apt` refuses the installation and names the component where one is too old (goal 3) [none]
 - DEB-10 every end-to-end test of the Linux host passes on an Ubuntu 26.04 development machine set up as the developer guide says; the user runs them there (goal 2) [manual]
 
 ### Tray on Debian-family desktops (`DUI`)
@@ -412,6 +413,7 @@ counterparts are listed here.
 - DOC-10 `docs/development/release-checks.md` describes the Linux test VM of the release checks (a fresh CachyOS with KDE Plasma in Hyper-V on the Windows host, nested virtualization, no development tools), how the user sets it up, and which Linux checks run in it: installing the package, tray, window and console, shutdown with a running cloud, removal (goal 3) [manual]
 - DOC-11 the README lists the checked Linux systems and desktops, and the components hlab needs on Linux with their minimum versions, saying where a version is only the lowest one checked (goal 3) [manual]
 - DOC-12 the developer guide describes the Ubuntu 26.04 development machine for the full end-to-end run and the four Debian-family test VMs of the release checks (Ubuntu, Kubuntu, Linux Mint, Debian with Xfce), how the user sets each up, and what is checked in which (goal 3) [manual]
+- DOC-13 the developer guide describes building and installing hlab from source on Linux, with the minimum versions of the components, for systems the packages do not serve (goal 3) [manual]
 
 ## Later
 
@@ -689,3 +691,5 @@ What the target vision in IDEA.md will need, not built yet.
 | DUI-05 | 41 |  |
 | DOC-11 | 41 |  |
 | DOC-12 | 41 |  |
+| DEB-11 | 39 |  |
+| DOC-13 | 41 |  |

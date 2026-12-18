@@ -33,7 +33,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: change
 - Phase: change
-- What: v0.2.0 is checked on Debian 13, Ubuntu 26.04, Kubuntu 26.04 and Linux Mint 27; the floor is the version of the components (QEMU 9.0 checked at cloud start, the libraries through the package), other systems that meet it are "should work, not checked", hlab never refuses a system by name, and no second way to save the server state is built (`decisions/linux-releases.md`, answers Q33). IDEA.md, REQUIREMENTS.md (DEB-01 to DEB-10, DUI-01 to DUI-05, DOC-11, DOC-12) and ROADMAP.md (phases 39 to 41) are changed; SPEC.md and ARCHITECTURE.md follow once the user has confirmed the draft.
+- What: v0.2.0 is checked on Debian 13, Ubuntu 26.04, Kubuntu 26.04 and Linux Mint 27; the floor is the version of the components (the `.deb` declares every minimum as a dependency, QEMU 9.0 included; hlab also checks QEMU at cloud start, for an hlab built from source, which the documentation gets a guide for), other systems that meet it are "should work, not checked", hlab never refuses a system by name, and no second way to save the server state is built (`decisions/linux-releases.md`, answers Q33). IDEA.md, REQUIREMENTS.md (DEB-01 to DEB-11, DUI-01 to DUI-05, DOC-11 to DOC-13) and ROADMAP.md (phases 39 to 41) are changed; SPEC.md and ARCHITECTURE.md follow once the user has confirmed the draft.
 - Why: the user, after a clarification session: start with the current releases and widen on demand, without locking anyone out by name.
 - Cost of change: low
 

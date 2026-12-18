@@ -33,14 +33,22 @@ floor by component versions, not by distribution names.
   with QEMU from its backports archive).
 - **No block by distribution name.** hlab never refuses a system because of
   its name or release number, neither an older nor a newer one.
+- **The package carries the minimums.** The `.deb` declares the minimum
+  version of every component as a dependency, QEMU 9.0 included, the same
+  way for all of them. Where a component is too old `apt` refuses the
+  installation and names it: on Ubuntu 22.04 and Mint 21 (tray libraries),
+  and on Ubuntu 24.04, Mint 22 and Debian 12 with their own QEMU. A newer
+  QEMU from a package archive (for example Debian backports) fulfils the
+  dependency.
+- **Building from source.** Whoever compiled QEMU or another component by
+  hand builds hlab by hand too. The documentation gets a guide for building
+  and installing hlab from source on Linux, which names the component
+  minimums.
 - **Check at cloud start.** When the cloud is started, hlab checks the
   version of QEMU and, if it is below the minimum, refuses the start and
-  says in plain words which version it found and which it needs.
-- **The package installs wherever its libraries exist.** The `.deb` does not
-  demand a minimum QEMU version, so it installs on Ubuntu 24.04, Mint 22 and
-  Debian 12, and the check at cloud start gives the message there. On Ubuntu
-  22.04 and Mint 21 `apt` refuses the installation by itself, because the
-  libraries the tray needs are missing.
+  says in plain words which version it found and which it needs. With the
+  package this cannot happen; it is the guard for an hlab built from source,
+  where no package checks anything.
 - **One way to save the server state.** v0.2.0 builds no second way to save
   the server state for QEMU below 9.0, and no "shut down only" mode for such
   systems.
@@ -62,9 +70,11 @@ floor by component versions, not by distribution names.
   13: systemd 257, nftables 1.1.3, kernel 6.12) and says so.
 - The tray keeps being built in a `debian:12` container, so the binary does
   not raise the glibc floor above what the libraries need.
-- The library minimums are carried by the package's dependencies and by the
-  binary itself; only QEMU needs a check in hlab, because the package does
-  not constrain its version.
+- The Debian and Ubuntu QEMU packages carry the epoch 1, so the dependency
+  reads `qemu-system-x86 (>= 1:9.0)`.
+- Only QEMU gets a check in hlab itself: too old libraries stop the tray
+  binary from starting at all, a too old QEMU would fail only when the
+  server state is saved.
 - Still to be tried on a real system, in every variant: whether Ubuntu's
   restriction of unprivileged user namespaces stops the tray window (Ubuntu
   24.04 and later, inherited by Mint).
@@ -77,8 +87,9 @@ floor by component versions, not by distribution names.
   releases and widen when users ask; software that depends on system parts
   usually states minimum versions of those parts. Both together keep the
   work small without locking anyone out by name.
-- A plain message at cloud start is clearer than the dependency error `apt`
-  prints, and it lets a user with a newer QEMU from another source go on.
+- QEMU is a direct dependency like the tray libraries, so the package treats
+  it the same way; failing at installation is better than installing,
+  setting up and learning at the first start that it cannot work.
 - The user does not know LMDE; it gets no VM of its own and falls under
   "should work, not checked", as do the interim releases.
 
@@ -107,6 +118,8 @@ minimum QEMU version is one constant and one line in the README.
 - **Shipping an own QEMU with hlab (Flatpak, Snap, AppImage or a bundled
   binary).** A large rebuild for a system service that holds network and
   firewall rights; not needed for the current releases.
-- **Minimum QEMU version as a package dependency.** `apt` would refuse the
-  installation with a message that is hard to read, and a user with a newer
-  QEMU from another source could not install at all.
+- **No minimum QEMU version in the package, only the check at cloud
+  start.** It would let the package install on systems where it cannot
+  work, and treat QEMU differently from the other components for no reason.
+  The one case it would serve, a QEMU compiled by hand, is covered by
+  building hlab from source.
