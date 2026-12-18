@@ -170,3 +170,63 @@ func shQuote(s string) string {
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
+
+// PurgeEntry is one line of the purge list: Op "rm-rf" deletes the path
+// with everything below it, Op "rmdir" deletes the folder only when empty.
+type PurgeEntry struct {
+	Op   string
+	Path string
+}
+
+// PurgeList is what `apt purge` deletes: config, state and logs folders;
+// for a data folder outside the state folder its hlab folders (hlabDirs,
+// as on Windows) as rm-rf and the folder itself as rmdir, never "/" or a
+// relative path; ~/.cache/hlab-tray and ~/.local/share/hlab-tray below
+// each of homes (absolute, deduplicated).
+func PurgeList(p sysint.Paths, dataFolder string, homes []string) []PurgeEntry {
+	var out []PurgeEntry
+	seen := map[string]bool{}
+	add := func(op, path string) {
+		path = filepath.Clean(path)
+		if path == "/" || !filepath.IsAbs(path) || seen[op+" "+path] {
+			return
+		}
+		seen[op+" "+path] = true
+		out = append(out, PurgeEntry{op, path})
+	}
+	for _, d := range []string{p.Config, p.State, p.Logs} {
+		add("rm-rf", d)
+	}
+	if dataFolder != "" && filepath.IsAbs(dataFolder) && !inside(p.State, dataFolder) {
+		for _, d := range hlabDirs {
+			add("rm-rf", filepath.Join(dataFolder, d))
+		}
+		add("rmdir", dataFolder)
+	}
+	for _, h := range homes {
+		if h == "" || !filepath.IsAbs(h) {
+			continue
+		}
+		add("rm-rf", filepath.Join(h, ".cache", "hlab-tray"))
+		add("rm-rf", filepath.Join(h, ".local", "share", "hlab-tray"))
+	}
+	return out
+}
+
+// WritePurgeList writes entries as "<op> <path>\n" lines to file (mode
+// 0600, written to a temp file and renamed).
+func WritePurgeList(file string, entries []PurgeEntry) error {
+	var b strings.Builder
+	for _, e := range entries {
+		fmt.Fprintf(&b, "%s %s\n", e.Op, e.Path)
+	}
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, []byte(b.String()), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, file); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
