@@ -6,6 +6,29 @@ here, as long as it holds. Newest entries first.
 Format:
 
 ```
+## <date> <short title>
+
+- Type: decision | assumption | change | approval
+- Phase: idea | spec | phase <id> | change | feedback | upgrade
+- What: <one sentence>
+- Why: <one sentence>
+- Cost of change: low | medium | high
+- Replaces: <date> <title of the earlier entry>   (only if it replaces one)
+```
+
+The cost is high when a later change needs a migration or breaks something
+others already use: data schema, file and save formats, public URLs and
+interfaces, authentication. Claude never takes such decisions alone. They are
+taken with the approval of the spec or by an answer from the user.
+
+An entry that revokes or changes an earlier one states in full what holds
+now, names the earlier entry under `Replaces:`, and the earlier entry is
+deleted, so this file holds only what is valid.
+
+Keep entries short and their titles telling: phases find the entries
+they need by their titles and do not read this file in full. Details belong
+in ARCHITECTURE.md or the plan.
+
 ## 2026-12-18 Debian-family desktops: GNOME, Cinnamon and Xfce checked, MATE not
 
 - Type: change
@@ -29,29 +52,6 @@ Format:
 - What: on Debian-family systems removing the package keeps the user data and purging it deletes them, in place of the delete command the Arch package prints.
 - Why: this is the convention there and gives the user the choice pacman cannot offer; told to the user on 2026-12-18 without objection so far.
 - Cost of change: low
-
-## <date> <short title>
-
-- Type: decision | assumption | change | approval
-- Phase: idea | spec | phase <id> | change | feedback | upgrade
-- What: <one sentence>
-- Why: <one sentence>
-- Cost of change: low | medium | high
-- Replaces: <date> <title of the earlier entry>   (only if it replaces one)
-```
-
-The cost is high when a later change needs a migration or breaks something
-others already use: data schema, file and save formats, public URLs and
-interfaces, authentication. Claude never takes such decisions alone. They are
-taken with the approval of the spec or by an answer from the user.
-
-An entry that revokes or changes an earlier one states in full what holds
-now, names the earlier entry under `Replaces:`, and the earlier entry is
-deleted, so this file holds only what is valid.
-
-Keep entries short and their titles telling: phases find the entries
-they need by their titles and do not read this file in full. Details belong
-in ARCHITECTURE.md or the plan.
 
 ## 2026-12-17 Ctrl+C before the start was requested says the cloud was not started
 
