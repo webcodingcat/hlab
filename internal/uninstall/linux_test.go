@@ -315,7 +315,7 @@ func TestUninstallLinux(t *testing.T) {
 			{Op: "rm-rf", Path: "/root/.local/share/hlab-tray"},
 		}
 		outside := slices.Clone(base)
-		for _, d := range []string{"disks", "volumes", "images", "isos", "cache", "appliance", "vms"} {
+		for _, d := range []string{"disks", "volumes", "images", "isos", "cache", "appliance", "vms", "storage"} {
 			outside = append(outside, uninstall.PurgeEntry{Op: "rm-rf", Path: "/srv/hlab-data/" + d})
 		}
 		outside = append(outside, uninstall.PurgeEntry{Op: "rmdir", Path: "/srv/hlab-data"})

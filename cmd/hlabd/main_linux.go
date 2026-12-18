@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -34,14 +35,16 @@ func main() {
 	case len(os.Args) == 1:
 		os.Exit(service())
 	case len(os.Args) == 2 && os.Args[1] == "uninstall-cleanup":
-		os.Exit(uninstallCleanup())
+		os.Exit(uninstallCleanup(""))
+	case len(os.Args) == 4 && os.Args[1] == "uninstall-cleanup" && os.Args[2] == "--purge-list":
+		os.Exit(uninstallCleanup(os.Args[3]))
 	}
-	fmt.Fprintln(os.Stderr, "usage: hlabd [uninstall-cleanup]")
+	fmt.Fprintln(os.Stderr, "usage: hlabd [uninstall-cleanup [--purge-list <file>]]")
 	os.Exit(2)
 }
 
 // uninstallCleanup is called by the package before it removes its files.
-func uninstallCleanup() int {
+func uninstallCleanup(purgeList string) int {
 	paths, err := linux.Paths()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hlabd:", err)
@@ -62,12 +65,52 @@ func uninstallCleanup() int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hlabd: uninstall-cleanup could not remove:\n- %s\n", strings.ReplaceAll(err.Error(), "\n", "\n- "))
 	}
-	fmt.Println("To delete the kept settings, state and logs of HLab, run:")
-	fmt.Println(uninstall.DeleteCommand(paths, dataFolder))
+	if purgeList != "" {
+		entries := uninstall.PurgeList(paths, dataFolder, purgeHomes(p.Group))
+		if werr := uninstall.WritePurgeList(purgeList, entries); werr != nil {
+			fmt.Fprintln(os.Stderr, "hlabd: write purge list:", werr)
+			return 1
+		}
+		fmt.Println("The settings, state and logs of HLab are kept; `sudo apt purge hlab` deletes them.")
+	} else {
+		fmt.Println("To delete the kept settings, state and logs of HLab, run:")
+		fmt.Println(uninstall.DeleteCommand(paths, dataFolder))
+	}
 	if err != nil {
 		return 1
 	}
 	return 0
+}
+
+// purgeHomes returns the home folders of the calling user (SUDO_USER, else
+// the user of /proc/self/loginuid) and of the members of group.
+func purgeHomes(group string) []string {
+	var homes []string
+	addUser := func(u *user.User, err error) {
+		if err == nil {
+			homes = append(homes, u.HomeDir)
+		}
+	}
+	if name := os.Getenv("SUDO_USER"); name != "" {
+		addUser(user.Lookup(name))
+	} else if b, err := os.ReadFile("/proc/self/loginuid"); err == nil {
+		if id := strings.TrimSpace(string(b)); id != "4294967295" {
+			addUser(user.LookupId(id))
+		}
+	}
+	if b, err := os.ReadFile("/etc/group"); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			f := strings.Split(line, ":")
+			if len(f) == 4 && f[0] == group {
+				for _, m := range strings.Split(f[3], ",") {
+					if m != "" {
+						addUser(user.Lookup(m))
+					}
+				}
+			}
+		}
+	}
+	return homes
 }
 
 // service runs the cloud under systemd.
