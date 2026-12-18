@@ -66,7 +66,7 @@ func debControl(version string, installedKiB int64, depends string) string {
 	return fmt.Sprintf(`Package: hlab
 Version: %s-1
 Architecture: amd64
-Maintainer: webcodingcat <noreply@webcodingcat.com>
+Maintainer: webcodingcat <webcodingcat@users.noreply.github.com>
 Installed-Size: %d
 Depends: %s
 Section: admin
