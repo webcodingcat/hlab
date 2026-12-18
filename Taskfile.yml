@@ -65,10 +65,22 @@ tasks:
       - go run ./tools/installer {{.VERSION}}
 
   package:
-    desc: "Build the Arch package into bin/ (Linux; VERSION=x.y.z, default 0.0.0)"
+    desc: "Build the Arch package and the .deb into bin/ (Linux; VERSION=x.y.z, default 0.0.0)"
+    cmds:
+      - task: package:arch
+      - task: package:deb
+
+  package:arch:
+    desc: "Build the Arch package into bin/ (Arch Linux; VERSION=x.y.z, default 0.0.0)"
     deps: [frontend:build]
     cmds:
       - go run ./tools/package {{if eq .VERSION "dev"}}0.0.0{{else}}{{.VERSION}}{{end}}
+
+  package:deb:
+    desc: "Build the .deb into bin/ in a debian:13 container (Linux with podman; VERSION=x.y.z, default 0.0.0)"
+    deps: [frontend:build]
+    cmds:
+      - go run ./tools/package -format deb {{if eq .VERSION "dev"}}0.0.0{{else}}{{.VERSION}}{{end}}
 
   lint:
     desc: "Lint Go code (default ./..., or the packages after --; on Linux also as GOOS=windows) and type-check the frontend"
@@ -121,12 +133,13 @@ tasks:
   e2e:
     desc: "Run the end-to-end tests against real Hyper-V and clients; filter with -- -run <regexp>"
     cmds:
-      - go test -tags e2e -count=1 -timeout 120m -p 1 ./test/e2e/... ./test/archpkg/... {{.CLI_ARGS}}
+      - go test -tags e2e -count=1 -timeout 120m -p 1 ./test/e2e/... ./test/archpkg/... ./test/debpkg/... {{.CLI_ARGS}}
 
   e2e:package:
-    desc: "Run the Arch package test in an Arch VM (Linux); filter with -- -run <regexp>"
+    desc: "Run the Arch and Debian package tests in VMs (Linux); filter with -- -run <regexp>"
     cmds:
       - go test -tags e2e -count=1 -timeout 35m ./test/archpkg/... {{.CLI_ARGS}}
+      - go test -tags e2e -count=1 -timeout 90m ./test/debpkg/... {{.CLI_ARGS}}
 
   e2e:elevated:
     desc: "Run the elevated installer suite (administrator terminal; refuses while a release hlab is installed); filter with -- -run <regexp>"
