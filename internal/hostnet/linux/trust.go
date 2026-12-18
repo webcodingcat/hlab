@@ -19,20 +19,20 @@ type trustStore struct {
 	Remove []string
 }
 
-// trustStoreFor chooses the store by the tool present.
+// trustStoreFor chooses the store by the tool present: update-ca-trust first.
 func trustStoreFor(lookPath func(string) (string, error)) (trustStore, error) {
-	if p, err := lookPath("update-ca-certificates"); err == nil {
-		return trustStore{
-			Dir:    "/usr/local/share/ca-certificates",
-			Add:    []string{p},
-			Remove: []string{p, "--fresh"},
-		}, nil
-	}
 	if p, err := lookPath("update-ca-trust"); err == nil {
 		return trustStore{
 			Dir:    "/etc/ca-certificates/trust-source/anchors",
 			Add:    []string{p},
 			Remove: []string{p},
+		}, nil
+	}
+	if p, err := lookPath("update-ca-certificates"); err == nil {
+		return trustStore{
+			Dir:    "/usr/local/share/ca-certificates",
+			Add:    []string{p},
+			Remove: []string{p, "--fresh"},
 		}, nil
 	}
 	return trustStore{}, errors.New("no trust store tool found: neither update-ca-trust nor update-ca-certificates is installed")
