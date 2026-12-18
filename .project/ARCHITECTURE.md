@@ -1919,22 +1919,24 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `prerm` and `postrm` and takes the unit, polkit rule, sysusers,
   tmpfiles, NetworkManager and `.desktop` files from `packaging/arch/`,
   so both packages install the same files. `tools/package` builds the
-  release-profile binaries and the `.deb` inside the `debian:12`
+  release-profile binaries and the `.deb` inside the `debian:13`
   container (`task package` builds both packages; on a machine without
   `makepkg` the Arch one in its container too). `postinst configure`
   runs `systemd-sysusers` and `systemd-tmpfiles` for hlab's entries and
-  prints how to join the group. `prerm remove` runs `hlabd
-  uninstall-cleanup` (data kept), which also writes the folders of the
+  prints how to join the group. `postinst` acts only on `configure`. `prerm remove` runs `hlabd
+  uninstall-cleanup` (data kept) and always ends with success, because
+  a failing `prerm` would make `apt` abort the removal (E136); the
+  cleanup reports what it could not remove. It also writes the folders of the
   user data to `/var/lib/hlab/purge-paths`, because only it can read the
   settings; `postrm purge` deletes those folders and the file, and
-  nothing else. An upgrade runs no cleanup. If the experiment on Ubuntu
-  shows that the tray's web view needs it, the package ships an AppArmor
-  profile for `/usr/bin/hlab-tray` that allows user namespaces.
+  nothing else. An upgrade runs no cleanup. The package ships no AppArmor
+  profile: Ubuntu's own profile for the sandbox of the web view covers
+  the tray (E133).
 - Debian-family package tests (DEB-01 to DEB-06) run in `test/debpkg`
   like the Arch ones, once in the Debian 13 and once in the Ubuntu 26.04
   cloud image; DEB-02 starts the cloud of the installed package inside
-  that VM and reaches one server (with KVM where the VM offers it, else
-  with emulation).
+  that VM and reaches one server, with KVM, which both images offer one
+  level deeper (E134); the VM gets 8 GB for it.
 - QEMU minimum (DEB-07): the start check that names missing parts
   (LHOST-03) also reads the version of `qemu-system-x86_64` and refuses
   below `platform/qemu.MinVersion` (9.0) with both versions in the

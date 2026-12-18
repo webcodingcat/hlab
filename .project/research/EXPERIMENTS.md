@@ -3154,3 +3154,47 @@ Repeat: after `pacman -Syu` in the image, check whether `/usr/lib/modules/$(unam
 
 Repeat: apply the CLI-02 load balancer configuration, then `tofu output -raw type_id` and `tofu show -json`.
 
+## E132 The tray does not compile against GTK 4.8 (Debian 12)
+
+- Result: refuted that Wails v3.1.0 builds against GTK 4.8: `cmd/hlab-tray` fails on Debian 12 (GTK 4.8.3, WebKitGTK 2.50.6) with "unknown type name 'GtkFileDialog'" and missing `gdk_monitor_get_scale` (since 4.14) and `gtk_css_provider_load_from_string` (since 4.12); the minimum is GTK 4.14 and the `.deb` is built on Debian 13
+- Checked on: 2026-12-18, Debian 12 cloud image, Go 1.27.4 from go.dev, Wails v3.1.0
+- By: experiment
+- Status: valid
+
+Repeat: in a Debian 12 VM install `libgtk-4-dev libwebkitgtk-6.0-dev` and Go from go.dev, then `GOTOOLCHAIN=local go build ./cmd/hlab-tray`.
+
+## E133 Ubuntu 26.04 lets the web view's sandbox run without a profile of ours
+
+- Result: confirmed; `kernel.apparmor_restrict_unprivileged_userns` is 1, but Ubuntu ships and enforces the profiles `bwrap` and `unpriv_bwrap`, under which the WebKitGTK 6.0 web process of a program outside the archive starts (a minimal GTK4/WebKitGTK program at `/usr/bin` and `/usr/local/bin`, and `hlab-tray` from a test `.deb`); no userns denial in `dmesg`; Debian 13 has no such restriction
+- Checked on: 2026-12-18, Ubuntu 26.04.1 and Debian 13 cloud images
+- By: experiment
+- Status: valid
+
+Repeat: as a normal user `dbus-run-session -- xvfb-run -a <program that loads a page in a WebKitGTK 6.0 view>`, then read `/proc/<pid>/attr/current` of `WebKitWebProcess` and `dmesg`.
+
+## E134 KVM works one level deeper in the Debian and Ubuntu test VMs
+
+- Result: confirmed; `/dev/kvm` exists in the Debian 13 and Ubuntu 26.04 cloud-image VMs on the development machine (`kvm_amd nested=1`), and a QEMU with `-accel kvm` started there boots a kernel ("Hypervisor detected: KVM"); the Debian cloud kernel has nf_tables, nft_meta_bridge, bridge, tun, vhost_net and kvm; `modinfo` is in `/usr/sbin` only
+- Checked on: 2026-12-18, QEMU 11.1.4 on the host, Debian 13 and Ubuntu 26.04.1 cloud images
+- By: experiment
+- Status: valid
+
+Repeat: in the VM `sudo qemu-system-x86_64 -accel kvm -cpu host -m 512 -kernel /boot/vmlinuz-* -initrd /boot/initrd.img-* -append console=ttyS0 -nographic`.
+
+## E135 Dependencies of the `.deb` and a tray built on Debian 13
+
+- Result: confirmed with changes; the names `qemu-system-x86` (epoch 1), `qemu-utils`, `libgtk-4-1`, `libwebkitgtk-6.0-4`, `polkitd` exist on Debian 13 and Ubuntu 26.04; a tray built on Debian 13 needs only GLIBC_2.34, and `dpkg-shlibdeps` gives `libc6 (>= 2.34), libglib2.0-0t64 (>= 2.74.0), libgtk-4-1 (>= 4.13.8), libjavascriptcoregtk-6.0-1, libsoup-3.0-0, libwebkitgtk-6.0-4 (>= 2.39.91), libx11-6`; a `.deb` with these installs with `apt-get install ./x.deb` on Ubuntu 26.04 and the tray starts; on Debian 12 `apt` refuses and names QEMU, GTK and glib; the cloud images have `systemd-sysusers`, `systemd-tmpfiles`, `update-ca-certificates` (with `--fresh`), polkitd with JavaScript rules and systemd-resolved, but no NetworkManager, and Debian 13 no `nftables` package (hlab uses netlink and needs none); `dpkg-shlibdeps` needs a `debian/control` with `Source:` and `Package:` in the working folder
+- Checked on: 2026-12-18, Debian 12, Debian 13 and Ubuntu 26.04.1 cloud images
+- By: experiment
+- Status: valid
+
+Repeat: `apt-cache policy <names>`; build the tray on Debian 13, `objdump -T hlab-tray | grep -o 'GLIBC_[0-9.]*' | sort -uV`, `dpkg-shlibdeps -O usr/bin/hlab-tray`, install the `.deb` on Ubuntu 26.04 and run `ldd`.
+
+## E136 Order of the maintainer scripts of a `.deb`
+
+- Result: confirmed; remove runs `prerm remove` then `postrm remove` and keeps other files (state `rc`), purge after remove runs only `postrm purge`, a direct purge runs all three, an upgrade runs old `prerm upgrade`, new `preinst upgrade`, old `postrm upgrade`, new `postinst configure <old version>`; a failing `prerm` aborts the removal (apt exits 100, `postinst abort-remove`, the package stays installed), unlike pacman
+- Checked on: 2026-12-18, Debian 13, a package built with `dpkg-deb --build --root-owner-group` whose scripts log their arguments
+- By: experiment
+- Status: valid
+
+Repeat: build a package whose four scripts append `$0 $*` to a log, then install, upgrade, remove, purge and purge directly.

@@ -61,15 +61,18 @@ floor by component versions, not by distribution names.
 
 - Minimums known from the research: QEMU 9.0 (`mapped-ram`; the code in
   `internal/platform/qemu/savestate.go` sets `multifd` and `mapped-ram` and
-  uses the `file:` transport, not `direct-io`), GTK 4.8 and WebKitGTK 6.0 at
-  2.40 (Wails v3.1.0), polkit with JavaScript rules (122 on Debian and
-  Ubuntu; 0.105 does not read them), glibc 2.36 if the tray is built in a
-  `debian:12` container.
+  uses the `file:` transport, not `direct-io`), GTK 4.14 and WebKitGTK 6.0 at
+  2.40 (Wails v3.1.0; corrected after the feasibility check E132: the tray
+  does not compile against GTK 4.8, so Debian 12 is below the floor for the
+  tray as well), polkit with JavaScript rules (122 on Debian and
+  Ubuntu; 0.105 does not read them), glibc 2.34 for a tray built in a
+  `debian:13` container (E135).
 - No minimum has been determined for systemd, nftables and the kernel. For
   these the README names the lowest version hlab was checked with (Debian
   13: systemd 257, nftables 1.1.3, kernel 6.12) and says so.
-- The tray keeps being built in a `debian:12` container, so the binary does
-  not raise the glibc floor above what the libraries need.
+- The tray is built in a `debian:13` container, the oldest checked system,
+  so the binary does not raise the glibc floor above what the libraries
+  need.
 - The Debian and Ubuntu QEMU packages carry the epoch 1, so the dependency
   reads `qemu-system-x86 (>= 1:9.0)`.
 - Only QEMU gets a check in hlab itself: too old libraries stop the tray

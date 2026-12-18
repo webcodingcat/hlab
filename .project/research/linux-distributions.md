@@ -1,5 +1,7 @@
 # Research: Debian-family Linux hosts (Debian, Ubuntu, Kubuntu, Linux Mint)
 
+Corrected by experiments on 2026-12-18 (`EXPERIMENTS.md` E132 to E136): the tray needs GTK 4.14, not 4.8, so the `.deb` is built on Debian 13 and Debian 12 is below the floor; Ubuntu 26.04 needs no AppArmor profile for the web view.
+
 Researched 2026-12-18 (every "read" date below is this day unless stated). Marks: **[F]** read at the
 source named, **[I]** my inference or general knowledge not re-read today, **[X]** can only be settled
 by an experiment on a real install. Package versions are the newest entries in the archives today

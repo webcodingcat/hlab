@@ -389,7 +389,7 @@ counterparts are listed here.
 - DEB-05 `apt purge` also deletes the user data; afterwards no file of hlab remains on the machine, only the group `hlab` (goal 4) [e2e]
 - DEB-06 on Debian 13 and Ubuntu 26.04 the trust switch adds the hlab CA to the trust store of the system and removes it again (goal 2) [e2e]
 - DEB-07 when QEMU on the host is older than the minimum version, as can happen with an hlab built from source, the cloud refuses to start and names the version it found and the version it needs (goal 3) [unit]
-- DEB-08 a pushed tag `vX.Y.Z` also builds `hlab_X.Y.Z-1_amd64.deb` in the hosted CI, built against glibc 2.36 so that its programs start on every system whose components meet the minimums, and publishes it with the other files and its checksum in the GitHub release (goal 3) [none]
+- DEB-08 a pushed tag `vX.Y.Z` also builds `hlab_X.Y.Z-1_amd64.deb` in the hosted CI, built on the oldest checked system so that its programs start on every system whose components meet the minimums, and publishes it with the other files and its checksum in the GitHub release (goal 3) [none]
 - DEB-09 every push to `main` and to a milestone branch and every pull request against `main` also builds the `.deb` (goal 3) [none]
 - DEB-11 the dependencies written into the `.deb` carry the minimum version of every component, and the one for QEMU is the same minimum the check at cloud start uses, so `apt` refuses the installation and names the component where one is too old (goal 3) [unit]
 - DEB-10 every end-to-end test of the Linux host passes on a development machine with Kubuntu 26.04 (Ubuntu with KDE Plasma) set up as the developer guide says; the user runs them there (goal 2) [manual]
@@ -399,7 +399,7 @@ counterparts are listed here.
 - DUI-01 on Ubuntu 26.04 with GNOME, tray icon with the cloud status, menu, window with its icon, console window and, for a user outside the group `hlab`, the notice with the command to join work and look right, under the session the desktop starts by default (goal 3) [manual]
 - DUI-02 the same on Kubuntu 26.04 with KDE Plasma (goal 3) [manual]
 - DUI-03 the same on Linux Mint 27 with Cinnamon (goal 3) [manual]
-- DUI-04 the same on Debian 13 with Xfce (goal 3) [manual]
+- DUI-04 the same on Debian 13 with Xfce, where the names of hlab also have to resolve on the host with the desktop's NetworkManager (goal 3) [manual]
 - DUI-05 when the desktop offers no place for a tray icon, the tray program opens its window directly and names what has to be installed for the icon (goal 3) [unit]
 
 ### Clients on Linux (`LCLI`)

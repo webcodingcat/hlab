@@ -113,20 +113,23 @@ Versions as of 2026-12-18 (`research/linux-distributions.md`,
   (QEMU 10.2.1, GTK4 4.22.4, WebKitGTK 6.0 2.52.6, systemd 259, polkit
   127, glibc 2.43; Plasma 6.6 on Kubuntu), Linux Mint 27 (on Ubuntu
   26.04, Cinnamon 6.8).
-- Minimum versions of the components: QEMU 9.0 (`mapped-ram`), GTK4 4.8
-  and WebKitGTK 6.0 2.40 (Wails v3.1.0), polkit 122 (JavaScript rules),
-  glibc 2.36 (the build below). For systemd, nftables and the kernel no
+- Minimum versions of the components: QEMU 9.0 (`mapped-ram`), GTK4 4.14
+  (the tray does not compile against 4.8, E132) and WebKitGTK 6.0 2.40
+  (Wails v3.1.0; 2.50 is the lowest one tried), polkit 122 (JavaScript
+  rules), glibc 2.34 (the build below, E135). For systemd, nftables and the kernel no
   minimum is known; the documentation names the lowest checked ones
   (systemd 257, nftables 1.1.3, kernel 6.12) and says so.
 - Package: one file `hlab_X.Y.Z-1_amd64.deb` for all of them, built with
-  `dpkg-deb --build --root-owner-group` in a `debian:12` container (glibc
-  2.36, GTK4 4.8.3, `libwebkitgtk-6.0-dev` 2.50.6; Go from go.dev in the
-  version of `go.mod`, because Debian 12 packages Go 1.19; Node.js as in
-  "Stack"). The container runs with podman on a development machine and
+  `dpkg-deb --build --root-owner-group` in a `debian:13` container (glibc
+  2.41, GTK4 4.18.6, `libwebkitgtk-6.0-dev` 2.54.3; Go from go.dev in the
+  version of `go.mod`; Node.js as in "Stack"). A tray built there starts
+  on Debian 13 and Ubuntu 26.04 (E135). The container runs with podman on a development machine and
   as a container job in CI. The dependencies carry the minimum versions
-  (`qemu-system-x86 (>= 1:9.0)`, `qemu-utils`, `libgtk-4-1 (>= 4.8)`,
-  `libwebkitgtk-6.0-4 (>= 2.40)`, `polkitd (>= 122)`, `libc6 (>= 2.36)`
-  and what `dpkg-shlibdeps` adds for the tray).
+  (`qemu-system-x86 (>= 1:9.0)`, `qemu-utils`, `libgtk-4-1 (>= 4.14)`,
+  `libwebkitgtk-6.0-4 (>= 2.40)`, `polkitd (>= 122)`, `systemd`,
+  `ca-certificates`, and what `dpkg-shlibdeps` adds for the tray, glibc
+  included; no dependency on NetworkManager, systemd-resolved or
+  nftables, E135).
 - Package test VMs: the official cloud images
   `cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2`
   (with `SHA512SUMS`) and
@@ -407,7 +410,7 @@ appear here, only names.
   the tray), and from phase 37 the package build in the
   `archlinux:base-devel` container; `release.yml` then also publishes
   `hlab-X.Y.Z-1-x86_64.pkg.tar.zst`, listed in `SHA256SUMS.txt`.
-- From phase 39: the workflow also builds the `.deb` in a `debian:12`
+- From phase 39: the workflow also builds the `.deb` in a `debian:13`
   container job, and `release.yml` also publishes
   `hlab_X.Y.Z-1_amd64.deb`, listed in `SHA256SUMS.txt`.
 - CI: GitHub Actions on GitHub-hosted `windows-latest` runners, workflow

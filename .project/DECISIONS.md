@@ -29,12 +29,12 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
-## 2026-12-18 Debian package: dpkg-deb in a debian:12 container, podman on development machines
+## 2026-12-18 Debian package: dpkg-deb in a debian:13 container, podman on development machines
 
 - Type: decision
 - Phase: change
-- What: the one `.deb` is built with `dpkg-deb` in a `debian:12` container, run by podman locally and as a container job in CI; rejected: nfpm (one more tool for what `dpkg-deb` does), debhelper (a Debian developer toolchain for a package of ready binaries), building on the CI runner or the development machine directly (their newer glibc would stop the tray on Debian 13) (`research/linux-distributions.md`).
-- Why: the oldest system the libraries allow sets the glibc floor, and one container gives the same package locally, in the tests and in the release.
+- What: the one `.deb` is built with `dpkg-deb` in a `debian:13` container, run by podman locally and as a container job in CI, and the minimum GTK4 is 4.14; rejected: a `debian:12` container (the tray does not compile against its GTK 4.8, E132), nfpm (one more tool for what `dpkg-deb` does), debhelper (a Debian developer toolchain for a package of ready binaries), building on the CI runner or the development machine directly (their newer glibc would stop the tray on Debian 13) (`research/linux-distributions.md`, E132 to E136).
+- Why: the oldest checked system sets the glibc floor, and one container gives the same package locally, in the tests and in the release.
 - Cost of change: low
 
 ## 2026-12-18 The second Linux development machine is Kubuntu 26.04
