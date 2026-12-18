@@ -1769,7 +1769,11 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   makes NetworkManager leave hlab's links alone.
 - `TrustCA`: writes or removes
   `/etc/ca-certificates/trust-source/anchors/<tag>-ca.crt` and runs
-  `update-ca-trust`. Browsers with their own store are not covered; the
+  `update-ca-trust`; on a host that has `update-ca-certificates` instead
+  (Debian family) the file is
+  `/usr/local/share/ca-certificates/<tag>-ca.crt` and that tool runs,
+  with `--fresh` after removing (DEB-06). The store is chosen by which
+  tool exists, in one function. Browsers with their own store are not covered; the
   status text and the documentation say so.
 - Everything hostnet creates carries the profile's tag in its name
   (bridge, links, nftables table, route protocol, trust anchor file), so
@@ -1870,6 +1874,19 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   starts the GUI e2e build in the user's Plasma Wayland session, reads
   its StatusNotifierItem and D-Bus menu with godbus and finds its window
   through a KWin script (E104, E106) (LUI-01). Windows keeps the CDP path.
+- Desktops (phase 41): the tray runs under the session the desktop
+  starts, Wayland or X11; under X11 the window icon follows from
+  `StartupWMClass` in the `.desktop` file. At start the tray asks the
+  session bus whether a StatusNotifierWatcher
+  (`org.kde.StatusNotifierWatcher`) with a registered host exists,
+  waiting a few seconds for a desktop that is still starting. Without
+  one it opens the main window directly and shows a notice in it that
+  names what to install (the AppIndicator extension on GNOME, the
+  status applet on MATE); closing the last window then ends nothing,
+  the tray stays reachable through its menu entry. The decision (host
+  present or not, which hint for which desktop from
+  `XDG_CURRENT_DESKTOP`) is a pure function with its unit test
+  (DUI-05); the D-Bus query is glue.
 
 ### Package
 
@@ -1896,6 +1913,31 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   that the test boots with QEMU from the official Arch cloud image, with
   nested KVM, as root in the VM over SSH; nothing is installed on the
   developer's machine and no root rights are needed there.
+- Debian family (phase 39): `packaging/deb/` holds `control`, `postinst`,
+  `prerm` and `postrm` and takes the unit, polkit rule, sysusers,
+  tmpfiles, NetworkManager and `.desktop` files from `packaging/arch/`,
+  so both packages install the same files. `tools/package` builds the
+  release-profile binaries and the `.deb` inside the `debian:12`
+  container (`task package` builds both packages; on a machine without
+  `makepkg` the Arch one in its container too). `postinst configure`
+  runs `systemd-sysusers` and `systemd-tmpfiles` for hlab's entries and
+  prints how to join the group. `prerm remove` runs `hlabd
+  uninstall-cleanup` (data kept), which also writes the folders of the
+  user data to `/var/lib/hlab/purge-paths`, because only it can read the
+  settings; `postrm purge` deletes those folders and the file, and
+  nothing else. An upgrade runs no cleanup. If the experiment on Ubuntu
+  shows that the tray's web view needs it, the package ships an AppArmor
+  profile for `/usr/bin/hlab-tray` that allows user namespaces.
+- Debian-family package tests (DEB-01 to DEB-06) run in `test/debpkg`
+  like the Arch ones, once in the Debian 13 and once in the Ubuntu 26.04
+  cloud image; DEB-02 starts the cloud of the installed package inside
+  that VM and reaches one server (with KVM where the VM offers it, else
+  with emulation).
+- QEMU minimum (DEB-07): the start check that names missing parts
+  (LHOST-03) also reads the version of `qemu-system-x86_64` and refuses
+  below `platform/qemu.MinVersion` (9.0) with both versions in the
+  message. Nothing in hlab reads the name or release of the
+  distribution to decide anything.
 
 ### End-to-end tests on Linux
 
@@ -1906,20 +1948,26 @@ resolver mode). Tests of requirements that exist on one platform only
 carry that platform's build tag. Ansible runs natively. The dev service
 is `hlabd-dev.service`; the tests run as a member of `hlab-dev` without
 root rights. On Linux `task e2e` then runs the package tests in
-`test/archpkg` (tags `e2e && linux`, also alone as `task e2e:package`)
-one after the other with `-p 1`, so the test VM never runs beside the
-dev cloud's tests.
+`test/archpkg` and, from phase 39, `test/debpkg` (tags `e2e && linux`,
+also alone as `task e2e:package`) one after the other with `-p 1`, so a
+test VM never runs beside the dev cloud's tests. The same run works on
+the second development machine with Kubuntu 26.04 (DEB-10).
 
 ## Extension to the target vision
 
-- Linux hosts beyond Arch/CachyOS: another package format next to
-  `packaging/arch/` with the same files; another init system implements
-  `sysint.ServiceControl` and ships its service file; a host without
-  polkit keeps `sudo`. The resolver detection
-  and the trust store path are the two places that differ per
+- Linux hosts of other distribution families: another package format
+  next to `packaging/arch/` and `packaging/deb/` with the same files;
+  another init system implements `sysint.ServiceControl` and ships its
+  service file; a host without polkit keeps `sudo`. The resolver
+  detection and the trust store are the two places that differ per
   distribution, each behind one function.
-- Desktops beyond KDE Plasma: the tray needs a StatusNotifierItem host;
-  nothing else in the tray is specific to Plasma.
+- Further checked desktops (for example MATE): the tray needs a
+  StatusNotifierItem host and otherwise opens its window directly;
+  nothing in the tray is specific to one desktop.
+- Possible later: QEMU below 9.0 (Ubuntu 24.04, Linux Mint 22) needs a
+  second way to save the server state behind the same save and resume
+  functions of `platform/qemu`, chosen by the QEMU version; a package
+  repository serves the same `.deb`.
 - Possible later, not ruled out: libvirt would be a third
   `platform.Platform`; containers on the host reaching the servers need
   only routing on the host side.

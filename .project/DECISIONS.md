@@ -29,6 +29,30 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-18 Debian package: dpkg-deb in a debian:12 container, podman on development machines
+
+- Type: decision
+- Phase: change
+- What: the one `.deb` is built with `dpkg-deb` in a `debian:12` container, run by podman locally and as a container job in CI; rejected: nfpm (one more tool for what `dpkg-deb` does), debhelper (a Debian developer toolchain for a package of ready binaries), building on the CI runner or the development machine directly (their newer glibc would stop the tray on Debian 13) (`research/linux-distributions.md`).
+- Why: the oldest system the libraries allow sets the glibc floor, and one container gives the same package locally, in the tests and in the release.
+- Cost of change: low
+
+## 2026-12-18 The second Linux development machine is Kubuntu 26.04
+
+- Type: decision
+- Phase: change
+- What: the Ubuntu 26.04 machine for the user's full end-to-end run (DEB-10) is set up as Kubuntu 26.04, the same Ubuntu 26.04 with KDE Plasma 6 under Wayland.
+- Why: the tray test of LUI-01 needs a Plasma session; on GNOME it could not run, and everything below the desktop is the same Ubuntu.
+- Cost of change: low
+
+## 2026-12-18 apt purge deletes the folders that the cleanup at removal wrote down
+
+- Type: decision
+- Phase: change
+- What: `hlabd uninstall-cleanup` writes the folders of the user data to `/var/lib/hlab/purge-paths` at `apt remove`, and `postrm purge` deletes exactly these and that file.
+- Why: the user data can lie in a place the settings name, and after the removal no program of hlab is left to read them.
+- Cost of change: low
+
 ## 2026-12-18 Linux floor is component versions; Debian family checked on four releases
 
 - Type: change

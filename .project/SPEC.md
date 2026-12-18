@@ -103,6 +103,36 @@ Versions as of 2026-12-14 (`research/linux-host.md`, DECISIONS.md
 - Package test VM: the official Arch Linux cloud image
   (`Arch-Linux-x86_64-cloudimg.qcow2`), downloaded and cached by the test.
 
+### Debian family (milestone 2, phases 39 to 41)
+
+Versions as of 2026-12-18 (`research/linux-distributions.md`,
+`decisions/linux-releases.md`).
+
+- Checked releases: Debian 13 (QEMU 10.0.13, GTK4 4.18.6, WebKitGTK 6.0
+  2.54.3, systemd 257, polkit 126, glibc 2.41), Ubuntu and Kubuntu 26.04
+  (QEMU 10.2.1, GTK4 4.22.4, WebKitGTK 6.0 2.52.6, systemd 259, polkit
+  127, glibc 2.43; Plasma 6.6 on Kubuntu), Linux Mint 27 (on Ubuntu
+  26.04, Cinnamon 6.8).
+- Minimum versions of the components: QEMU 9.0 (`mapped-ram`), GTK4 4.8
+  and WebKitGTK 6.0 2.40 (Wails v3.1.0), polkit 122 (JavaScript rules),
+  glibc 2.36 (the build below). For systemd, nftables and the kernel no
+  minimum is known; the documentation names the lowest checked ones
+  (systemd 257, nftables 1.1.3, kernel 6.12) and says so.
+- Package: one file `hlab_X.Y.Z-1_amd64.deb` for all of them, built with
+  `dpkg-deb --build --root-owner-group` in a `debian:12` container (glibc
+  2.36, GTK4 4.8.3, `libwebkitgtk-6.0-dev` 2.50.6; Go from go.dev in the
+  version of `go.mod`, because Debian 12 packages Go 1.19; Node.js as in
+  "Stack"). The container runs with podman on a development machine and
+  as a container job in CI. The dependencies carry the minimum versions
+  (`qemu-system-x86 (>= 1:9.0)`, `qemu-utils`, `libgtk-4-1 (>= 4.8)`,
+  `libwebkitgtk-6.0-4 (>= 2.40)`, `polkitd (>= 122)`, `libc6 (>= 2.36)`
+  and what `dpkg-shlibdeps` adds for the tray).
+- Package test VMs: the official cloud images
+  `cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2`
+  (with `SHA512SUMS`) and
+  `cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img`
+  (with `SHA256SUMS`), downloaded and cached by the test.
+
 ## Server console
 
 - `POST /servers/{id}/actions/request_console` answers as the frozen
@@ -263,6 +293,17 @@ appear here, only names.
   Build targets on Linux: `bin/hlabd`, `bin/hlab`, `bin/hlab-tray`,
   `bin/hlab-agent`; the Windows programs are cross-compiled for the
   build check only (the Windows tray needs no cgo).
+  From phase 39 also `podman` (rootless), which builds the `.deb` in its
+  container; the user installs it before phase 39 starts.
+- Second Linux development machine (DEB-10, set up by the user after
+  phase 40 by `docs/development/setup.md`): Kubuntu 26.04 (Ubuntu 26.04
+  with KDE Plasma 6 under Wayland, which the tray test of LUI-01 needs),
+  a Hyper-V VM on the Windows host beside the first one, nested
+  virtualization on, at least 16 GB RAM and 100 GB free disk, the tools
+  of the first machine from apt or their vendors, `podman` (it builds
+  both packages there, the Arch one in the `archlinux:base-devel`
+  container), and `sudo scripts/dev-setup.sh`. Phases never run there;
+  the user runs the full `task e2e` on it.
 - Windows machine with Hyper-V (as above) for the user's two runs of the
   Windows end-to-end tests in milestone 2 (after phase 31 and in phase
   38); phases never run there.
@@ -336,6 +377,15 @@ appear here, only names.
     installs the package built by `task package` and goes through the
     manual checks of milestone 2 as a user would (installation, tray,
     window and console, shutdown, removal).
+  - Debian-family test VMs (DOC-12, DUI-01 to DUI-04): four more VMs of
+    the same kind on the Windows host, each a fresh installation by hand
+    from the distribution's installer with its default session, no
+    development tools, checkpoint `fresh`: `release-check-ubuntu` (Ubuntu
+    26.04, GNOME), `release-check-kubuntu` (Kubuntu 26.04, KDE Plasma),
+    `release-check-mint` (Linux Mint 27, Cinnamon) and
+    `release-check-debian` (Debian 13 with Xfce). The user installs the
+    `.deb` built by `task package` and goes through the manual checks of
+    phase 41.
 
 
 ## Repository
@@ -355,6 +405,9 @@ appear here, only names.
   the tray), and from phase 37 the package build in the
   `archlinux:base-devel` container; `release.yml` then also publishes
   `hlab-X.Y.Z-1-x86_64.pkg.tar.zst`, listed in `SHA256SUMS.txt`.
+- From phase 39: the workflow also builds the `.deb` in a `debian:12`
+  container job, and `release.yml` also publishes
+  `hlab_X.Y.Z-1_amd64.deb`, listed in `SHA256SUMS.txt`.
 - CI: GitHub Actions on GitHub-hosted `windows-latest` runners, workflow
   `.github/workflows/ci.yml`, on every push to `main` and to a milestone
   branch `wcc/milestone-*` and every pull request against `main`: build (`task build`), Go unit tests (`task test`), linter
@@ -389,9 +442,11 @@ appear here, only names.
   `release.yml` publishes it with `gh release create --notes-from-tag`
 - Done when: `gh release view vX.Y.Z` lists `hlab-X.Y.Z.msi`,
   `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`, and from v0.2.0
-  `hlab-X.Y.Z-1-x86_64.pkg.tar.zst`
+  `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` and `hlab_X.Y.Z-1_amd64.deb`
 - Before the tag of a version from v0.2.0 on: the user's full `task e2e`
-  on Windows and the full `task e2e` on Linux are green for the commit.
+  on Windows, the full `task e2e` on the Linux development machine and
+  the user's full `task e2e` on the second Linux development machine
+  (Kubuntu 26.04) are green for the commit.
 
 ## Documentation
 
@@ -444,3 +499,11 @@ secrets").
   after a QEMU update, speed without KVM); D6 `setup.md` the Linux
   machine and `dev-setup.sh`, `build-and-test.md` the end-to-end tests
   against QEMU and the package tests, `releasing.md` the package.
+- From phase 39 the Debian family: D1 gains installation with
+  `apt install ./<file>`, `apt remove` and `apt purge`, the checked
+  systems and desktops, and the components with their minimum versions
+  (DOC-11); D4 under "Linux host" the desktops without a tray icon; D6
+  `setup.md` the second development machine, `release-checks.md` the four
+  Debian-family test VMs (DOC-12), `releasing.md` the `.deb`, and a new
+  `building-from-source.md`: building and installing hlab from source on
+  Linux with the minimum versions (DOC-13).
