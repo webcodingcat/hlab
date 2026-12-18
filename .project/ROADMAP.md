@@ -45,21 +45,21 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
          its name, and stop leaves nothing behind.
       2. With a QEMU older than the minimum the cloud does not start and
          hlab names the version found and the version needed.
-      3. An Ubuntu 26.04 machine set up as the developer guide says
-         builds hlab and runs `task e2e`.
+      3. The developer guide says how to set up the development machine
+         with Kubuntu 26.04 on which the user runs the full `task e2e`.
 - [ ] 41 Tray on GNOME, Cinnamon and Xfce. Requirements: DUI-01, DUI-02,
       DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13. Depends on: 39.
       Success criteria:
       1. The tray program shows its icon, menu, window and console window
          on Ubuntu with GNOME, Kubuntu with KDE Plasma, Linux Mint with
-         Cinnamon and Debian with Xfce, under Wayland and under X11.
+         Cinnamon and Debian with Xfce, each under the session it starts
+         by default.
       2. On a desktop without a place for tray icons the window opens
          directly and says what to install.
       3. The README lists the checked systems and desktops and the
          components with their minimum versions.
-      4. The developer guide says how to set up the four test VMs and the
-         Ubuntu development machine, and how to build and install hlab
-         from source on Linux.
+      4. The developer guide says how to set up the four test VMs, and
+         how to build and install hlab from source on Linux.
 
 ## Later
 

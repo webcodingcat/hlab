@@ -168,7 +168,8 @@ official clients.
   for both, and the end-to-end tests of both run before a release (the
   Windows ones on a Windows machine with Hyper-V, started by the user; the
   Linux ones on the developer's Linux machine with CachyOS, and once on
-  an Ubuntu 26.04 development machine). The hosted CI builds both
+  a development machine with Kubuntu 26.04, which is Ubuntu 26.04 with
+  KDE Plasma). The hosted CI builds both
   and runs the fast tests of both.
 - Installation on Arch/CachyOS from a package file in the GitHub release
   (`pacman -U`). A newer package over an older one keeps settings and
@@ -195,8 +196,8 @@ official clients.
   (Docker, libvirt), not the Windows rule that every interactive user may
   start and stop the cloud: the package creates a group `hlab` and adds
   nobody; the package prints the command to join. Members use tray and `hlab`
-  without a password, everyone else is asked for one (the desktop's password
-  dialog in the tray, `sudo` in a terminal). hlab is meant for a
+  without a password; for everyone else the tray shows the command to
+  join the group, and `sudo hlab` works in a terminal. hlab is meant for a
   developer's machine, so nothing is hardened further against the members
   of that group.
 - The cloud never starts with the machine. Stop saves the state of the
@@ -310,8 +311,8 @@ tests pass on Linux, and all end-to-end tests still pass on Windows.
 On the Debian family: the `.deb` installs with `apt install` on a fresh
 Debian 13 and a fresh Ubuntu 26.04, a member of the group `hlab` starts
 the cloud and reaches a server via SSH, and after `apt purge` nothing of
-hlab remains except the group. All end-to-end tests pass once on an
-Ubuntu 26.04 development machine. The tray with its window and console
+hlab remains except the group. All end-to-end tests pass once on a
+development machine with Kubuntu 26.04. The tray with its window and console
 is checked by hand on Ubuntu 26.04 (GNOME), Kubuntu 26.04 (KDE Plasma),
 Linux Mint 27 (Cinnamon) and Debian 13 (Xfce).
 

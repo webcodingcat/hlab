@@ -260,7 +260,7 @@ everywhere.
 
 ### On a Linux host
 
-The views are the same on both hosts. Three things appear only on Linux,
+The views are the same on both hosts. Four things appear only on Linux,
 in the building blocks that exist:
 
 - Outside the group `hlab` the tray menu and the window show, instead of
@@ -272,6 +272,13 @@ in the building blocks that exist:
   overview (LHOST-02).
 - Next to the trust switch a hint says that browsers with a certificate
   store of their own (Firefox) may need the CA imported by hand (LDNS-04).
+- On a desktop without a place for tray icons the main window opens at
+  the start of the tray program with a notice on top: "Your desktop
+  shows no tray icon. Install <what this desktop needs> to get one.",
+  naming the AppIndicator extension on GNOME and the status applet on
+  MATE, and a general sentence elsewhere (DUI-05). The notice can be
+  closed; closing the window ends nothing, the menu entry of the tray
+  program opens it again.
 
 ## Behaviour
 

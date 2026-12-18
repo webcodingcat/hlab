@@ -1828,13 +1828,15 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   phase 32. `scripts/dev-setup.sh --remove` takes all of it away again.
 - `hlabd uninstall-cleanup` on Linux: stop the unit (waiting up to
   3 min for it to stop), `hostnet.Down` with what
-  `hostnet-restore.json` records, remove the trust anchor
-  (`update-ca-trust`), end and remove the profile's VMs and bridge, remove `/run/hlab`, then print
+  `hostnet-restore.json` records, remove the trust anchor through
+  `TrustCA`, end and remove the profile's VMs and bridge, remove `/run/hlab`, then print
   the one command that deletes the data: `sudo rm -rf /etc/hlab
   /var/lib/hlab /var/log/hlab`, the configured data folder when it lies
   outside `/var/lib/hlab` (quoted for the shell), and
   `~/.cache/hlab-tray ~/.local/share/hlab-tray` of the calling user. It
-  always keeps the data (no flag).
+  always keeps the data (no flag). In the `.deb` the same run also
+  writes the folders of that command to `/var/lib/hlab/purge-paths` for
+  `apt purge` (see "Package").
 
 ### Tray on Linux
 
@@ -1951,7 +1953,12 @@ root rights. On Linux `task e2e` then runs the package tests in
 `test/archpkg` and, from phase 39, `test/debpkg` (tags `e2e && linux`,
 also alone as `task e2e:package`) one after the other with `-p 1`, so a
 test VM never runs beside the dev cloud's tests. The same run works on
-the second development machine with Kubuntu 26.04 (DEB-10).
+the second development machine with Kubuntu 26.04 (DEB-10): phase 40
+keeps `scripts/dev-setup.sh` and the harness to what both families have
+(`groupadd`, `usermod`, a file below `/etc/sudoers.d`, systemd), and the
+known differences are the trust store tool, the package names and that
+`makepkg` is missing there, so the Arch package is built in its
+container.
 
 ## Extension to the target vision
 

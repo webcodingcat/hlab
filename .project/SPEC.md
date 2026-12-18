@@ -293,14 +293,16 @@ appear here, only names.
   Build targets on Linux: `bin/hlabd`, `bin/hlab`, `bin/hlab-tray`,
   `bin/hlab-agent`; the Windows programs are cross-compiled for the
   build check only (the Windows tray needs no cgo).
-  From phase 39 also `podman` (rootless), which builds the `.deb` in its
+  From phase 39 also `podman` (rootless, as the distribution packages
+  it), which builds the `.deb` in its
   container; the user installs it before phase 39 starts.
 - Second Linux development machine (DEB-10, set up by the user after
   phase 40 by `docs/development/setup.md`): Kubuntu 26.04 (Ubuntu 26.04
   with KDE Plasma 6 under Wayland, which the tray test of LUI-01 needs),
   a Hyper-V VM on the Windows host beside the first one, nested
   virtualization on, at least 16 GB RAM and 100 GB free disk, the tools
-  of the first machine from apt or their vendors, `podman` (it builds
+  of the first machine from apt or their vendors in the versions of
+  "Stack" or newer, `podman` as Ubuntu packages it (it builds
   both packages there, the Arch one in the `archlinux:base-devel`
   container), and `sudo scripts/dev-setup.sh`. Phases never run there;
   the user runs the full `task e2e` on it.
