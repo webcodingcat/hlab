@@ -69,7 +69,11 @@ HLab runs on Windows or on Linux; you need one of the two.
   installation pulls in the components below.
 - `/dev/kvm` should be usable; without it the servers run in slow
   emulation.
-- KDE Plasma (Wayland) for the tray program on Arch and CachyOS.
+- A desktop that shows tray icons for the tray program. Checked: Arch
+  and CachyOS with KDE Plasma (Wayland), Debian 13 with Xfce, Ubuntu 26.04
+  with GNOME, Kubuntu 26.04 with KDE Plasma and Linux Mint 27 with
+  Cinnamon. On a desktop without tray icons the tray program still works
+  through its window (see [The tray program](#the-tray-program)).
 
 | Component | Needed | Checked with |
 | --- | --- | --- |
@@ -85,7 +89,8 @@ dependencies, so `apt` installs them. The `.deb` is checked by an
 installation, a start of the cloud, the HLab CA in the system trust store,
 an upgrade, removal and purge on Debian 13 and Ubuntu 26.04. Other Debian-family systems that meet the
 versions should work but are not checked; HLab does not refuse a system by
-its name. The tray program is not yet checked on these desktops.
+its name. For a system the packages do not serve, see
+[Building from source](docs/development/building-from-source.md).
 
 **On both**
 
@@ -337,17 +342,30 @@ the window of the tray that already runs. The tray program does not start
 with Windows.
 
 On Linux the tray program is `hlab-tray`; it does not start with the
-machine either. It runs in KDE Plasma (Wayland). Start it from
+machine either. It is checked on the desktops listed under
+[Prerequisites](#prerequisites). Start it from
 the menu entry "HLab" of the package, or run `hlab-tray` in a terminal
 (the program built from a working copy has no menu entry); the icon appears in the system tray
 with the same tooltip and menu. The window opens with the same content as
-on Windows, but Plasma places it. A second start shows the window of the tray that already runs. The
+on Windows, but the desktop places it. A second start shows the window of the tray that already runs. On GNOME a single click on the
+icon opens its menu; choose **Open HLab** there (a double click opens the window).
+The
 tray reads and writes the settings and the custom catalog files in
 `/etc/hlab` (`/etc/hlab-dev` for a development build) and reads the logs, so
 your user must be in the group `hlab` (`hlab-dev`); hlabd gives these
 folders to that group at every start. A user outside the group sees the
 state "Not in group hlab" and a banner with the command that adds the
-user; after it, log in again. Other desktops are not tested.
+user; after it, log in again.
+
+On a desktop that shows no tray icons (GNOME without an extension, for
+example) the window opens at start and a notice on top says what to
+install: the AppIndicator extension
+(`gnome-shell-extension-appindicator`, then log in again and turn it on in
+Extensions) on GNOME, the packages `xapp-sn-watcher` and
+`mate-xapp-status-applet` on MATE, a tray that shows StatusNotifierItem
+icons elsewhere. Closing the window keeps HLab running; the menu entry
+"HLab" opens it again. The close button of the notice hides it until the
+next start. Other desktops than the checked ones are not tested.
 
 The top bar of the window holds **HLab** (back to the project list), the
 breadcrumb, the cloud state with **Start cloud** or **Stop cloud**, and
@@ -600,7 +618,8 @@ own, without a removal before, deletes everything in one step. The group
   server types and the catalogs.
 - [Known deviations](docs/deviations.md): what differs from Hetzner.
 - [Developer guide](docs/development/setup.md): setup, build and tests,
-  components, adding a resource, and the
+  components, adding a resource,
+  [building from source](docs/development/building-from-source.md), and the
   [release checks](docs/development/release-checks.md) in three test VMs.
 - [Releasing](docs/development/releasing.md): the CI, the OpenAPI pins,
   making a release and the secret scan.
