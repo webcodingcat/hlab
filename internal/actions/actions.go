@@ -1,5 +1,5 @@
-// Package actions keeps Hetzner actions and runs their work in a worker
-// pool. A handler creates the action with Start, StartQueued, StartAside or
+// Package actions keeps Hetzner actions and runs their work in two worker
+// pools, one for storage box actions and one for all others. A handler creates the action with Start, StartQueued, StartAside or
 // StartBackground inside its transaction and hands the work to Run after the commit. Run starts the
 // work only after every earlier running action that shares a resource with
 // it has finished, so actions on one resource work in order of creation.
@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,7 +26,8 @@ const (
 	StatusError   = "error"
 )
 
-// workers is the number of actions whose work runs at the same time.
+// workers is the number of actions whose work runs at the same time, in each
+// of the two pools.
 const workers = 4
 
 // Ref names a resource an action touches.
@@ -67,6 +69,10 @@ type Action struct {
 type Manager struct {
 	st  *store.Store
 	sem chan struct{}
+	// storageSem is the pool of storage box actions. Their work waits for
+	// the one storage VM, up to minutes, and must not hold the workers of
+	// everything else.
+	storageSem chan struct{}
 
 	mu sync.Mutex
 	// entries holds per running action what it holds and whether it is a
@@ -87,7 +93,7 @@ type entry struct {
 // still running from a previous run of hlabd end as "error" with code
 // "server_error".
 func New(st *store.Store) *Manager {
-	m := &Manager{st: st, sem: make(chan struct{}, workers), entries: map[int64]entry{}, finished: make(chan struct{})}
+	m := &Manager{st: st, sem: make(chan struct{}, workers), storageSem: make(chan struct{}, workers), entries: map[int64]entry{}, finished: make(chan struct{})}
 	if err := m.failInterrupted(); err != nil {
 		slog.Error("end interrupted actions", "err", err)
 	}
@@ -409,8 +415,12 @@ func fromStore(r store.Action) (*Action, error) {
 func (m *Manager) Run(id int64, fn func(ctx context.Context, progress func(int)) error) {
 	go func() {
 		m.waitTurn(id)
-		m.sem <- struct{}{}
-		defer func() { <-m.sem }()
+		sem := m.sem
+		if m.storage(id) {
+			sem = m.storageSem
+		}
+		sem <- struct{}{}
+		defer func() { <-sem }()
 		ctx := context.Background()
 		progress := func(p int) {
 			m.update(id, func(a *store.Action) { a.Progress = min(max(p, 0), 100) })
@@ -431,6 +441,28 @@ func (m *Manager) Run(id int64, fn func(ctx context.Context, progress func(int))
 		m.finished = make(chan struct{})
 		m.mu.Unlock()
 	}()
+}
+
+// storage reports whether action id touches a storage box, a snapshot or a
+// subaccount of one. A store error counts as no.
+func (m *Manager) storage(id int64) bool {
+	found := false
+	err := m.st.Tx(func(tx store.Tx) error {
+		r, err := store.GetAction(tx, id)
+		if err != nil {
+			return err
+		}
+		a, err := fromStore(r)
+		if err != nil {
+			return err
+		}
+		found = slices.ContainsFunc(a.Resources, func(ref Ref) bool { return strings.HasPrefix(ref.Type, "storage_box") })
+		return nil
+	})
+	if err != nil {
+		slog.Error("classify action", "id", id, "err", err)
+	}
+	return found
 }
 
 // waitTurn returns once no running action with a lower ID than id shares a
