@@ -162,7 +162,7 @@ To build the installers on your own machine, see
 `scripts/ci-arch-package.sh <version>` is the one script that CI and the
 release use. In the container it installs the build tools (`go`, `nodejs`,
 `npm`, `go-task`, `gtk4`, `webkitgtk-6.0`, `libx11`), links `task` to
-`go-task`, and runs `task package VERSION=<version>` as the unprivileged
+`go-task`, and runs `task package:arch VERSION=<version>` as the unprivileged
 user `builder`, because `makepkg` refuses to run as root. The package lands
 in `bin/`. To build it on your own machine, see
 [Arch package](build-and-test.md#arch-package); to test it, see

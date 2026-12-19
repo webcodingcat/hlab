@@ -2,7 +2,7 @@
 # Builds the Arch package of hlab inside the archlinux:base-devel container
 # of the CI and release jobs. Run as root from the repository root:
 #   scripts/ci-arch-package.sh <version>
-# It installs the build tools, then runs `task package VERSION=<version>` as
+# It installs the build tools, then runs `task package:arch VERSION=<version>` as
 # the unprivileged user builder (makepkg refuses to run as root). The Go and
 # npm caches live under the workspace. The package lands in bin/.
 set -euo pipefail

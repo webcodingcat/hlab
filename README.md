@@ -82,8 +82,8 @@ HLab runs on Windows or on Linux; you need one of the two.
 
 The `.deb` declares QEMU, GTK 4, WebKitGTK, polkit and the others as
 dependencies, so `apt` installs them. The `.deb` is checked by an
-installation, a start of the cloud with a server, an upgrade and removal on
-Debian 13 and Ubuntu 26.04. Other Debian-family systems that meet the
+installation, a start of the cloud, the HLab CA in the system trust store,
+an upgrade, removal and purge on Debian 13 and Ubuntu 26.04. Other Debian-family systems that meet the
 versions should work but are not checked; HLab does not refuse a system by
 its name. The tray program is not yet checked on these desktops.
 
@@ -584,8 +584,9 @@ the VMs and their bridge, the host network, the names of the cloud and the
 HLab CA from the system trust store) and keeps your projects, servers and
 settings. `apt purge` then deletes them too: `/etc/hlab`, `/var/lib/hlab`,
 `/var/log/hlab`, the tray folders of the user who removed the package and
-of the members of the group `hlab`, and a data folder outside
-`/var/lib/hlab` that `settings.toml` names. `sudo apt purge hlab` on its
+of the members of the group `hlab`. With a `data_folder` outside
+`/var/lib/hlab`, only the folders HLab created there are deleted, and the
+folder itself only when it is empty. `sudo apt purge hlab` on its
 own, without a removal before, deletes everything in one step. The group
 `hlab` stays on the machine.
 

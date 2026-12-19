@@ -98,7 +98,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 39
-- What: `task package` builds both packages, `package:arch` and `package:deb` one each; `tools/package` gets `-format all|arch|deb` and a hidden `-here` that builds in the current environment; `scripts/ci-arch-package.sh` calls `package:arch`.
+- What: `task package` builds both packages, `package:arch` and `package:deb` one each; `tools/package` gets `-format arch|deb` (default arch) and `-here` that builds in the current environment; `scripts/ci-arch-package.sh` calls `package:arch`.
 - Why: The Arch CI container then never needs podman.
 - Cost of change: low
 
