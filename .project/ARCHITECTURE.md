@@ -1729,7 +1729,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   there.
 - `Check`: range collision as on Windows; the other profile running;
   missing prerequisites (`qemu_missing`, `qemu_img_missing`,
-  `kernel_feature_missing` for bridge VLAN filtering,
+  `qemu_too_old` for a QEMU below `platform/qemu.MinVersion` or with an
+  unreadable version, `kernel_feature_missing` for bridge VLAN filtering,
   TAP or nftables for bridges), all fatal, several reported together in
   one refusal, one line each; `firewall_blocks` (returned by `Up` as a
   `hostnet.ProblemError`): when
@@ -1947,9 +1948,11 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   that VM and reaches one server, with KVM, which both images offer one
   level deeper (E134); the VM gets 8 GB for it.
 - QEMU minimum (DEB-07): the start check that names missing parts
-  (LHOST-03) also reads the version of `qemu-system-x86_64` and refuses
-  below `platform/qemu.MinVersion` (9.0) with both versions in the
-  message. Nothing in hlab reads the name or release of the
+  (LHOST-03) also reads the version of `qemu-system-x86_64`
+  (`Probe.QEMUVersion`, compared with `qemu.ParseVersion` and
+  `qemu.AtLeast`) and refuses below `platform/qemu.MinVersion` (9.0), or
+  when the version cannot be read, with the fatal problem `qemu_too_old`
+  and both versions in the message. Nothing in hlab reads the name or release of the
   distribution to decide anything.
 
 ### End-to-end tests on Linux
