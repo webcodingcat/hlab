@@ -5,6 +5,7 @@ configure)
     command -v systemd-sysusers >/dev/null 2>&1 && systemd-sysusers hlab.conf || true
     command -v systemd-tmpfiles >/dev/null 2>&1 && systemd-tmpfiles --create hlab.conf || true
     if [ -d /run/systemd/system ]; then systemctl --system daemon-reload >/dev/null || true; fi
+    if command -v nmcli >/dev/null 2>&1 && systemctl is-active --quiet NetworkManager >/dev/null 2>&1; then nmcli general reload conf >/dev/null 2>&1 || true; fi
     if [ -z "$2" ]; then
         echo 'Add your user to the group hlab and log in again: sudo usermod -aG hlab $USER'
     else
