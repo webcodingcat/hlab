@@ -1797,7 +1797,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `STOPPING=1` and, while VMs are being saved, `EXTEND_TIMEOUT_USEC`
   there; nothing else of systemd is used by hlabd itself.
 - The package's unit: `Type=notify`, `KillMode=mixed` (so a stop signals
-  hlabd and not the QEMU processes), `TimeoutStopSec=180`, ordered after
+  hlabd and not the QEMU processes), `TimeoutStartSec=infinity` (a
+  `systemctl daemon-reload` during the start drops the extension hlabd asks
+  for, and systemd would end the start), `TimeoutStopSec=180`, ordered after
   the network, local file systems and the resolver, no `[Install]`
   section (LLIFE-06).
 - `ServiceControl` (hlab and tray): with systemd, `StartUnit`, `StopUnit`

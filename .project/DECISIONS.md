@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-19 Linux: systemd sets no limit on the start of the cloud
+
+- Type: decision
+- Phase: phase F3
+- What: the service unit of the packages and of the development setup has `TimeoutStartSec=infinity`; hlabd's own steps keep their deadlines.
+- Why: a reload of systemd (a package update does one) during a long first start drops the extension hlabd asks for, and systemd then ends the start; shown with a stand-in service, and it fits the DEB-02 failures of phases 41 and F3.
+- Cost of change: low
+
 ## 2026-12-19 F3: the two intermittent failures are proven by unit tests
 
 - Type: decision

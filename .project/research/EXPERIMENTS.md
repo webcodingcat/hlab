@@ -3799,3 +3799,11 @@ Pitfalls for whoever repeats or automates this:
 - After the cloud image stops being configured by cloud-init's network config, the interface is `enp0s2`, not `eth0`.
 - The server got `198.19.0.4` and answered `No route to host` for about 2.5 minutes until it had booted, then `Connection refused` briefly.
 
+
+## E162 `systemctl daemon-reload` during "activating" drops `EXTEND_TIMEOUT_USEC`
+
+- Result: confirmed; `TimeoutStartSec=infinity` avoids it
+- Checked on: 2026-12-19, systemd 262 (CachyOS), user manager; not repeated on the systemd of Debian 13
+- Status: valid
+
+A stand-in service (`systemd-run --user -p Type=notify -p NotifyAccess=all -p TimeoutStartSec=5 ext.sh`) sends `EXTEND_TIMEOUT_USEC=8000000` every second for 40 s and then `READY=1`. Without a reload it starts. With `systemctl --user daemon-reload` after 20 s the journal shows at once "start operation timed out. Terminating." and the service gets SIGTERM. With `TimeoutStartSec=infinity` and the same reload it starts. hlabd reads SIGTERM only after its start is through and then stops cleanly, so a start ended this way shows "the service stopped before the cloud started" after the last step and no error. Whether the same happens to an extended stop was not tried.
