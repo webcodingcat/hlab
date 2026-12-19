@@ -178,8 +178,11 @@ task e2e -- -run 'TestE2E/(CON-01|FAULT-|SBOX-|MCP-05|LHOST-10)'
 
 The Storage Box and fault rows need these host tools: `smbclient`, `lftp`,
 `borg`, `rsync` and `cifs-utils`. LHOST-10 mounts a box's share on the host
-with `sudo mount -t cifs`; the sudoers rule that `scripts/dev-setup.sh`
-installs allows exactly that and `umount`, below `/run/hlab-dev/mnt`. The
+through `sudo /usr/local/libexec/hlab-dev-mount`, the wrapper that
+`scripts/dev-setup.sh` installs; its sudoers rule allows only that wrapper,
+which mounts cifs shares and unmounts them below `/run/hlab-dev/mnt`. Where
+the wrapper is missing (a machine set up with an older script), the test
+falls back to a direct `sudo mount -t cifs`, which needs the older rule. The
 test needs the `cifs` module of the running kernel: after a kernel update,
 reboot before you run it, or it fails with a message that says so.
 

@@ -136,7 +136,8 @@ same major version work.
 | uv, then ansible-core and the collection | `curl -LsSf https://astral.sh/uv/install.sh \| sh`, then the two commands of the WSL2 paragraph above |
 | Playwright's Chromium | `npx playwright install --with-deps chromium` in `ui/frontend` (needs `sudo`) |
 
-From apt: `qemu-system-x86`, `qemu-utils`, `libgtk-4-dev`,
+From apt: `build-essential` (the tray is built with cgo), `pkg-config`,
+`git`, `qemu-system-x86`, `qemu-utils`, `libgtk-4-dev`,
 `libwebkitgtk-6.0-dev`, `rsync`, `borgbackup`, `smbclient`, `cifs-utils`,
 `lftp` and `podman`. Then run `sudo scripts/dev-setup.sh` as above and
 log in again. The full `task e2e` run is for the person who owns the
