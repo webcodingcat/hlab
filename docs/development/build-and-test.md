@@ -200,7 +200,9 @@ Wails server mode (`-tags e2e,server`, no window, no cgo): the harness
 serves the pages on 127.0.0.1 and Playwright's own browser opens them. They
 need the frontend dependencies (`task frontend:install`, which runs only
 `npm ci`) and the Chromium that Playwright launches, downloaded once with
-`cd ui/frontend && npx playwright install chromium`; `LUI-03` opens
+`cd ui/frontend && npx playwright install chromium`, only after `task build`
+or `task frontend:install`: without `node_modules`, `npx` fetches another
+Playwright version, whose browser build the tests do not find; `LUI-03` opens
 the server console in that test build. `LUI-01` drives the
 real GUI build in your own Plasma Wayland session and fails when there is
 none: it reads the tray icon (a StatusNotifierItem) and its menu over D-Bus,

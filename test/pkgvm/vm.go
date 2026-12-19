@@ -367,6 +367,16 @@ func (v *VM) StartDeadline() time.Duration {
 	return FirstStartTimeout
 }
 
+// serviceLogs is the end of the service's journal and of hlabd.log, for the
+// message of a failed cloud start.
+func (v *VM) serviceLogs() string {
+	r, err := v.Run(UserSudo, CmdTimeout, "sudo journalctl -u hlabd.service -n 50 --no-pager 2>&1; echo; echo '--- hlabd.log'; sudo tail -n 50 /var/log/hlab/hlabd.log 2>&1")
+	if err != nil {
+		return fmt.Sprintf("reading the service logs: %v\n%s", err, r)
+	}
+	return "--- journal of hlabd.service\n" + r.Output()
+}
+
 // CloudRunning makes sure the cloud runs, starting it with
 // `hlab cloud start` as UserMember when it does not. The package must be
 // installed and UserMember in the group hlab.
@@ -377,10 +387,13 @@ func (v *VM) CloudRunning(t *testing.T) {
 	}
 	deadline := v.StartDeadline()
 	start := time.Now()
-	v.Must(t, UserMember, deadline, "hlab cloud start")
-	if err := v.WaitCloudState("running", max(deadline-time.Since(start), CmdTimeout)); err != nil {
-		t.Fatal(err)
+	if r, err := v.Run(UserMember, deadline, "hlab cloud start"); err != nil || r.ExitCode != 0 {
+		t.Fatalf("hlab cloud start as %s: %v\n%s\n%s", UserMember, err, r, v.serviceLogs())
 	}
+	if err := v.WaitCloudState("running", max(deadline-time.Since(start), CmdTimeout)); err != nil {
+		t.Fatalf("%v\n%s", err, v.serviceLogs())
+	}
+	t.Logf("cloud start took %s (limit %s)", time.Since(start).Round(time.Second), deadline)
 }
 
 // CloudVersion is the version `hlab cloud status --output json` reports to

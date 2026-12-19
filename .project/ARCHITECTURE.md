@@ -240,7 +240,9 @@ Inside `hlabd` (Go packages under `internal/`):
   `actions.Run(id, func(ctx, progress func(int)) error)` first waits,
   without holding a worker, until every running action with a lower ID that
   shares a ref has finished (also for actions from `Start` and `StartAll`),
-  then runs the work in a worker pool and sets `success` or `error` with
+  then runs the work in a worker pool (storage box actions have one of their
+  own, because they wait for the one storage VM and must not hold up the
+  others) and sets `success` or `error` with
   Hetzner's error object; a queued action shows as `running`.
   `Manager.Succeed(tx, acts)` marks actions created in the same transaction
   `success` at once, without `Run` (an action with nothing to do, such as
@@ -1795,7 +1797,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `STOPPING=1` and, while VMs are being saved, `EXTEND_TIMEOUT_USEC`
   there; nothing else of systemd is used by hlabd itself.
 - The package's unit: `Type=notify`, `KillMode=mixed` (so a stop signals
-  hlabd and not the QEMU processes), `TimeoutStopSec=180`, ordered after
+  hlabd and not the QEMU processes), `TimeoutStartSec=infinity` (a
+  `systemctl daemon-reload` during the start drops the extension hlabd asks
+  for, and systemd would end the start), `TimeoutStopSec=180`, ordered after
   the network, local file systems and the resolver, no `[Install]`
   section (LLIFE-06).
 - `ServiceControl` (hlab and tray): with systemd, `StartUnit`, `StopUnit`

@@ -53,6 +53,7 @@ func TestQEMU(t *testing.T) {
 	t.Run("LHOST_06_BootOrder", testBootOrder)
 	t.Run("LLIFE_04", testSaveState)
 	t.Run("LHOST_11", testLegacyBIOS)
+	t.Run("SRV_11", testStateAtEnd)
 	t.Run("LHOST_01", func(t *testing.T) {
 		cases := []struct {
 			name    string

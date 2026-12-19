@@ -116,7 +116,7 @@ test("UI-04", async ({ page }) => {
     await expect(dialog).toBeHidden({ timeout: 5 * 60_000 });
     await expect(page.getByText(/\d+ server types/i)).toBeVisible();
   } else {
-    await expect(dialog.getByText(/unable to authenticate/i)).toBeVisible({ timeout: 2 * 60_000 });
+    await expect(dialog.getByText(/the Hetzner API answered 401/)).toBeVisible({ timeout: 2 * 60_000 });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(dialog).toBeHidden();

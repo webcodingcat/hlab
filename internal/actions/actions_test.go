@@ -20,6 +20,14 @@ const timeout = 10 * time.Second
 // manyActions is more queued actions than the manager has workers.
 const manyActions = 12
 
+// heldWorkers is the number of workers of one pool: so many held up actions
+// take all of them.
+const heldWorkers = 4
+
+// asideTimeout bounds the wait for work that must not wait for held up
+// actions; it keeps a failing run short.
+const asideTimeout = 2 * time.Second
+
 type env struct {
 	st      *store.Store
 	m       *actions.Manager
@@ -523,6 +531,63 @@ func TestActions(t *testing.T) {
 			if got := e.status(t, id); got != actions.StatusSuccess {
 				t.Errorf("action %d: %q, want success", id, got)
 			}
+		}
+	})
+
+	t.Run("CLI-04", func(t *testing.T) {
+		e := newEnv(t)
+
+		// Storage box work of every kind, each on a box of its own, held up
+		// as by a storage VM that takes minutes.
+		held := newGate(t)
+		begun := make(chan struct{}, manyActions)
+		for i := range manyActions {
+			id := int64(1 + i)
+			command, resources := "change_protection", []actions.Ref{ref("storage_box", id)}
+			switch i % 3 {
+			case 1:
+				command, resources = "create_snapshot", append(resources, ref("storage_box_snapshot", id))
+			case 2:
+				command, resources = "create_subaccount", append(resources, ref("storage_box_subaccount", id))
+			}
+			a, err := e.start(command, resources)
+			if err != nil {
+				t.Fatalf("Start %s %d: %v", command, id, err)
+			}
+			e.m.Run(a.ID, func(ctx context.Context, _ func(int)) error {
+				begun <- struct{}{}
+				select {
+				case <-held.release:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			})
+		}
+		// At least heldWorkers of them run; the others wait for a worker.
+		for n := range heldWorkers {
+			select {
+			case <-begun:
+			case <-time.After(timeout):
+				t.Fatalf("%d storage box actions began within %s, want %d", n, timeout, heldWorkers)
+			}
+		}
+
+		target := e.queued(t, "add_target", []actions.Ref{ref("load_balancer", 1), ref("server", 1)}, nil)
+		done := make(chan struct{})
+		e.m.Run(target.ID, func(context.Context, func(int)) error {
+			close(done)
+			return nil
+		})
+		select {
+		case <-done:
+		case <-time.After(asideTimeout):
+			t.Fatalf("add_target did not run within %s while %d storage box actions are held up", asideTimeout, manyActions)
+		}
+		held.open()
+		e.waitIdle(t, "add_target and the storage box actions")
+		if got := e.status(t, target.ID); got != actions.StatusSuccess {
+			t.Errorf("add_target: %q, want success", got)
 		}
 	})
 }
