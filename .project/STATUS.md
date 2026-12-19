@@ -22,6 +22,13 @@ STATUS: IN_PROGRESS
      milestone. -->
 
 - DEB-10 (40): every end-to-end test of the Linux host passes on a Kubuntu 26.04 development machine set up as the developer guide says
+- DUI-01 (41): on Ubuntu 26.04 with GNOME the tray icon, menu, window, console window and group notice work and look right
+- DUI-02 (41): the same on Kubuntu 26.04 with KDE Plasma
+- DUI-03 (41): the same on Linux Mint 27 with Cinnamon (Mint 27 not released yet)
+- DUI-04 (41): the same on Debian 13 with Xfce, and hlab's names resolve with NetworkManager
+- DOC-11 (41): the README lists the checked Linux systems and desktops and the components with their minimum versions
+- DOC-12 (41): the developer guide describes the Kubuntu development machine and the four Debian-family test VMs
+- DOC-13 (41): the developer guide describes building and installing hlab from source on Linux
 
 
 ## Open decisions
