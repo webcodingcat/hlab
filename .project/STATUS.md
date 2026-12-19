@@ -12,7 +12,7 @@ STATUS: MANUAL_CHECK
 - Base branch: wcc/milestone-2
 - Last done: 41 When the desktop has no place for tray icons, the tray window opens with a notice naming what to install (GNOME, MATE, others); the packages set the window icon under X11 and apply the NetworkManager settings at once; the developer guide describes the four Debian-family test VMs and building from source, and the README names the desktops the tray is made for.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: F3 on this machine; then the user sets up the test machine, the project moves there, the feasibility experiments run (Q34 and how VMs are created, operated and photographed), then phases 42 and 43. DEB-10 is no manual check any more: phase 42 runs it on the test machine (DECISIONS.md "A test machine for Claude replaces the user's development VMs")
+- Next: the user sets up the test machine and the project moves there (repository, the phase folders, Claude's memory); then F3 there (the user confirmed its four findings on 2026-12-19; the fifth, package tests on the Kubuntu VM, fell away with that VM), the feasibility experiments run (Q34 and how VMs are created, operated and photographed), then phases 42 and 43. DEB-10 is no manual check any more: phase 42 runs it on the test machine (DECISIONS.md "A test machine for Claude replaces the user's development VMs")
 
 ## Open manual checks
 
