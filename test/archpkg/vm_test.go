@@ -3,7 +3,7 @@
 // Package archpkg tests the Arch package of hlab inside one Arch Linux VM:
 // installation, use by a group member and by a sudo user, an upgrade, the
 // removal and the printed delete command. It needs no dev cloud on the
-// host, only QEMU with KVM, ssh, makepkg and the tools of tools/package.
+// host, only QEMU with KVM, ssh, makepkg or podman and the tools of tools/package.
 package archpkg
 
 import (
@@ -83,8 +83,13 @@ func run(m *testing.M) (code int, err error) {
 		return 1, err
 	}
 	harness.root = root
-	if err := pkgvm.CheckHost("makepkg", "task"); err != nil {
+	if err := pkgvm.CheckHost("task"); err != nil {
 		return 1, err
+	}
+	if err := pkgvm.CheckHost("makepkg"); err != nil {
+		if err := pkgvm.CheckHost("podman"); err != nil {
+			return 1, errors.New("neither makepkg nor podman found on PATH")
+		}
 	}
 	harness.dir, err = pkgvm.WorkDir("archpkg")
 	if err != nil {
