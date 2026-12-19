@@ -74,7 +74,7 @@ in ARCHITECTURE.md or the plan.
 - Type: assumption
 - Phase: phase F3
 - What: the limit of the first `hlab cloud start` in a package test VM goes from 10 to 20 minutes, for the Debian and the Arch package tests; later starts keep 5 minutes.
-- Why: with two VMs downloading the image at once the start took 8m47s measured and about 11 minutes estimated in the slowest run; the user asked for about twice the longest run.
+- Why: with two VMs downloading the image at once the start took up to 10m37s; the user asked for about twice the longest run.
 - Cost of change: low
 
 ## 2026-12-19 Developer guide: Kubuntu tools as commands instead of a table

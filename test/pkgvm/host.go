@@ -29,10 +29,8 @@ const (
 // Deadlines of the steps (E111); each SSH command has one of its own.
 const (
 	BootTimeout = 3 * time.Minute
-	// FirstStartTimeout is about twice the longest first start with both
-	// Debian-family VMs downloading at once: one measured 8m47s, the slowest
-	// was about 11 minutes (estimated from its whole test); one was cut off
-	// at the former limit of 10 minutes.
+	// FirstStartTimeout is about twice the longest measured first start:
+	// 10m37s with both Debian-family VMs downloading at once.
 	FirstStartTimeout = 20 * time.Minute
 	StartTimeout      = 5 * time.Minute
 	StopTimeout       = time.Minute
