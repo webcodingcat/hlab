@@ -29,6 +29,46 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-19 Linux: a VM whose control connection just closed counts as off once its process ended
+
+- Type: assumption
+- Phase: phase F3
+- What: when QEMU has closed its QMP connection but its process has not ended yet, asking for the state waits up to 10 s for the end and then answers off; a VM whose process has ended no longer counts as running.
+- Why: SRV-11 failed with "qmp: connection closed" because the poll of a reboot out of rescue met exactly that moment.
+- Cost of change: low
+
+## 2026-12-19 Storage box actions have workers of their own
+
+- Type: assumption
+- Phase: phase F3
+- What: actions on storage boxes, their snapshots and subaccounts run on a second pool of four workers; all other actions keep the first pool of four, and locks and order stay.
+- Why: storage box actions wait for each other while holding a worker, so four of them stopped every other action for up to a minute (CLI-04).
+- Cost of change: low
+
+## 2026-12-19 UI-04 test without an hcloud context checks hlab's own words
+
+- Type: assumption
+- Phase: phase F3
+- What: the test expects the dialog to stay open with "the Hetzner API answered 401", not the text Hetzner adds.
+- Why: Hetzner changed its wording; the user decided that only the test is adjusted.
+- Cost of change: low
+
+## 2026-12-19 Package tests: 20 minutes for the first cloud start
+
+- Type: assumption
+- Phase: phase F3
+- What: the limit of the first `hlab cloud start` in a package test VM goes from 10 to 20 minutes, for the Debian and the Arch package tests; later starts keep 5 minutes.
+- Why: two VMs downloading the image at once took 9m3s and more than 10 minutes; the user asked for about twice the longest run.
+- Cost of change: low
+
+## 2026-12-19 Developer guide: Kubuntu tools as commands instead of a table
+
+- Type: assumption
+- Phase: phase F3
+- What: the section "Kubuntu 26.04" has one block of commands per tool in running order with the minimum versions beside them, and installs Playwright's Chromium only after the frontend packages.
+- Why: the user asked for commands to paste, and without the pinned Playwright `npx` fetched the browser of another version.
+- Cost of change: low
+
 ## 2026-12-19 A test machine for Claude replaces the user's development VMs
 
 - Type: change
