@@ -1,4 +1,4 @@
-STATUS: IN_PROGRESS
+STATUS: MANUAL_CHECK
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -7,12 +7,12 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: 40 done and merged into `wcc/milestone-2` (2026-12-19); TestDebPackage incl. DEB-02 green on both images (21 min), LHOST-10 and test/archpkg green on 1506d61; the CI fix for the Windows `test` job (uninstall purge list) is in this push. This machine keeps the old sudoers rule until the user reruns `sudo scripts/dev-setup.sh`
+- Phase: 41 done and merged into `wcc/milestone-2` (2026-12-19), the last phase of milestone 2; full Linux `task e2e` on 5491b6e: 288 PASS, 0 failures, 12 skips (all Windows-only rows with a Linux counterpart), e2e 57 min, archpkg 20 min, debpkg 21 min; the milestone verifier's documentation findings are fixed in a8cd540. The last full Windows run (ecf8fd4) predates phases 39 to 41, which touched the tray also on Windows (`Windows.TrayNotice`)
 - Windows (2026-12-18): PLAT-02 fits after F2; full `task e2e` on ecf8fd4: 249 PASS, 0 failures, 0 skips (87 min)
 - Base branch: wcc/milestone-2
-- Last done: 40 On Debian 13 and Ubuntu 26.04 a member of the group hlab starts the cloud from the installed .deb, reaches a server by its name via SSH, and stop leaves nothing behind; a QEMU older than 9.0 is refused with both versions named; the developer guide sets up a Kubuntu 26.04 development machine, where dev-setup.sh now works with sudo-rs and the Arch package builds in a podman container.
+- Last done: 41 When the desktop has no place for tray icons, the tray window opens with a notice naming what to install (GNOME, MATE, others); the packages set the window icon under X11 and apply the NetworkManager settings at once; the developer guide describes the four Debian-family test VMs and building from source, and the README names the desktops the tray is made for.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: 41 Tray on GNOME, Cinnamon and Xfce
+- Next: all phases of milestone 2 are built
 
 ## Open manual checks
 

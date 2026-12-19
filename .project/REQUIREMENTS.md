@@ -684,12 +684,12 @@ What the target vision in IDEA.md will need, not built yet.
 | DEB-08 | 39 | x |
 | DEB-09 | 39 | x |
 | DEB-10 | 40 | x |
-| DUI-01 | 41 |  |
-| DUI-02 | 41 |  |
-| DUI-03 | 41 |  |
-| DUI-04 | 41 |  |
-| DUI-05 | 41 |  |
-| DOC-11 | 41 |  |
-| DOC-12 | 41 |  |
+| DUI-01 | 41 | x |
+| DUI-02 | 41 | x |
+| DUI-03 | 41 | x |
+| DUI-04 | 41 | x |
+| DUI-05 | 41 | x |
+| DOC-11 | 41 | x |
+| DOC-12 | 41 | x |
 | DEB-11 | 39 | x |
-| DOC-13 | 41 |  |
+| DOC-13 | 41 | x |

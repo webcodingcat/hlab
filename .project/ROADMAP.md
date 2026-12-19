@@ -25,19 +25,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] F2 Feedback fixes (LIFE-11, UI-19)
 - [x] 39 Package for Debian and Ubuntu (DEB-01, DEB-03, DEB-04, DEB-05, DEB-06, DEB-08, DEB-09, DEB-11)
 - [x] 40 The cloud on Debian and Ubuntu (DEB-02, DEB-07, DEB-10)
-- [ ] 41 Tray on GNOME, Cinnamon and Xfce. Requirements: DUI-01, DUI-02,
-      DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13. Depends on: 39.
-      Success criteria:
-      1. The tray program shows its icon, menu, window and console window
-         on Ubuntu with GNOME, Kubuntu with KDE Plasma, Linux Mint with
-         Cinnamon and Debian with Xfce, each under the session it starts
-         by default.
-      2. On a desktop without a place for tray icons the window opens
-         directly and says what to install.
-      3. The README lists the checked systems and desktops and the
-         components with their minimum versions.
-      4. The developer guide says how to set up the four test VMs, and
-         how to build and install hlab from source on Linux.
+- [x] 41 Tray on GNOME, Cinnamon and Xfce (DUI-01, DUI-02, DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13)
 
 ## Later
 
