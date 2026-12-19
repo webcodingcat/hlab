@@ -25,6 +25,7 @@ var debFiles = []debFile{
 	{"hlab-tray", "usr/bin/hlab-tray", true, 0o755},
 	{"hlab-agent", "usr/lib/hlab/hlab-agent", true, 0o755},
 	{"hlab-tray.svg", "usr/share/icons/hicolor/scalable/apps/hlab-tray.svg", true, 0o644},
+	{"hlab-tray.svg", "usr/share/icons/hicolor/scalable/apps/com.webcodingcat.hlab-tray.svg", true, 0o644},
 	{"packaging/arch/hlabd.service", "usr/lib/systemd/system/hlabd.service", false, 0o644},
 	{"packaging/arch/49-hlab.rules", "usr/share/polkit-1/rules.d/49-hlab.rules", false, 0o644},
 	{"packaging/arch/hlab.sysusers", "usr/lib/sysusers.d/hlab.conf", false, 0o644},

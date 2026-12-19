@@ -29,4 +29,5 @@ package() {
     install -Dm644 "$p/90-hlab.conf" "$pkgdir/usr/lib/NetworkManager/conf.d/90-hlab.conf"
     install -Dm644 "$p/com.webcodingcat.hlab-tray.desktop" "$pkgdir/usr/share/applications/com.webcodingcat.hlab-tray.desktop"
     install -Dm644 "$s/hlab-tray.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/hlab-tray.svg"
+    install -Dm644 "$s/hlab-tray.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.webcodingcat.hlab-tray.svg"
 }
