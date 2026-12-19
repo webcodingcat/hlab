@@ -381,6 +381,7 @@ func (v *VM) CloudRunning(t *testing.T) {
 	if err := v.WaitCloudState("running", max(deadline-time.Since(start), CmdTimeout)); err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("cloud start took %s (limit %s)", time.Since(start).Round(time.Second), deadline)
 }
 
 // CloudVersion is the version `hlab cloud status --output json` reports to
