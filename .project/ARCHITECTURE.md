@@ -240,7 +240,9 @@ Inside `hlabd` (Go packages under `internal/`):
   `actions.Run(id, func(ctx, progress func(int)) error)` first waits,
   without holding a worker, until every running action with a lower ID that
   shares a ref has finished (also for actions from `Start` and `StartAll`),
-  then runs the work in a worker pool and sets `success` or `error` with
+  then runs the work in a worker pool (storage box actions have one of their
+  own, because they wait for the one storage VM and must not hold up the
+  others) and sets `success` or `error` with
   Hetzner's error object; a queued action shows as `running`.
   `Manager.Succeed(tx, acts)` marks actions created in the same transaction
   `success` at once, without `Run` (an action with nothing to do, such as
