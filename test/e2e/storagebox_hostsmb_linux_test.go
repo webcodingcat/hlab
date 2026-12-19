@@ -19,6 +19,11 @@ const (
 	// hostMountRoot is the folder below which the dev sudoers rule lets
 	// members of hlab-dev mount CIFS shares without a password.
 	hostMountRoot = "/run/hlab-dev/mnt"
+	// mountWrapper is the root-owned helper of scripts/dev-setup.sh; a
+	// machine whose user has not run the newer script has the older
+	// sudoers rule for /usr/bin/mount instead.
+	mountWrapper = "/usr/local/libexec/hlab-dev-mount"
+
 	// mountTimeout limits one sudo mount or umount call.
 	mountTimeout = time.Minute
 	// cifsMissing is the failure when the running kernel cannot load cifs.
@@ -78,6 +83,9 @@ func cifsMounted(t *testing.T, dir string) bool {
 
 // unmount unmounts dir through the dev sudoers rule.
 func unmount(dir string) (result, error) {
+	if _, err := os.Stat(mountWrapper); err == nil {
+		return sudoRun(mountWrapper, "umount", filepath.Base(dir))
+	}
 	return sudoRun("/usr/bin/umount", dir)
 }
 
@@ -108,6 +116,9 @@ func cifsMount(t *testing.T, account *storageBox, share string) (string, bool) {
 	opts := fmt.Sprintf("credentials=%s,uid=%d,gid=%d", creds, os.Getuid(), os.Getgid())
 	unc := "//" + account.Server + "/" + share
 	ok := eventually(t, "mount "+unc+" on "+dir, func() (result, error) {
+		if _, err := os.Stat(mountWrapper); err == nil {
+			return sudoRun(mountWrapper, "mount", opts, unc, filepath.Base(dir))
+		}
 		return sudoRun("/usr/bin/mount", "-t", "cifs", "-o", opts, unc, dir)
 	})
 	if ok && !cifsMounted(t, dir) {
