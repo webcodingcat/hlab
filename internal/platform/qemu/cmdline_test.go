@@ -78,8 +78,8 @@ func TestQEMU(t *testing.T) {
 					t.Fatalf("-machine given %d times; want once", len(m))
 				}
 				typ, kv := props(m[0])
-				if typ != "pc-q35-11.1" || kv["accel"] != tc.accel {
-					t.Errorf("-machine %q; want pc-q35-11.1,accel=%s", m[0], tc.accel)
+				if typ != "pc-q35-9.0" || kv["accel"] != tc.accel {
+					t.Errorf("-machine %q; want pc-q35-9.0,accel=%s", m[0], tc.accel)
 				}
 				c := values(args, "-cpu")
 				if len(c) != 1 {
