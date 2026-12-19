@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-19 F3: the two intermittent failures are proven by unit tests
+
+- Type: decision
+- Phase: phase F3
+- What: SRV-11 and CLI-04 each get a unit test that brings about the exact moment of the failure; their end-to-end tests run only at the close, with those of shutdown, cloud stop and Storage Boxes, and the longest wait for an agent push is measured there.
+- Why: both failures are intermittent, so a green end-to-end run proves little.
+- Cost of change: low
+
 ## 2026-12-19 Linux: a VM whose control connection just closed counts as off once its process ended
 
 - Type: assumption
