@@ -3342,3 +3342,460 @@ Repeat: list the images folder and mtimes before and after creating a server.
 - Status: valid
 
 Repeat: start the tunnel against a running package VM with the cloud started, send the API calls from a Go program on the host.
+
+## E153 The Wails v3.1.0 tray keeps running when no StatusNotifierWatcher is on the session bus
+
+- Result: confirmed; Wails logs one line `ERR systray error: failed to register: The name org.kde.StatusNotifierWatcher was not provided by any .service files`, returns no error to the app and does not panic; later `SetMenu`, `SetIcon` and `SetTooltip` are safe and keep the published state current
+- Checked on: 2026-12-19, this Linux development machine (Wayland), Wails v3.1.0, a probe and a copy of `bin/hlab-tray` under `dbus-run-session`
+- By: experiment
+- Status: valid
+
+## E154 The Wails v3.1.0 tray registers by itself when a watcher appears later or restarts
+
+- Result: confirmed; about 1 ms after a (godbus fake) watcher takes the name, Wails registers the item and the watcher reads title, tooltip, icon and the full menu; after a watcher restart it registers again
+- Checked on: 2026-12-19, as E153
+- By: experiment
+- Status: valid
+
+## E155 The Wails v3.1.0 tray panics without any session bus
+
+- Result: confirmed; Wails logs that it cannot connect, then the first `SetIcon` (and likewise `SetLabel`) dereferences a nil pointer and the process exits with code 1
+- Checked on: 2026-12-19, as E153, with `DBUS_SESSION_BUS_ADDRESS` pointing nowhere
+- By: experiment
+- Status: valid
+
+Repeat (E153 to E155):
+
+#### How to repeat
+
+Experiment folder (scratch, may be deleted):
+`.project/research/experiments/tray-no-watcher/`. Everything below is
+self-contained.
+
+1. A Go module with `go 1.27`, requiring
+   `github.com/wailsapp/wails/v3 v3.1.0` and `github.com/godbus/dbus/v5 v5.2.4`
+   (copy the project's `go.sum`, then
+   `GOPROXY=off go get github.com/wailsapp/wails/v3@v3.1.0 github.com/godbus/dbus/v5@v5.2.4 && GOPROXY=off go mod tidy`
+   to use the module cache only).
+
+2. Probe (`probe/main.go`): a Wails app with no window, a tray with label,
+   menu (a disabled item and Quit), PNG icon and tooltip set before
+   `app.Run()`; on `events.Common.ApplicationStarted` a goroutine does every
+   second:
+
+   ```go
+   st.SetLabel(fmt.Sprintf("status %d", i))
+   tray.SetTooltip(fmt.Sprintf("tick %d", i))
+   tray.SetMenu(menu)
+   tray.SetIcon(icon)
+   logf("tick %d: SetTooltip/SetMenu/SetIcon returned", i)
+   ```
+
+3. Fake watcher (`watcher/main.go`, godbus): `conn.Export(w,
+   "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher")`, then
+   `conn.RequestName("org.kde.StatusNotifierWatcher", dbus.NameFlagDoNotQueue)`.
+   Method `RegisterStatusNotifierItem(service string, sender dbus.Sender)`
+   logs the call and, in a goroutine, reads
+   `org.kde.StatusNotifierItem.{Title,ToolTip,Menu,IconPixmap}` from
+   `sender` at path `service` and calls
+   `com.canonical.dbusmenu.GetLayout(0, -1, [])` on `/StatusNotifierMenu`.
+   It also adds signal matches for `org.kde.StatusNotifierItem`,
+   `org.freedesktop.DBus.Properties`, `com.canonical.dbusmenu` and logs
+   every signal.
+
+4. Driver script run as `timeout 60 dbus-run-session -- ./run.sh`: start
+   the probe in the background, sleep 6, `kill -0` it, `busctl --user list
+   | grep StatusNotifier`, start the watcher, sleep 5, `kill -0` again, kill
+   the watcher, sleep 3, start a new watcher, sleep 3, kill both by PID.
+   The Wayland display stays the user's (`WAYLAND_DISPLAY` is inherited).
+   For hlab-tray, the same with a copy of `bin/hlab-tray` instead of the
+   probe.
+
+5. No-bus case: `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent-bus
+   timeout -s INT 6 ./bin/probe`; expect exit 1 and the panic above.
+
+Decisive output: see the quoted lines in sections 1 to 5.
+
+#### Pitfalls for whoever repeats or builds on this
+
+- `dbus-run-session` gives a bus with the normal session service files, so
+  the GTK/WebKit app activates `xdg-desktop-portal`, which in turn starts
+  `xdg-desktop-portal-kde` and `ksecretd`. Those two are reparented to the
+  user's systemd and survive the private bus; kill them by PID afterwards
+  (find them by start time: `ps -eo pid,lstart,cmd | grep -E
+  'desktop-portal-kde|ksecretd'`). The user's own instances (old start
+  time) must be left alone.
+- On this machine the watcher lives inside `kded6` and is not
+  bus-activatable (no `.service` file names
+  `org.kde.StatusNotifierWatcher`), so `register()` fails immediately. On
+  a system where a service file for the watcher exists but the service
+  cannot start, the call would wait for the bus's activation timeout;
+  it runs in its own goroutine, so the app would not block.
+- Do not run `bin/hlab-tray` by its repository path while other agents
+  work: another experiment's `pkill -f -x /home/saij/dev/hlab/bin/hlab-tray`
+  killed the first hlab-tray run ("Quitting application..."). Run a copy
+  from the experiment folder, and stop processes by PID, never with
+  `pkill -f` on a pattern (a pattern like `./bin/watcher` also matches the
+  shell's own command line, since `.` matches any character).
+- The private bus has no accessibility registry; the resulting
+  `Gtk-CRITICAL ... org.a11y.atspi.Registry` lines are noise.
+- `SystemTray.SetLabel` before `Run` only stores the label; after `Run`
+  it goes to `setLabel`, which is not nil-safe (see section 5).
+
+
+## E156 Under X11 the GTK4 tray window has WM_CLASS "hlab-tray", and Xfce 4.20 and Cinnamon 6.8 still find its desktop file
+
+- Result: confirmed by experiment for WM_CLASS (`"hlab-tray", "hlab-tray"`, plus `_GTK_APPLICATION_ID="com.webcodingcat.hlab-tray"`; GTK 4.24.2, Wails v3.1.0, Xwayland, xprop 1.2.8); `StartupWMClass=com.webcodingcat.hlab-tray` matches neither part. From the sources: Xfce 4.20 (libxfce4windowing 4.20.4) uses the class, finds no `hlab-tray.desktop` and falls back to GLib's desktop-file search, which here returns only `com.webcodingcat.hlab-tray.desktop`; Cinnamon 6.8 (muffin 6.8.9) matches `_GTK_APPLICATION_ID` first. No real Xfce or Cinnamon session was used
+- Checked on: 2026-12-19, this Linux development machine with `GDK_BACKEND=x11`
+- By: experiment and source reading
+- Status: valid
+
+## E157 GTK4 puts an icon on the window only when an icon named like the application ID is installed
+
+- Result: confirmed; with only `hlab-tray.svg` in hicolor the window has no icon of its own; with the icon also installed as `com.webcodingcat.hlab-tray` GTK4 sets it on the window, so any X11 task bar shows it
+- Checked on: 2026-12-19, as E156
+- By: experiment
+- Status: valid
+
+Repeat (E156, E157):
+
+#### A1. WM_CLASS of the tray window under X11
+
+Tools: this machine (CachyOS, KDE Plasma Wayland session, Xwayland
+`xorg-xwayland 24.1.15`), `gtk4 4.24.2`, WebKitGTK 2.54.4, Wails v3.1.0,
+`xorg-xprop 1.2.8`. Binary: `bin/hlab-tray` built from commit 1506d61
+(newer than the last change to `cmd/hlab-tray/options.go`, which sets
+`Linux.ProgramName = "hlab-tray"` and
+`Linux.ApplicationID = "com.webcodingcat.hlab-tray"`). `ldd` shows it
+links `libgtk-4.so.1` and `libwebkitgtk-6.0.so.4`.
+
+Commands:
+
+```
+GDK_BACKEND=x11 bin/hlab-tray > tray.log 2>&1 &
+xprop -root _NET_CLIENT_LIST          # -> window id # 0xe00005
+xprop -id 0xe00005 WM_CLASS WM_NAME _NET_WM_PID _GTK_APPLICATION_ID _NET_WM_ICON
+kill <pid>
+```
+
+Decisive output:
+
+```
+WM_CLASS(STRING) = "hlab-tray", "hlab-tray"
+WM_NAME(STRING) = "HLab"
+_GTK_APPLICATION_ID(UTF8_STRING) = "com.webcodingcat.hlab-tray"
+_NET_WM_ICON:  not found.
+```
+
+The first string is the instance (res_name), the second the class
+(res_class). GTK4 does not capitalise the class (GTK3 used to give
+"Hlab-tray"). The value was the same after a second start showed the
+window (`OnSecondInstanceLaunch`).
+
+Wails v3.1.0 source (`pkg/application/application_linux_appid.go`,
+`programName()`) hands `ProgramName` to `g_set_prgname`; GTK4's X11
+backend uses the program name for both parts.
+
+#### A2. Comparison with StartupWMClass
+
+`packaging/arch/com.webcodingcat.hlab-tray.desktop` has
+`StartupWMClass=com.webcodingcat.hlab-tray` and `Icon=hlab-tray`; the
+packages install it as
+`/usr/share/applications/com.webcodingcat.hlab-tray.desktop` and the icon
+as `/usr/share/icons/hicolor/scalable/apps/hlab-tray.svg`.
+`com.webcodingcat.hlab-tray` != `hlab-tray`, so `StartupWMClass` matches
+neither the instance nor the class. The desktop-file id
+(`com.webcodingcat.hlab-tray`) equals the `_GTK_APPLICATION_ID`, not the
+`WM_CLASS`.
+
+#### A3. Xfce 4.20 (xfce4-panel 4.20.5, libxfce4windowing 4.20.4)
+
+Sources: `git clone --depth 1 --branch libxfce4windowing-4.20.4
+https://gitlab.xfce.org/xfce/libxfce4windowing.git` and `--branch
+xfce4-panel-4.20.5 https://gitlab.xfce.org/xfce/xfce4-panel.git`; libwnck
+from `https://gitlab.gnome.org/GNOME/libwnck.git` (master).
+
+How it matches (X11 backend):
+
+- `xfw-application-x11.c` `name_changed()`: the application is the wnck
+  class group; its desktop file is
+  `_xfw_g_desktop_app_info_get(wnck_class_group_get_id(group))`.
+  libwnck `class-group.c`: `wnck_class_group_get_id()` returns `res_class`,
+  the class part of `WM_CLASS`. So Xfce uses the class, here `hlab-tray`.
+- `libxfce4windowing-private.c` `_xfw_g_desktop_app_info_get(app_id)`:
+  1. `g_desktop_app_info_new("<app_id>.desktop")` (exact, case-sensitive
+     desktop id), 2. the same with the id lower-cased, 3.
+     `g_desktop_app_info_search(app_id)` and the first hit of the first
+     result group. The `Icon=` of the hit becomes the application's icon
+     name.
+- Neither libxfce4windowing nor xfce4-panel reads `StartupWMClass` or
+  `_GTK_APPLICATION_ID` (grep for `startupwmclass`, `startup_wm_class`,
+  `GTK_APPLICATION_ID` finds nothing).
+- Icon of a task button (`xfce4-panel/plugins/tasklist/tasklist-widget.c`
+  uses `xfw_window_get_icon`/`xfw_application_get_icon`):
+  `xfw_window_x11_get_gicon` tries the window's `_NET_WM_ICON`/WMHints
+  icon first, then the application's icon name, then a generic fallback.
+  The group button uses the application's icon name first.
+- Case: the exact lookup is case-sensitive, the second step lower-cases;
+  irrelevant here because the class is already lower case.
+
+Experiment replicating the lookup with the same GLib calls (GLib 2.90.2,
+python3 + PyGObject), with a scratch data dir holding a copy of the
+`.desktop` file and the icon as `hicolor/scalable/apps/hlab-tray.svg`:
+
+```
+# lookup.py (run with python3 -I)
+ai = Gio.DesktopAppInfo.new(app_id + ".desktop")   # TypeError if NULL -> None
+print(Gio.DesktopAppInfo.search(app_id))
+```
+```
+XDG_DATA_DIRS=<exp>/data:/usr/share XDG_DATA_HOME=<exp>/nohome \
+  python3 -I lookup.py hlab-tray HLab com.webcodingcat.hlab-tray
+```
+
+Decisive output:
+
+```
+new(hlab-tray.desktop) -> None
+search(hlab-tray) -> [['com.webcodingcat.hlab-tray.desktop']]
+new(com.webcodingcat.hlab-tray.desktop) -> com.webcodingcat.hlab-tray.desktop
+installed com.webcodingcat.hlab-tray.desktop StartupWMClass= com.webcodingcat.hlab-tray Icon= hlab-tray
+```
+
+So steps 1 and 2 fail, step 3 (search) finds the HLab desktop file as the
+only hit among all desktop files of this machine, and the task bar gets
+icon `hlab-tray` -> the HLab icon. Because the window has no
+`_NET_WM_ICON`, the window button uses that application icon too.
+Limitation: this relies on GLib's text search (it matches the `Exec`
+basename and `Name`); a different machine with another desktop file
+containing the words "hlab" and "tray" could rank first. Risk is low. Not
+run on a real Xfce panel.
+
+#### A4. Cinnamon 6.8 (cinnamon 6.8.7, muffin 6.8.9)
+
+Sources: `git clone --depth 1 --branch 6.8.7
+https://github.com/linuxmint/cinnamon.git`;
+`https://raw.githubusercontent.com/linuxmint/muffin/6.8.9/src/x11/window-props.c`.
+
+`src/cinnamon-window-tracker.c` `get_app_for_window()` order: known
+window, sandboxed (Flatpak/Snap), AppImage, then
+`get_app_from_gapplication_id()` -- reads
+`meta_window_get_gtk_application_id()` and looks up
+`"<id>.desktop"` via `cinnamon_app_system_lookup_app()` (exact hash
+lookup, then a case-insensitive scan) -- and only then
+`get_app_from_window_wmclass()`, pid and startup notification.
+muffin 6.8.9 `src/x11/window-props.c` loads `_GTK_APPLICATION_ID` for X11
+windows (`reload_gtk_application_id`, `LOAD_INIT`). The tray window
+carries `_GTK_APPLICATION_ID = "com.webcodingcat.hlab-tray"` (A1), so
+Cinnamon finds `com.webcodingcat.hlab-tray.desktop` at that step and
+shows its icon.
+
+For completeness, the WM_CLASS path (`get_app_from_window_wmclass`):
+1. instance -> `StartupWMClass` (`lookup_startup_wmclass`: exact,
+case-sensitive `g_hash_table_lookup`), 2. class -> `StartupWMClass`
+(same), 3. instance -> desktop id (`lookup_desktop_wmclass`: lower-cased,
+spaces to `-`, `.desktop` appended, also with known vendor prefixes),
+4. class -> desktop id. With today's file all four fail
+(`hlab-tray` vs `com.webcodingcat.hlab-tray`, and there is no
+`hlab-tray.desktop`). With `StartupWMClass=hlab-tray` step 1 would match.
+
+#### Pitfalls for an implementer
+
+1. The tray window exists at start but is hidden; `xprop -root
+   _NET_CLIENT_LIST` still lists it under KWin/Xwayland, so the
+   properties can be read without showing it.
+2. `pkill -f -x '/path/bin/hlab-tray'` once left the process running;
+   stop it by pid (`pgrep -f '^/path/bin/hlab-tray$'`, then `kill <pid>`).
+3. `g_desktop_app_info_new()` returns NULL for a desktop file whose
+   `Exec` binary does not exist (here `/usr/bin/hlab-tray` is not
+   installed); in the experiment the copy's `Exec` had to point at
+   `bin/hlab-tray`. `g_desktop_app_info_search()` still listed it. In
+   PyGObject the NULL shows up as `TypeError: constructor returned NULL`.
+4. GTK4 sets `_NET_WM_ICON` on the X11 window from a theme icon named
+   after the application ID, not after the program name: with only
+   `hlab-tray.svg` in the theme `_NET_WM_ICON` stayed "not found"; with an
+   additional `com.webcodingcat.hlab-tray.svg` it was set (48x48). Wails
+   v3.1.0 sets no window icon itself.
+5. Run with `GDK_BACKEND=x11`; without it GTK4 picks Wayland and `xprop`
+   sees nothing.
+
+
+## E158 Debian 13 installed with Xfce uses NetworkManager without systemd-resolved
+
+- Result: confirmed; network-manager 1.52.1-1, no systemd-resolved, `/etc/resolv.conf` is a regular file starting with `# Generated by NetworkManager`; hlab picks the resolver mode `networkmanager`; `curl` is not installed (`wget` is)
+- Checked on: 2026-12-19, unattended Debian 13 installer (preseed below) in QEMU/KVM on this machine
+- By: experiment
+- Status: valid
+
+#### Assumption 1: a Debian 13 desktop installed with Xfce from the installer uses NetworkManager without systemd-resolved, and NetworkManager owns `/etc/resolv.conf`
+
+Result: confirmed.
+
+What was found on the installed system (Debian 13.8, installer from `trixie/main/installer-amd64/current`):
+
+- `network-manager 1.52.1-1` installed and active; `systemd-resolved`, `libnss-resolve`, `resolvconf` and `openresolv` not installed; `systemd-networkd` inactive.
+- `/etc/resolv.conf` is a regular file, mode 644, root, 50 bytes, written by NetworkManager:
+  ```
+  # Generated by NetworkManager
+  nameserver 10.0.2.3
+  ```
+- `/etc/network/interfaces` holds only `lo` (the installer hands the wired interface to NetworkManager); NetworkManager has the profile `Wired connection 1` in `/etc/NetworkManager/system-connections/`.
+- Effective NetworkManager configuration is the Debian default: `[main] plugins=ifupdown,keyfile`, `[ifupdown] managed=false`, `rc-manager` left at `auto`, no `dns=` line, nothing in `/etc/NetworkManager/conf.d`.
+- `org.freedesktop.NetworkManager` has an owner on the system bus, `org.freedesktop.resolve1` has none. So hlab's `DetectMode` picks `networkmanager` (bus owner plus first line `# Generated by NetworkManager`); hlab's run confirmed this (it wrote `hostnet-restore.json` and its own `/etc/resolv.conf`, see assumption 2).
+- Also installed by the Xfce task: `network-manager-applet`, `avahi-daemon`, `libnss-mdns`; `/etc/nsswitch.conf` has `hosts: files mdns4_minimal [NOTFOUND=return] dns` (only `.local` goes to mDNS, so hlab's names are not affected). `task-xfce-desktop` Recommends `network-manager-applet`, which pulls in `network-manager`.
+- `wget` is installed, `curl` is not. A manual check of DUI-04 that uses `curl` needs `sudo apt install curl` first.
+
+How to repeat (tools: QEMU with KVM, `curl`, `cpio`, `gzip`, `ssh`):
+
+1. Download `linux`, `initrd.gz` and `SHA256SUMS` from `https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images/` (`netboot/debian-installer/amd64/`), check the sums.
+2. Write a `preseed.cfg` (full text below), append it to a copy of the initrd: `(cd dir-with-preseed && echo preseed.cfg | cpio -H newc -o | gzip) >> initrd-preseed.gz`.
+3. `qemu-img create -f qcow2 disk.qcow2 30G`, then install:
+   `qemu-system-x86_64 -machine q35 -accel kvm -cpu host -smp 4 -m 4096 -display none -monitor none -no-reboot -kernel linux -initrd initrd-preseed.gz -append "auto=true priority=critical locale=en_US.UTF-8 keymap=us hostname=xfce domain= console=ttyS0,115200n8 DEBIAN_FRONTEND=text" -drive file=disk.qcow2,if=virtio -netdev user,id=n0 -device virtio-net-pci,netdev=n0 -chardev socket,id=s0,path=serial.sock,server=on,wait=off,logfile=install-serial.log -serial chardev:s0`
+   (about 20 minutes; QEMU exits when the installer powers off).
+4. Boot the disk with `-netdev user,id=n0,hostfwd=tcp:127.0.0.1:<port>-:22`, SSH in as `x` with the key from the late command and run: `dpkg-query -W network-manager systemd-resolved`, `systemctl is-active NetworkManager systemd-resolved`, `ls -l /etc/resolv.conf; cat /etc/resolv.conf`, `sudo NetworkManager --print-config`, `busctl list | grep -E "NetworkManager|resolve1"`.
+
+The preseed used:
+```
+d-i debian-installer/locale string en_US.UTF-8
+d-i keyboard-configuration/xkb-keymap select us
+d-i keyboard-configuration/layoutcode string us
+d-i keyboard-configuration/variant select English (US)
+d-i keyboard-configuration/model select Generic 105-key PC
+d-i console-setup/ask_detect boolean false
+d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string xfce
+d-i netcfg/get_domain string
+d-i netcfg/hostname string xfce
+d-i hw-detect/load_firmware boolean false
+d-i mirror/country string manual
+d-i mirror/http/hostname string deb.debian.org
+d-i mirror/http/directory string /debian
+d-i mirror/http/proxy string
+d-i passwd/root-login boolean false
+d-i passwd/user-fullname string X User
+d-i passwd/username string x
+d-i passwd/user-password password <any>
+d-i passwd/user-password-again password <any>
+d-i clock-setup/utc boolean true
+d-i time/zone string UTC
+d-i clock-setup/ntp boolean false
+d-i partman-auto/disk string /dev/vda
+d-i partman-auto/method string regular
+d-i partman-auto/choose_recipe select atomic
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+d-i apt-setup/cdrom/set-first boolean false
+d-i apt-setup/non-free-firmware boolean true
+tasksel tasksel/first multiselect standard, desktop, xfce-desktop, ssh-server
+popularity-contest popularity-contest/participate boolean false
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/bootdev string /dev/vda
+d-i preseed/late_command string in-target sh -c 'mkdir -p -m 700 /home/x/.ssh && echo "<public key>" > /home/x/.ssh/authorized_keys && chown -R x:x /home/x/.ssh && chmod 600 /home/x/.ssh/authorized_keys && echo "x ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-x && chmod 440 /etc/sudoers.d/90-x'
+d-i finish-install/reboot_in_progress note
+d-i debian-installer/exit/poweroff boolean true
+```
+
+Pitfalls:
+- Without the three `keyboard-configuration/layoutcode`, `variant`, `model` lines the installer stops at "Select and install software 1%" with a keyboard-variant question on the serial console (`xkb-keymap` alone is not enough once the desktop task configures the console keyboard). It looks like a hang: the disk stops growing. The socket chardev lets a stuck run be answered by hand.
+- The preseeded install equals the interactive one only in what the tasks install; the interactive install was not done by hand. `ssh-server` was added for access; it does not touch networking.
+
+
+## E159 Resolver mode `networkmanager` resolves hlab names and stop restores `/etc/resolv.conf`
+
+- Result: confirmed; while the cloud runs `api.hetzner.internal`, `console.hetzner.internal` and a zone record of a server resolve and SSH by name works; `hlab cloud stop` restores the file with the same hash, mode and owner; when NetworkManager rewrites the file hlab takes it back within about 5 s, and hlab names do not resolve in that gap
+- Checked on: 2026-12-19, Debian 13 cloud image switched to NetworkManager and started as `test/debpkg` does (E134, E150, E152), and the Xfce install of E158
+- By: experiment
+- Status: valid
+
+## E160 The NetworkManager drop-in `90-hlab.conf` takes effect only after NetworkManager reloads its configuration
+
+- Result: confirmed; after the package installs it, NetworkManager does not read it until a restart, so the first cloud start treats hlab's links as managed (nothing broke); after `systemctl restart NetworkManager` the links are `unmanaged`. `nmcli general reload conf` was not tried
+- Checked on: 2026-12-19, as E159
+- By: experiment
+- Status: valid
+
+## E161 Names outside hlab stop resolving while the cloud runs when the host's DNS server is `10.0.2.3`
+
+- Result: confirmed as observed, cause inferred: with QEMU user networking's DNS `10.0.2.3` (also VirtualBox NAT) the appliance's forwarder sends outside lookups back to hlab and they fail; with `9.9.9.9` they resolve. Not relevant on Hyper-V or in the `resolved` mode; automated tests of this mode in the package VMs must set a real DNS server
+- Checked on: 2026-12-19, as E159
+- By: experiment
+- Status: valid
+
+Repeat (E159 to E161):
+
+#### Assumption 2: resolver mode `networkmanager` makes hlab names resolve on such a host, and stop restores `/etc/resolv.conf`
+
+Result: confirmed, with two findings (A, B) below. DUI-04 can rely on it.
+
+Done twice:
+
+1. As asked, in the Debian 13 cloud image (`debian-13-genericcloud-amd64.qcow2`, booted with `test/pkgvm.Boot`, 8 GiB, 4 CPUs, 80G overlay, as `test/debpkg` does after E134, E150, E152) turned into a NetworkManager host.
+2. In addition, on the real Xfce installation from assumption 1 (8 GiB, 30G disk, no server because of the 50 GB disk reserve).
+
+Turning the cloud image into a NetworkManager host (as `t`, the sudo user):
+```
+sudo apt-get update && sudo apt-get install -y network-manager
+echo "network: {config: disabled}" | sudo tee /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+sudo rm -f /etc/netplan/50-cloud-init.yaml
+sudo systemctl disable systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service
+sudo apt-get purge -y systemd-resolved libnss-resolve
+sudo systemctl reboot
+```
+After the reboot: interface `enp0s2` (no longer renamed to `eth0`), `Wired connection 1` managed by NetworkManager 1.52.1-1, `/etc/resolv.conf` a regular file `# Generated by NetworkManager` / `nameserver 10.0.2.3`, only NetworkManager on the bus. This is the same state as on the Xfce installation (same NetworkManager version and configuration). Purging `systemd-resolved` alone leaves a regular copy of resolved's upstream file; NetworkManager rewrites it at the next start.
+
+Then: copy `hlab_0.0.1-1_amd64.deb`, `sudo DEBIAN_FRONTEND=noninteractive apt install -y ./hlab_0.0.1-1_amd64.deb`, `sudo usermod -aG hlab u`, and as `u` (new SSH login) `hlab cloud start`.
+
+Decisive output while the cloud runs (cloud image; the Xfce system gave the same for the first three):
+```
+$ cat /etc/resolv.conf
+nameserver 198.19.0.1
+$ sudo cat /var/lib/hlab/hostnet-restore.json
+{"exists":true,"content":"IyBHZW5lcmF0ZWQgYnkgTmV0d29ya01hbmFnZXIKbmFtZXNlcnZlciAxMC4wLjIuMwo=","perm":420}
+$ getent hosts api.hetzner.internal
+198.19.0.1      api.hetzner.internal
+$ getent hosts console.hetzner.internal
+198.19.0.1      console.hetzner.internal
+```
+Server name (cloud image only): with a project token from `hlab token create --project nmexp --name nmexp --output json`, `curl` from inside the VM to `http://api.hetzner.internal/v1` created an SSH key, a `cpx02` server from `debian-13` in `fsn1` (address `198.19.0.4`), and the zone `nmexp.test` with `rrsets: [{name: nmexp, type: A, records: [{value: 198.19.0.4}]}]`. Then:
+```
+$ getent hosts nmexp.nmexp.test
+198.19.0.4      nmexp.nmexp.test
+$ ssh root@nmexp.nmexp.test hostname     # after "No route to host" while it booted
+nmexp
+```
+Stop and restore: after deleting server and zone and `hlab cloud stop` (state `stopped`):
+```
+-rw-r--r-- 1 root root 50 ... /etc/resolv.conf
+# Generated by NetworkManager
+nameserver 10.0.2.3
+cb138d579f8c910ee33892217a4c653362a90ecb6b044b7668ac0340790fc7ca   (same sha256, mode, owner and size as before the start)
+```
+`hostnet-restore.json` was gone, `api.hetzner.internal` no longer resolved, `deb.debian.org` resolved again. Same result on the Xfce installation (same hash before and after).
+
+NetworkManager overwriting the file while the cloud runs: `sudo nmcli general reload dns-rc` made NetworkManager write its own file again (`nameserver 10.0.2.3` seen 0.5 s later); 7.5 s later hlab's `nameserver 198.19.0.1` was back and `api.hetzner.internal` resolved. So for up to about 5 s after NetworkManager rewrites the file (reconnect, DHCP renewal with a DNS change, Wi-Fi change) hlab's names do not resolve.
+
+Repeated with the NetworkManager drop-in active (`sudo systemctl restart NetworkManager`, journal: `Read config: ... /usr/lib/NetworkManager/conf.d/{90-hlab.conf,no-mac-addr-change.conf}`) and an upstream of `9.9.9.9`: start, resolution and exact restore (other hash, again identical before and after) as above, and `nmcli -t dev` showed `hlab`, `hlab-host`, `hlab-hp`, `hlab-t0`, `hlab-t1` as `unmanaged`.
+
+#### Finding A: the NetworkManager drop-in is not in effect until NetworkManager restarts
+
+NetworkManager reads `/usr/lib/NetworkManager/conf.d/90-hlab.conf` only at its start or on reload; the package installs it without telling NetworkManager. On both systems the first cloud start after `apt install` therefore ran without it: NetworkManager took the bridge `hlab` and the tun links `hlab-t0`/`hlab-t1` as `connected (externally)` (journal: `state change: ... reason 'connection-assumed', managed-type: 'external'`), `hlab-host` and `hlab-hp` were `unmanaged` anyway. Nothing broke in these runs (names, server, SSH, stop and restore all worked), but the protection the drop-in is meant to give is missing until the next reboot.
+
+Proposal: the `.deb` postinst (configure) runs `nmcli general reload conf` when NetworkManager is active, ignoring failures (a configuration reload does not drop connections; not tried here, the experiment used `systemctl restart NetworkManager`); postrm does the same after removing the file. The Arch package has no such step either (`packaging/` contains no `nmcli` or NetworkManager reload). Low cost; it does not change any interface. If nobody wants it, the manual check of DUI-04 should at least reboot after installing, or the guide should say a reboot completes the installation.
+
+#### Finding B: names outside hlab stop resolving while the cloud runs when the host's nameserver is `10.0.2.3`
+
+With NetworkManager's file naming `nameserver 10.0.2.3` (the DNS address of a QEMU user network, also the default of VirtualBox NAT), `getent hosts deb.debian.org` failed while the cloud ran (rc 2 after 8 s), on both systems. With `nameserver 9.9.9.9` (`nmcli connection modify "Wired connection 1" ipv4.ignore-auto-dns yes ipv4.dns 9.9.9.9 ipv6.ignore-auto-dns yes`) it resolved in 0.02 s through the appliance. Cause (inferred from the setup, not traced packet by packet): in modes `networkmanager` and `direct` `DNSServers` hands the appliance the servers of the original file, here `10.0.2.3`; the appliance's own uplink is a QEMU user network (`-netdev user,id=up`) where `10.0.2.3` is that QEMU's built-in forwarder, which asks the host's current `/etc/resolv.conf`, which names `198.19.0.1`, the appliance itself. hlab's own names are unaffected.
+
+This does not affect DUI-04 on the Hyper-V VM `release-check-debian` (its nameserver is the Hyper-V switch, not `10.0.2.3`), and it does not affect mode `resolved` (E152). It does affect any QEMU or VirtualBox NAT guest that uses NetworkManager without resolved, and any future automated test of mode `networkmanager` inside `test/pkgvm` VMs: such a test must set a real upstream server in NetworkManager, as above.
+
+Proposal for the architecture (not urgent, for the backlog if wanted): when an upstream server lies in the appliance's user network (`10.0.2.0/24`), either give the appliance's uplink user network another subnet (`-netdev user,net=...`), so `10.0.2.3` is reached through the host's own sockets, or pass `10.0.2.3`'s own upstream instead. A test inside `test/pkgvm` covers it with the `9.9.9.9` setting turned off.
+
+Pitfalls for whoever repeats or automates this:
+- The first `hlab cloud start` downloads `debian-13-generic-amd64.raw` (3 GiB) and took 10 to 15 minutes here with a second download running in parallel; one attempt failed with `connection reset by peer` from the mirror at 2.5 of 3 GiB (shown in `/var/lib/hlab/status.json` and `hlab cloud status`); a second start succeeded. `hlab cloud start` blocks until the cloud runs.
+- `curl` exists in the cloud image but not on the Xfce desktop (`wget` does).
+- `test/pkgvm.VM` does not export its SSH port or key; the port is in the QEMU command line (`hostfwd=tcp:127.0.0.1:<port>-:22`), the key is `<vm dir>/id_ed25519`.
+- After the cloud image stops being configured by cloud-init's network config, the interface is `enp0s2`, not `eth0`.
+- The server got `198.19.0.4` and answered `No route to host` for about 2.5 minutes until it had booted, then `Connection refused` briefly.
+

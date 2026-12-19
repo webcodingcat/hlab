@@ -29,6 +29,78 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-19 Linux tray: icon counts as shown only with a registered StatusNotifier host
+
+- Type: decision
+- Phase: phase 41
+- What: The tray counts its icon as shown only when a session bus answers, `org.kde.StatusNotifierWatcher` has an owner and its `IsStatusNotifierHostRegistered` is true, polled every 250 ms for up to 5 s after start.
+- Why: The property alone is hard-coded true on most desktops and the name alone can belong to a watcher with nothing behind it (phase 41 research).
+- Cost of change: low
+
+## 2026-12-19 Linux tray: desktop told apart by XDG_CURRENT_DESKTOP elements
+
+- Type: decision
+- Phase: phase 41
+- What: `XDG_CURRENT_DESKTOP` is split on `:` and compared case-insensitively; MATE wins over GNOME, so `MATE:GNOME` gets the MATE notice and `ubuntu:GNOME` counts as GNOME.
+- Why: The values differ per distribution, and only the elements are reliable.
+- Cost of change: low
+
+## 2026-12-19 Linux tray: notice texts for a desktop without tray icons
+
+- Type: decision
+- Phase: phase 41
+- What: The notice keeps the UI-SPEC pattern "Your desktop shows no tray icon. Install … to get one." and names `gnome-shell-extension-appindicator` (log in again, turn it on in Extensions) on GNOME, `xapp-sn-watcher` and `mate-xapp-status-applet` (add the applet to the panel) on MATE, and a general sentence elsewhere, followed by "Closing this window keeps HLab running; the menu entry HLab opens it again."; closing the notice hides it until the next start.
+- Why: These are the packages that give each desktop a StatusNotifier host on Debian 13 and Ubuntu 26.04.
+- Cost of change: low
+
+## 2026-12-19 Linux tray: a tray installed later shows up without a restart
+
+- Type: decision
+- Phase: phase 41
+- What: The window already opens at every start, so a desktop without a tray only adds the notice; Wails registers the icon by itself once a watcher appears, and the notice stays until closed.
+- Why: Wails v3.1.0 re-registers when a watcher appears or restarts (E154).
+- Cost of change: low
+
+## 2026-12-19 Linux tray: no tray icon without a session bus
+
+- Type: decision
+- Phase: phase 41
+- What: Without a session bus the tray creates no tray icon and skips every later icon or menu update.
+- Why: Wails v3.1.0 panics on the first SetIcon otherwise (E155).
+- Cost of change: low
+
+## 2026-12-19 Linux: window icon under X11 through StartupWMClass=hlab-tray and an icon named like the app ID
+
+- Type: decision
+- Phase: phase 41
+- What: The tray's `.desktop` file gets `StartupWMClass=hlab-tray`, and the icon is also installed as `com.webcodingcat.hlab-tray` in hicolor.
+- Why: GTK4's X11 window class is `hlab-tray` (E156), and GTK4 sets a window icon only from an icon named like the application ID (E157).
+- Cost of change: low
+
+## 2026-12-19 Linux packages reload NetworkManager's configuration
+
+- Type: decision
+- Phase: phase 41
+- What: The .deb and the Arch package run `nmcli general reload conf` after install and after removal when NetworkManager is active, ignoring failures.
+- Why: Otherwise the drop-in `90-hlab.conf` takes effect only after a NetworkManager restart or reboot (E160).
+- Cost of change: low
+
+## 2026-12-19 Building hlab from source on Linux is documented with plain commands
+
+- Type: decision
+- Phase: phase 41
+- What: The guide for building from source gives manual `go build` and `install` commands; no new Taskfile target or install script.
+- Why: DOC-13 asks for a guide, not for a new build tool.
+- Cost of change: low
+
+## 2026-12-19 Linux tray: e2e server build never shows the tray notice
+
+- Type: decision
+- Phase: phase 41
+- What: The window's test server build always answers that the tray icon is shown, so Playwright tests and screenshots are unaffected.
+- Why: The notice depends on the desktop session, which the browser tests do not have.
+- Cost of change: low
+
 ## 2026-12-19 Linux: QEMU minimum refused at cloud start
 
 - Type: decision
