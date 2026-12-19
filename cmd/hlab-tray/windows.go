@@ -49,6 +49,13 @@ func (w *Windows) ClipboardText() (string, error) {
 	return text, nil
 }
 
+// TrayNotice returns the notice for the main window, "" when the desktop
+// shows the tray icon. It waits until the check at start has ended (at most
+// about 5 s after start); always "" on Windows and in the e2e server build.
+func (w *Windows) TrayNotice() string {
+	return trayHostNotice()
+}
+
 // setApp gives the service the application it creates windows in.
 func (w *Windows) setApp(app *application.App) {
 	w.mu.Lock()

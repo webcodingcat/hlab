@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/webcodingcat/hlab/internal/bridge"
 )
 
 // The Linux test build runs in Wails server mode: no window, the pages are
@@ -39,6 +41,9 @@ func init() {
 		mu.Lock()
 		defer mu.Unlock()
 		clip = text
+	}
+	trayProbe = func() bridge.TrayHost {
+		return bridge.TrayHost{SessionBus: true, Watcher: true, HostRegistered: true}
 	}
 	startPoll = func(_ *application.App, run func()) { go run() }
 }

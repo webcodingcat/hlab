@@ -84,10 +84,14 @@ func (t *trayUI) setup(app *application.App, cloud *bridge.Cloud) {
 	menu.AddSeparator()
 	menu.Add(labelQuit).OnClick(onClick(fixed(labelQuit)))
 
-	systray := app.SystemTray.New()
-	systray.SetLabel("HLab")
-	systray.SetMenu(menu)
-	systray.OnClick(t.showWindow)
+	// Without a session bus Wails panics in SetIcon, so no tray is made.
+	var systray *application.SystemTray
+	if startTrayHostCheck() {
+		systray = app.SystemTray.New()
+		systray.SetLabel("HLab")
+		systray.SetMenu(menu)
+		systray.OnClick(t.showWindow)
+	}
 
 	t.mu.Lock()
 	t.app, t.window, t.cloud = app, window, cloud
@@ -117,7 +121,9 @@ func (t *trayUI) apply(s bridge.State, emit bool) {
 	t.item.SetLabel(m.CloudItem)
 	t.item.SetEnabled(m.CloudAction != "")
 	t.faults.SetHidden(m.Faults == 0)
-	t.refresh(m, m.Icon != prev.Icon)
+	if t.systray != nil {
+		t.refresh(m, m.Icon != prev.Icon)
+	}
 	if emit {
 		t.app.Event.Emit("cloud", s)
 	}
