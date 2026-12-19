@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Archive, Cpu, Disc, ScrollText, Settings as SettingsIcon } from "@lucide/svelte";
   import Banner from "./lib/Banner.svelte";
+  import TrayNotice from "./lib/TrayNotice.svelte";
   import ProjectMenu from "./lib/ProjectMenu.svelte";
   import SectionSidebar, { type SectionItem } from "./lib/SectionSidebar.svelte";
   import Toast from "./lib/Toast.svelte";
@@ -67,6 +68,7 @@
         </nav>
       {/snippet}
     </TopBar>
+    <TrayNotice />
     <Banner />
     <div class="scroll">
       {#if $route.area === "admin"}

@@ -1,4 +1,9 @@
+_reload_nm() {
+    if command -v nmcli >/dev/null 2>&1 && systemctl is-active --quiet NetworkManager >/dev/null 2>&1; then nmcli general reload conf >/dev/null 2>&1 || true; fi
+}
+
 post_install() {
+    _reload_nm
     echo "Add your user to the group hlab and log in again: sudo usermod -aG hlab \$USER"
 }
 
@@ -8,4 +13,8 @@ post_upgrade() {
 
 pre_remove() {
     hlabd uninstall-cleanup || true
+}
+
+post_remove() {
+    _reload_nm
 }

@@ -321,10 +321,21 @@ differs from Windows in four points:
 - A second `request-console` for the same server replaces the password of
   the first; connect with the newest URL and password.
 
-The tray program runs on KDE Plasma under Wayland, with the same icon states,
-menu and window content as on Windows. The package adds the menu entry "HLab"; a program built from a working
-copy is started with `hlab-tray` in a terminal. Plasma places the window.
-Other desktops are not tested. Your user must be in the group `hlab` to
+The tray program has the same icon states, menu and window content as on
+Windows. It is checked on KDE Plasma; Xfce, GNOME (with the AppIndicator
+extension) and Cinnamon are targets, not yet checked. The package adds the menu entry "HLab"; a program
+built from a working copy is started with `hlab-tray` in a terminal. The
+desktop places the window. On GNOME a single click on the icon is expected to open the
+menu, not the window.
+
+Some desktops show no tray icons: stock Debian GNOME (without the
+extension) and MATE (without the XApp status applet). There the window opens
+at start and shows a notice on top: the AppIndicator extension
+(`gnome-shell-extension-appindicator`, then log in again and turn it on in
+Extensions) on GNOME, the packages `xapp-sn-watcher` and
+`mate-xapp-status-applet` on MATE, a tray that shows StatusNotifierItem
+icons elsewhere. Closing the window keeps HLab running; the menu entry
+"HLab" opens it again. Your user must be in the group `hlab` to
 use the cloud, to read the logs and to save settings from the window; the
 tray and `hlab` tell a user outside the group the command that adds them.
 The change reaches a session only after a new login.

@@ -721,6 +721,9 @@ Inside `hlabd` (Go packages under `internal/`):
   `Windows.ClipboardText() (string, error)` reads the desktop clipboard in
   Go for "Paste text" ("" when it holds no text), because the webviews
   refuse or prompt for `navigator.clipboard` (E123, E124).
+  `Windows.TrayNotice() string` gives the main window the notice for a
+  desktop without tray icons ("" when the icon is shown; see "Tray on
+  Linux"); on Windows and in the e2e server build it is always "".
 - Interface: Wails v3 application. Go side: `tray` (icon, menu, start/stop
   through SCM), `bridge` (package without a Wails import, bound as four
   Wails services: `bridge.Service` with
@@ -1887,8 +1890,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   its StatusNotifierItem and D-Bus menu with godbus and finds its window
   through a KWin script (E104, E106) (LUI-01). Windows keeps the CDP path.
 - Desktops (phase 41): the tray runs under the session the desktop
-  starts, Wayland or X11; under X11 the window icon follows from
-  `StartupWMClass` in the `.desktop` file. At start the tray asks the
+  starts, Wayland or X11; under X11 the window class is `hlab-tray`
+  (E156), so the `.desktop` file says `StartupWMClass=hlab-tray`, and
+  GTK4 sets the window icon from the icon named like the application ID. At start the tray asks the
   session bus whether a StatusNotifierWatcher
   (`org.kde.StatusNotifierWatcher`) with a registered host exists,
   waiting a few seconds for a desktop that is still starting. Without
@@ -1913,8 +1917,12 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `/usr/lib/sysusers.d/hlab.conf` (group `hlab`),
   `/usr/lib/tmpfiles.d/hlab.conf` (the folders with their modes), the
   NetworkManager file, `/usr/share/applications/com.webcodingcat.hlab-tray.desktop` and
-  the icon. `settings.toml` is created by hlabd when missing, not shipped.
-- `post_install` prints how to join the group (the group itself is
+  the scalable icon twice in hicolor, as `hlab-tray.svg` and as
+  `com.webcodingcat.hlab-tray.svg` (GTK4 sets the window icon only from
+  the name of the application ID, E157). `settings.toml` is created by hlabd when missing, not shipped.
+- `post_install` and `post_remove` run `nmcli general reload conf` when
+  NetworkManager is active, ignoring failures, so the NetworkManager file
+  takes effect without a restart (E160); `post_install` prints how to join the group (the group itself is
   created by the sysusers hook after it, E58); a failing `pre_remove`
   does not stop pacman, so the cleanup reports what it could not remove
   and the printed command covers it; `pre_remove` runs `hlabd
@@ -1937,7 +1945,9 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   `--userns=keep-id:uid=1000,gid=1000` on a copy of the tracked files,
   E149). `postinst configure`
   runs `systemd-sysusers` and `systemd-tmpfiles` for hlab's entries and
-  prints how to join the group. `postinst` acts only on `configure`. `prerm remove` runs `hlabd
+  prints how to join the group. `postinst configure` and `postrm`
+  (remove, purge) reload NetworkManager's configuration as the Arch
+  package does. `postinst` acts only on `configure`. `prerm remove` runs `hlabd
   uninstall-cleanup` (data kept) and always ends with success, because
   a failing `prerm` would make `apt` abort the removal (E136); the
   cleanup reports what it could not remove. It also writes the folders of the

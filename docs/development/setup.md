@@ -8,7 +8,8 @@ which `scripts\release-check-vm.ps1` and
 `scripts\release-check-dev-tools.ps1` set up; see
 [Release checks](release-checks.md).
 CI, the OpenAPI pins and publishing a release are described in
-[Releasing](releasing.md).
+[Releasing](releasing.md). For a Linux system the packages do not serve, see
+[Building from source](building-from-source.md).
 
 ## Tools
 
