@@ -224,7 +224,7 @@ are LPKG-01 (installation), LLIFE-01 (a group member and a sudo user use
 the cloud with `hlab`), LPKG-02 (an upgrade keeps the state), LPKG-03
 (`pacman -R` with a running cloud) and LPKG-04 (after the printed delete
 command no path with "hlab" in its name remains). The test needs QEMU with
-KVM, `ssh`, `makepkg` and internet access, and no dev cloud; the Arch image
+KVM, `ssh`, `makepkg` or podman, and internet access, and no dev cloud; the Arch image
 is cached in your user cache folder (`hlab-e2e`) for 7 days. `task e2e`
 runs these tests after the dev cloud tests, so the 6 GiB VM never runs
 beside them.
@@ -234,7 +234,11 @@ builds two `.deb` versions with `task package:deb`'s tool, boots the
 official Debian 13 and Ubuntu 26.04 cloud images (checked against their
 published checksums, cached like the Arch image) and runs, per image, the
 rows DEB-01 (`apt install` of the file installs hlab and its dependencies,
-creates the group and the menu entry), DEB-06 (`hlab ca trust on` and `off`
+creates the group and the menu entry), DEB-02 (a group member starts the
+cloud and creates a `cpx02` server from `debian-13` through the cloud API;
+it must answer SSH under its name from the VM, then server and zone are
+deleted and `hlab cloud stop` leaves nothing the cloud added to the
+host), DEB-06 (`hlab ca trust on` and `off`
 change the system bundle), DEB-03 (an upgrade with a running cloud keeps
 settings and project), DEB-04 (`apt remove` with a running cloud removes
 what the cloud added and keeps the data) and DEB-05 (after `apt purge` no
@@ -335,6 +339,12 @@ the Go and Node tools and the GTK 4 and WebKitGTK 6 development packages
 (see [Developer setup](setup.md#linux-development-machine)), but not QEMU
 at runtime. The last line, `built <path>`, names the package. `VERSION`
 must have the form `x.y.z`.
+
+Where `makepkg` is missing (Kubuntu, Debian) but podman is installed, the
+tool builds the package in a container of `archlinux:base-devel` instead,
+on a copy of the checkout, and prints the same `built <path>` line. The
+Arch package test then also runs without `makepkg` on the host. With
+neither `makepkg` nor podman the build stops and says so.
 
 ## Debian package
 

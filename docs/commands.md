@@ -53,7 +53,9 @@ progress is waited out first; a start in progress is followed. If the
 cloud is running already, the command only prints `the cloud is running`.
 Exit codes: `0` when the cloud runs; `1` when the start is refused (the
 message names the problem; see `--discard-state`), fails, or the service
-stops before the cloud starts (`hlab logs` shows why).
+stops before the cloud starts (`hlab logs` shows why). On Linux the start
+is also refused when QEMU is older than 9.0; the message names the QEMU
+version found and the one needed.
 
 With `--output json` the steps go to standard error and standard output
 carries the final status once, with `"state": "running"`.

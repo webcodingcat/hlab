@@ -73,7 +73,7 @@ HLab runs on Windows or on Linux; you need one of the two.
 
 | Component | Needed | Checked with |
 | --- | --- | --- |
-| QEMU | 9.0 | 10.0 (Debian 13), 10.2 (Ubuntu 26.04) |
+| QEMU | 9.0 (the cloud refuses to start with an older one and names both versions) | 10.0 (Debian 13), 10.2 (Ubuntu 26.04) |
 | GTK 4 | 4.14 | 4.18 (Debian 13), 4.22 (Ubuntu 26.04) |
 | WebKitGTK 6.0 | 2.40, the lowest one tried is 2.50 | 2.54 (Debian 13), 2.52 (Ubuntu 26.04) |
 | polkit | 122 | 126 (Debian 13), 127 (Ubuntu 26.04) |

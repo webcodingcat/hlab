@@ -93,8 +93,10 @@ It writes
   without a password,
 - the folders `/etc/hlab-dev`, `/var/lib/hlab-dev` and `/var/log/hlab-dev`
   and, through tmpfiles, `/run/hlab-dev` with `mnt/` below it,
-- a sudoers rule that lets the group mount and unmount SMB shares below
-  `/run/hlab-dev/mnt`.
+- the wrapper `/usr/local/libexec/hlab-dev-mount` and a sudoers rule that
+  lets the group run only that wrapper, which mounts SMB (cifs) shares and
+  unmounts them below `/run/hlab-dev/mnt` (Ubuntu 26.04's `sudo-rs` refuses
+  wildcards in sudoers arguments, so the wrapper checks the arguments).
 
 Log out and in again so that your account is in the group. After that
 `bin/hlab cloud start` and `bin/hlab cloud stop` work without `sudo`; the
@@ -107,9 +109,38 @@ everything it wrote, unmounting what is mounted, run
 `sudo scripts/dev-setup.sh --remove`; a folder that is not empty stays and
 is named.
 
+A machine set up with an older version of the script must run it again to
+get the wrapper.
+
 **Security:** as on Windows, the unit runs a program from a folder your
 account can write to, with root rights. Do this on a development machine
 only.
+
+### Kubuntu 26.04
+
+A second Linux development machine for the full `task e2e` run is a
+Kubuntu 26.04 VM in Hyper-V beside the first one (nested virtualization on,
+16 GB RAM, 100 GB disk). Many tools in Ubuntu's archive are too old or
+missing, so take them as follows. Versions are minimums; newer ones of the
+same major version work.
+
+| Tool | Source |
+| --- | --- |
+| Go 1.27 | tarball from https://go.dev/dl/, unpacked to `/usr/local/go` (apt has 1.26) |
+| Node.js 24 | tarball from https://nodejs.org/dist/latest-v24.x/ (apt has 22) |
+| Task 3 | the `.deb` of the GitHub release or taskfile.dev's apt repository; the binary is `task` |
+| golangci-lint 2 | its install script or the `.deb` of the GitHub release |
+| gh | the apt repository of cli.github.com (Ubuntu's 2.46 is too old) |
+| hcloud 1.70.2 or newer | the release tarball of github.com/hetznercloud/cli (apt has 1.39) |
+| OpenTofu 1.13 | the apt repository or install script of opentofu.org |
+| uv, then ansible-core and the collection | `curl -LsSf https://astral.sh/uv/install.sh \| sh`, then the two commands of the WSL2 paragraph above |
+| Playwright's Chromium | `npx playwright install --with-deps chromium` in `ui/frontend` (needs `sudo`) |
+
+From apt: `qemu-system-x86`, `qemu-utils`, `libgtk-4-dev`,
+`libwebkitgtk-6.0-dev`, `rsync`, `borgbackup`, `smbclient`, `cifs-utils`,
+`lftp` and `podman`. Then run `sudo scripts/dev-setup.sh` as above and
+log in again. The full `task e2e` run is for the person who owns the
+machine; it needs the dev setup and a usable `/dev/kvm`.
 
 ## Build
 
