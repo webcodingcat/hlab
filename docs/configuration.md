@@ -78,7 +78,7 @@ When Windows shuts down while the cloud runs, Hyper-V itself saves or
 shuts down the appliance and the servers, with the stop behaviour of the
 last `hlab cloud start`. Hyper-V does not accept a new value for running
 VMs, so a changed `stop_behaviour` applies to a Windows shutdown only
-after the next `hlab cloud start`. After the reboot the cloud is stopped;
+after the next `hlab cloud start`. On Linux a shutdown sends hlabd SIGTERM, which stops the cloud with the current `stop_behaviour`, so a changed value applies at once. After the reboot the cloud is stopped;
 `hlab cloud start` resumes or powers on the servers that ran.
 
 ### Public range

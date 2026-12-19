@@ -301,7 +301,9 @@ Run it and start the cloud again.
 
 The trust switch for the HLab CA works on Linux for the system store
 (`update-ca-trust` with the anchor folder
-`/etc/ca-certificates/trust-source/anchors`). Browsers with their own
+`/etc/ca-certificates/trust-source/anchors` on Arch-family systems,
+`update-ca-certificates` with `/usr/local/share/ca-certificates` on Debian
+and Ubuntu). Browsers with their own
 store, such as Firefox and Chromium, do not use it; `hlab ca trust on`
 says so. Saved server
 state works; a saved state that cannot be loaded (for example after a QEMU

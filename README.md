@@ -101,8 +101,10 @@ its name. For a system the packages do not serve, see
   hetzner.hcloud 7.2.0. On Windows Ansible runs in WSL2:
   `uv tool install ansible-core==2.22.0 --with hcloud==2.27.0` and
   `ansible-galaxy collection install hetzner.hcloud:==7.2.0`. On Linux it
-  runs natively: install `ansible-core` and `python-hcloud` with pacman,
-  then the collection with
+  runs natively: on Arch-family systems install `ansible-core` and `python-hcloud` with
+  pacman; on Debian and Ubuntu install uv
+  (`curl -LsSf https://astral.sh/uv/install.sh | sh`) and run the `uv tool
+  install` command above. Then install the collection with
   `ansible-galaxy collection install hetzner.hcloud:==7.2.0`.
 - Internet access: HLab downloads system images, ISOs and packages when it
   first needs them.
@@ -621,7 +623,7 @@ own, without a removal before, deletes everything in one step. The group
 - [Developer guide](docs/development/setup.md): setup, build and tests,
   components, adding a resource,
   [building from source](docs/development/building-from-source.md), and the
-  [release checks](docs/development/release-checks.md) in three test VMs.
+  [release checks](docs/development/release-checks.md) in the test VMs.
 - [Releasing](docs/development/releasing.md): the CI, the OpenAPI pins,
   making a release and the secret scan.
 

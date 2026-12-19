@@ -666,7 +666,8 @@ curl https://www.lab.internal/
 ```
 
 `hlab ca trust off` removes it again from both. On Linux the CA goes into
-the system trust store (`update-ca-trust`); browsers with their own store,
+the system trust store (`update-ca-trust` on Arch-family systems,
+`update-ca-certificates` on Debian and Ubuntu); browsers with their own store,
 such as Firefox and Chromium, do not use it. The switch is
 off until you turn it on, and stays on across cloud starts.
 
@@ -1154,9 +1155,11 @@ provider "hcloud" {}
 ```
 
 For Ansible in WSL2 (see [WSL2](../README.md#wsl2)), set them in the shell that runs
-`ansible-playbook`. On Linux Ansible runs natively on the host: install
+`ansible-playbook`. On Linux Ansible runs natively on the host: on Arch-family systems install
 `ansible-core` and `python-hcloud` with `sudo pacman -S ansible-core
-python-hcloud` and the collection with `ansible-galaxy collection install
+python-hcloud`; on Debian and Ubuntu install uv
+(`curl -LsSf https://astral.sh/uv/install.sh | sh`) and run
+`uv tool install ansible-core==2.22.0 --with hcloud==2.27.0`. Then install the collection with `ansible-galaxy collection install
 hetzner.hcloud:==7.2.0`, then set the same variables in your shell:
 
 ```bash
@@ -1711,7 +1714,8 @@ With `stop_behaviour = "save"` (the default) the stop saves the running
 servers and the start resumes them where they were. With `"shutdown"` the
 servers shut down cleanly and the start boots those that were running.
 Servers that were off stay off. A Windows shutdown with a running cloud
-does the same through Hyper-V; after the reboot, start the cloud again.
+does the same through Hyper-V, and a Linux shutdown stops the cloud with
+the current `stop_behaviour`; after the reboot, start the cloud again.
 The details, also on changing the setting, are under
 [Stop behaviour](configuration.md#stop-behaviour).
 

@@ -313,9 +313,11 @@ HLab CA written to hlab-ca.pem
 (Local Computer, Trusted Root Certification Authorities) and of every
 WSL2 distribution, as `/usr/local/share/ca-certificates/hlab-ca.crt`;
 `hlab ca trust off` removes it from both. On Linux it adds the CA to the
-system store with `update-ca-trust` (anchor
-`/etc/ca-certificates/trust-source/anchors/<tag>-ca.crt`) and `off` removes
-it; the command then adds that browsers with their own store (Firefox,
+system store and `off` removes it: on Arch-family systems with
+`update-ca-trust` (anchor
+`/etc/ca-certificates/trust-source/anchors/<tag>-ca.crt`), on Debian and
+Ubuntu with `update-ca-certificates` (anchor
+`/usr/local/share/ca-certificates/<tag>-ca.crt`, removed with `--fresh`); the command then adds that browsers with their own store (Firefox,
 Chromium) do not use it. Read the
 [risk](guide.md#trusting-the-hlab-ca) first.
 
