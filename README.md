@@ -18,7 +18,7 @@
 </p>
 
 HLab is a local Hetzner Cloud on Hyper-V under Windows and on QEMU/KVM
-under Linux (Arch Linux, CachyOS). Unmodified
+under Linux (Arch Linux, CachyOS, Debian, Ubuntu). Unmodified
 Hetzner clients (hcloud CLI, OpenTofu provider hetznercloud/hcloud,
 Ansible collection hetzner.hcloud) talk to it as if it were the real API,
 and the servers they create are real VMs (Hyper-V or QEMU) you can reach
@@ -64,11 +64,28 @@ HLab runs on Windows or on Linux; you need one of the two.
 
 **On Linux**
 
-- Arch Linux or CachyOS (x86-64) with systemd. The package pulls in QEMU,
-  GTK 4, WebKitGTK 6, libx11 and polkit.
+- x86-64 with systemd. The packages are made for Arch Linux and CachyOS
+  (`.pkg.tar.zst`) and for Debian 13 and Ubuntu 26.04 (`.deb`). Their
+  installation pulls in the components below.
 - `/dev/kvm` should be usable; without it the servers run in slow
   emulation.
-- KDE Plasma (Wayland) for the tray program.
+- KDE Plasma (Wayland) for the tray program on Arch and CachyOS.
+
+| Component | Needed | Checked with |
+| --- | --- | --- |
+| QEMU | 9.0 | 10.0 (Debian 13), 10.2 (Ubuntu 26.04) |
+| GTK 4 | 4.14 | 4.18 (Debian 13), 4.22 (Ubuntu 26.04) |
+| WebKitGTK 6.0 | 2.40, the lowest one tried is 2.50 | 2.54 (Debian 13), 2.52 (Ubuntu 26.04) |
+| polkit | 122 | 126 (Debian 13), 127 (Ubuntu 26.04) |
+| glibc | 2.34 | 2.41, 2.43 |
+| systemd, nftables, kernel | no minimum known | systemd 257, nftables 1.1.3, kernel 6.12 (the lowest checked) |
+
+The `.deb` declares QEMU, GTK 4, WebKitGTK, polkit and the others as
+dependencies, so `apt` installs them. The `.deb` is checked by an
+installation, a start of the cloud with a server, an upgrade and removal on
+Debian 13 and Ubuntu 26.04. Other Debian-family systems that meet the
+versions should work but are not checked; HLab does not refuse a system by
+its name. The tray program is not yet checked on these desktops.
 
 **On both**
 
@@ -169,6 +186,26 @@ one. Projects, servers and settings stay.
 
 To build the package yourself from a working copy, see
 [Arch package](docs/development/build-and-test.md#arch-package).
+
+### Linux (Debian, Ubuntu)
+
+Download `hlab_X.Y.Z-1_amd64.deb` and `SHA256SUMS.txt` of a release from
+<https://github.com/webcodingcat/hlab/releases> into one folder, check the
+package and install it:
+
+```
+sha256sum -c --ignore-missing SHA256SUMS.txt
+sudo apt install ./hlab_X.Y.Z-1_amd64.deb
+```
+
+`apt` installs the dependencies with it. The package puts the same files in
+the same places as the Arch package and creates the group `hlab`; add
+yourself to it as shown above and log in again. It also tells `needrestart`
+not to restart `hlabd.service`, so an `apt upgrade` does not stop a running
+cloud. To update, install the newer `.deb` the same way.
+
+To build the package yourself, see
+[Debian package](docs/development/build-and-test.md#debian-package).
 
 To build the setup program yourself from a working copy, see
 [Installers](docs/development/build-and-test.md#installers) in the
@@ -510,7 +547,7 @@ The first deletes everything as described; only `KeepData=1` keeps the
 data. Use the setup program of the installed version; Windows keeps a copy
 of it in `%ProgramData%\Package Cache`.
 
-### Linux
+### Linux (Arch, CachyOS)
 
 ```
 sudo pacman -R hlab
@@ -534,6 +571,23 @@ that `~` is your home; other users delete their own tray folders
 on the machine, and the pacman log and the journal keep their entries. When
 a step of the cleanup fails, it names it, and the removal continues; run
 `sudo rm -rf` as printed afterwards.
+
+### Linux (Debian, Ubuntu)
+
+```
+sudo apt remove hlab
+sudo apt purge hlab
+```
+
+`apt remove` does what the pacman removal does (it stops the cloud, deletes
+the VMs and their bridge, the host network, the names of the cloud and the
+HLab CA from the system trust store) and keeps your projects, servers and
+settings. `apt purge` then deletes them too: `/etc/hlab`, `/var/lib/hlab`,
+`/var/log/hlab`, the tray folders of the user who removed the package and
+of the members of the group `hlab`, and a data folder outside
+`/var/lib/hlab` that `settings.toml` names. `sudo apt purge hlab` on its
+own, without a removal before, deletes everything in one step. The group
+`hlab` stays on the machine.
 
 ## More documentation
 
