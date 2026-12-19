@@ -392,15 +392,30 @@ counterparts are listed here.
 - DEB-08 a pushed tag `vX.Y.Z` also builds `hlab_X.Y.Z-1_amd64.deb` in the hosted CI, built on the oldest checked system so that its programs start on every system whose components meet the minimums, and publishes it with the other files and its checksum in the GitHub release (goal 3) [none]
 - DEB-09 every push to `main` and to a milestone branch and every pull request against `main` also builds the `.deb` (goal 3) [none]
 - DEB-11 the dependencies written into the `.deb` carry the minimum version of every component, and the one for QEMU is the same minimum the check at cloud start uses, so `apt` refuses the installation and names the component where one is too old (goal 3) [unit]
-- DEB-10 every end-to-end test of the Linux host passes on a development machine with Kubuntu 26.04 (Ubuntu with KDE Plasma) set up as the developer guide says; the user runs them there (goal 2) [manual]
+- DEB-10 every end-to-end test of the Linux host passes on the test machine in a development VM of each checked system (CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13, Linux Mint 27) set up as the developer guide says; the tray test of LUI-01 runs where the desktop is KDE Plasma, and the package tests run once, directly on the test machine (goal 2) [e2e]
 
 ### Tray on Debian-family desktops (`DUI`)
+
+From phase 43 Claude goes through DUI-01 to DUI-04 on the test machine
+(TM-03) and the user's part is the look at the screenshot sheet (TM-04).
 
 - DUI-01 on Ubuntu 26.04 with GNOME, tray icon with the cloud status, menu, window with its icon, console window and, for a user outside the group `hlab`, the notice with the command to join work and look right, under the session the desktop starts by default (goal 3) [manual]
 - DUI-02 the same on Kubuntu 26.04 with KDE Plasma (goal 3) [manual]
 - DUI-03 the same on Linux Mint 27 with Cinnamon (goal 3) [manual]
-- DUI-04 the same on Debian 13 with Xfce, where the names of hlab also have to resolve on the host with the desktop's NetworkManager (goal 3) [manual]
+- DUI-04 the same on Debian 13 with Xfce; that the names of hlab resolve there with the desktop's NetworkManager is TM-05 (goal 3) [manual]
 - DUI-05 when the desktop offers no place for a tray icon, the tray program opens its window directly and names what has to be installed for the icon (goal 3) [unit]
+
+### Test machine (`TM`)
+
+The test machine is a physical PC with CachyOS that belongs to Claude
+alone. Whether Windows joins it is decided after an experiment there
+(STATUS.md, Q34); its requirements are added then.
+
+- TM-01 on the test machine one command creates a development VM of a named checked system from the distribution's own image or installer and sets it up as the developer guide says, without a person (goal 3) [e2e]
+- TM-02 one command runs the full end-to-end tests of the Linux host for a commit in the development VMs of all checked systems, several at a time as the memory allows, and ends with one report that names per system the tests that passed, failed and were skipped (goal 2) [e2e]
+- TM-03 one command creates a fresh desktop VM of each checked desktop (CachyOS and Kubuntu 26.04 with KDE Plasma, Ubuntu 26.04 with GNOME, Linux Mint 27 with Cinnamon, Debian 13 with Xfce) without development tools, installs the built package as a user would, operates the tray there and saves a screenshot of the tray icon with the cloud status, the menu, the window, the console window and the notice for a user outside the group `hlab` (goal 3) [e2e]
+- TM-04 the screenshots of all desktops come out as one sheet, a single file with desktop and step named at each picture; the user's look at it before a release is the manual check of LUI and DUI (goal 3) [e2e]
+- TM-05 on Debian 13 with Xfce the same run shows that hlab's names resolve on the host with the desktop's NetworkManager (goal 3) [e2e]
 
 ### Clients on Linux (`LCLI`)
 
@@ -410,9 +425,9 @@ counterparts are listed here.
 ### Documentation (`DOC`)
 
 - DOC-09 README, guides and help texts say for every step that differs between Windows and Linux what to do on each: installation, the group `hlab`, removal, the known differences, and end-to-end tests against QEMU in the developer guide; like the other documentation rows it holds at the close of every phase, measured against what is built so far [manual]
-- DOC-10 `docs/development/release-checks.md` describes the Linux test VM of the release checks (a fresh CachyOS with KDE Plasma in Hyper-V on the Windows host, nested virtualization, no development tools), how the user sets it up, and which Linux checks run in it: installing the package, tray, window and console, shutdown with a running cloud, removal (goal 3) [manual]
+- DOC-10 `docs/development/release-checks.md` describes the Linux checks before a release: the test machine, the commands that create its VMs and run the full tests and the tray check, the screenshot sheet, and what is still done by hand in a fresh VM: shutdown with a running cloud and removal; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
 - DOC-11 the README lists the checked Linux systems and desktops, and the components hlab needs on Linux with their minimum versions, saying where a version is only the lowest one checked; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
-- DOC-12 the developer guide describes the Kubuntu 26.04 development machine for the full end-to-end run and the four Debian-family test VMs of the release checks (Ubuntu, Kubuntu, Linux Mint, Debian with Xfce), how the user sets each up, and what is checked in which; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
+- DOC-12 the developer guide describes how to set up a development machine on each checked system (CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13, Linux Mint 27) with commands to copy, which are the commands the test machine runs, and how to set up a test machine of one's own (CachyOS on real hardware, what it needs, the rights); like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
 - DOC-13 the developer guide describes building and installing hlab from source on Linux, with the minimum versions of the components, for systems the packages do not serve; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
 
 ## Later
@@ -683,7 +698,7 @@ What the target vision in IDEA.md will need, not built yet.
 | DEB-07 | 40 | x |
 | DEB-08 | 39 | x |
 | DEB-09 | 39 | x |
-| DEB-10 | 40 | x |
+| DEB-10 | 42 | |
 | DUI-01 | 41 | x |
 | DUI-02 | 41 | x |
 | DUI-03 | 41 | x |
@@ -693,3 +708,8 @@ What the target vision in IDEA.md will need, not built yet.
 | DOC-12 | 41 | x |
 | DEB-11 | 39 | x |
 | DOC-13 | 41 | x |
+| TM-01 | 42 | |
+| TM-02 | 42 | |
+| TM-03 | 43 | |
+| TM-04 | 43 | |
+| TM-05 | 43 | |

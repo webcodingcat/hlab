@@ -1983,13 +1983,22 @@ is `hlabd-dev.service`; the tests run as a member of `hlab-dev` without
 root rights. On Linux `task e2e` then runs the package tests in
 `test/archpkg` and, from phase 39, `test/debpkg` (tags `e2e && linux`,
 also alone as `task e2e:package`) one after the other with `-p 1`, so a
-test VM never runs beside the dev cloud's tests. The same run works on
-the second development machine with Kubuntu 26.04 (DEB-10): phase 40
-keeps `scripts/dev-setup.sh` and the harness to what both families have
-(`groupadd`, `usermod`, a file below `/etc/sudoers.d`, systemd), and the
-known differences are the trust store tool, the package names and that
-`makepkg` is missing there, so the Arch package is built in its
-container.
+test VM never runs beside the dev cloud's tests. `scripts/dev-setup.sh`
+and the harness keep to what both families have (`groupadd`, `usermod`,
+a file below `/etc/sudoers.d`, systemd); the known differences are the
+trust store tool, the package names and that `makepkg` is missing on the
+Debian family, so the Arch package is built in its container there.
+
+From phase 42 the full run happens on the test machine (SPEC.md "Machine
+prerequisites"): a command creates one development VM per checked system
+and runs `task e2e` without the package tests inside each (TM-01, TM-02,
+DEB-10); the package tests run once on the test machine itself. The tray
+test of LUI-01 drives KWin and runs only where the desktop is KDE
+Plasma; the other desktops are covered by the desktop VMs of phase 43,
+which are operated and photographed from the test machine (TM-03 to
+TM-05). What creates the VMs and how a guest's screen is read and
+operated is added here after the feasibility experiments on the test
+machine.
 
 ## Extension to the target vision
 

@@ -24,9 +24,34 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] F1 Feedback fixes
 - [x] F2 Feedback fixes (LIFE-11, UI-19)
 - [x] 39 Package for Debian and Ubuntu (DEB-01, DEB-03, DEB-04, DEB-05, DEB-06, DEB-08, DEB-09, DEB-11)
-- [x] 40 The cloud on Debian and Ubuntu (DEB-02, DEB-07, DEB-10)
+- [x] 40 The cloud on Debian and Ubuntu (DEB-02, DEB-07)
 - [x] 41 Tray on GNOME, Cinnamon and Xfce (DUI-01, DUI-02, DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13)
 - [ ] F3 Feedback fixes
+- [ ] 42 Test machine: every system in a VM. Requirements: TM-01, TM-02,
+      DEB-10. Depends on: F3, the feasibility experiments on the test
+      machine.
+      Success criteria:
+      1. One command on the test machine creates a development VM of a
+         named system and sets it up without a person.
+      2. One command runs the full end-to-end tests in the VMs of
+         CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13 and Linux Mint 27
+         and ends with one report per system.
+      3. That run and the package tests are green for the commit.
+      4. The developer guide has the setup commands per system and
+         describes the test machine (`docs/development/setup.md`,
+         `build-and-test.md`).
+- [ ] 43 Tray checked on the test machine. Requirements: TM-03, TM-04,
+      TM-05. Depends on: 42.
+      Success criteria:
+      1. One command installs the package in a fresh desktop VM of each
+         of the five desktops and saves the screenshots of icon, menu,
+         window, console and notice.
+      2. The user opens one sheet with all screenshots, each named with
+         desktop and step.
+      3. On Debian 13 with Xfce the run shows that hlab's names resolve
+         with NetworkManager.
+      4. `docs/development/release-checks.md` describes the Linux checks
+         on the test machine instead of the hand-made VMs.
 
 ## Later
 

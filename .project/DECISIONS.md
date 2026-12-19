@@ -33,9 +33,26 @@ in ARCHITECTURE.md or the plan.
 
 - Type: change
 - Phase: change
-- What: The user provides a physical PC (Intel, 64 GB RAM) with CachyOS for Claude alone; it replaces the Kubuntu development VM, the CachyOS development VM and the hand-made test VMs, every checked system including CachyOS is tested there in a VM Claude creates, so all systems are tested the same way, and v0.2.0 waits for it.
+- What: The user provides a physical PC (Intel, 64 GB RAM) with CachyOS for Claude alone; it replaces the Kubuntu development VM, the CachyOS development VM and the hand-made test VMs, every checked system including CachyOS is tested there in a VM Claude creates, so all systems are tested the same way, and v0.2.0 waits for it. The `.deb` keeps its automatic package test in a Debian and an Ubuntu cloud image.
 - Why: The user found the manual checks of milestone 2 "very stressful" and prefers moving the release to doing them by hand again.
 - Cost of change: medium
+- Replaces: 2026-12-18 The second Linux development machine is Kubuntu 26.04; 2026-12-18 Debian-family check: package test, hand checks and one full e2e run on Ubuntu; 2026-12-16 Manual Linux checks run in a fresh VM on the Windows host
+
+## 2026-12-19 Test machine: full run on all five systems, tray by screenshots, sudo without a password
+
+- Type: change
+- Phase: change
+- What: The full end-to-end run happens in a VM of CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13 and Linux Mint 27 (released); Claude checks the tray on every desktop by operating it and taking screenshots, and the user looks at one sheet of them before a release; Claude Code runs on the test machine itself and may use `sudo` there without a password; the Windows experiment comes first, and Windows joins the matrix if it works.
+- Why: The user's answers of 2026-12-19: all systems are to be tested the same, a last look of a few minutes stays with the user, and no step on that machine should wait for them.
+- Cost of change: medium
+
+## 2026-12-19 Test machine: the tray test of LUI-01 runs only on KDE Plasma, the package tests once on the machine itself
+
+- Type: decision
+- Phase: change
+- What: In the full run of a system whose desktop is not KDE Plasma the tray test of LUI-01 is left out and the desktop VM of phase 43 covers the tray; `test/archpkg` and `test/debpkg` run once on the test machine, not inside each development VM.
+- Why: LUI-01 drives KWin and promises KDE Plasma only, and a package test VM inside a development VM would be three levels deep, which failed on the Kubuntu VM.
+- Cost of change: low
 
 ## 2026-12-19 Windows on the test machine is tried before it is promised
 
@@ -279,14 +296,6 @@ in ARCHITECTURE.md or the plan.
 - Why: the oldest checked system sets the glibc floor, and one container gives the same package locally, in the tests and in the release.
 - Cost of change: low
 
-## 2026-12-18 The second Linux development machine is Kubuntu 26.04
-
-- Type: decision
-- Phase: change
-- What: the Ubuntu 26.04 machine for the user's full end-to-end run (DEB-10) is set up as Kubuntu 26.04, the same Ubuntu 26.04 with KDE Plasma 6 under Wayland.
-- Why: the tray test of LUI-01 needs a Plasma session; on GNOME it could not run, and everything below the desktop is the same Ubuntu.
-- Cost of change: low
-
 ## 2026-12-18 apt purge deletes the folders that the cleanup at removal wrote down
 
 - Type: decision
@@ -309,14 +318,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: change
 - What: besides KDE Plasma the tray counts as supported on GNOME, Cinnamon and Xfce, each checked by hand in a fresh VM; where a desktop shows no tray icon (stock Debian GNOME, MATE) hlab-tray opens its window directly and names the missing package, and MATE is "should work, not checked".
 - Why: the user chose this from three options; KDE, Xfce, Cinnamon and Ubuntu's GNOME show a StatusNotifierItem out of the box, Debian's GNOME and MATE do not (`research/linux-distributions.md`).
-- Cost of change: low
-
-## 2026-12-18 Debian-family check: package test, hand checks and one full e2e run on Ubuntu
-
-- Type: change
-- Phase: change
-- What: the `.deb` gets an automatic package test in a Debian and an Ubuntu cloud image (install, start the cloud, one server, remove), tray, window and console are checked by hand per desktop in fresh VMs, and before the release the full `task e2e` runs once on an Ubuntu 26.04 development VM the user sets up; the full run on CachyOS stays.
-- Why: the user chose the thorough option: a full run on a Debian-family system finds differences below the package that the short package test cannot.
 - Cost of change: low
 
 ## 2026-12-18 `apt remove` keeps the user data, `apt purge` deletes them
@@ -569,14 +570,6 @@ in ARCHITECTURE.md or the plan.
 - Cost of change: low
 
 <!-- Entries follow below this line, newest first. -->
-
-## 2026-12-16 Manual Linux checks run in a fresh VM on the Windows host
-
-- Type: change
-- Phase: change
-- What: the manual checks of milestone 2 on Linux run in a new Hyper-V VM `release-check-linux` with a fresh CachyOS and KDE Plasma on the Windows host, not on the Linux development machine and not in a VM inside it; DOC-10 and phase 38 add the guide, with commands instead of a script, and end-to-end tests stay on the development machine.
-- Why: the user said the Linux development machine is itself a VM under Windows and wants a new VM for manual tests, as for the Windows checks.
-- Cost of change: low
 
 ## 2026-12-16 Linux: the tray treats a failed group lookup as membership
 

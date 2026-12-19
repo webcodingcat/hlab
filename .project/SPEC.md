@@ -198,7 +198,8 @@ appear here, only names.
 - No account is needed to build, run or test HLab; API tokens are
   generated locally. The project has no environment variables with secrets
   and no `.env.example`.
-- Publishing only (phase 30 and `/wcc:project`): the user's
+- Publishing (phase 30 and `/wcc:project`) and, from milestone 2, the
+  push of the milestone branch at the close of a phase: the user's
   GitHub CLI login (`gh auth status`, account with rights to create and
   push to repositories of the organisation `webcodingcat`; git over SSH
   with the user's key). The credential stays with `gh` and git; the
@@ -299,19 +300,44 @@ appear here, only names.
   From phase 39 also `podman` (rootless, as the distribution packages
   it), which builds the `.deb` in its
   container; the user installs it before phase 39 starts.
-- Second Linux development machine (DEB-10, set up by the user after
-  phase 40 by `docs/development/setup.md`): Kubuntu 26.04 (Ubuntu 26.04
-  with KDE Plasma 6 under Wayland, which the tray test of LUI-01 needs),
-  a Hyper-V VM on the Windows host beside the first one, nested
-  virtualization on, at least 16 GB RAM and 100 GB free disk, the tools
-  of the first machine from apt or their vendors in the versions of
-  "Stack" or newer, `podman` as Ubuntu packages it (it builds
-  both packages there, the Arch one in the `archlinux:base-devel`
-  container), and `sudo scripts/dev-setup.sh`. Phases never run there;
-  the user runs the full `task e2e` on it.
-- Windows machine with Hyper-V (as above) for the user's two runs of the
-  Windows end-to-end tests in milestone 2 (after phase 31 and in phase
-  38); phases never run there.
+- Test machine (from phase 42; TM-01 to TM-05, DEB-10): a physical PC
+  with an Intel processor and 64 GB RAM that belongs to Claude alone,
+  with CachyOS and KDE Plasma installed by the user, hardware
+  virtualization and nested virtualization on. Claude Code runs on it
+  under an account of its own that may use `sudo` without a password,
+  so no step on this machine waits for the user; the machine holds
+  nothing else of the user's. It is also the Linux development machine:
+  phases run on it, and it replaces the two development machines that
+  were Hyper-V VMs on the user's Windows host (CachyOS, Kubuntu 26.04)
+  and the hand-made release-check VMs for Linux. It needs the packages of
+  the Linux development machine above and the installation media of the
+  checked systems, which the commands of TM-01 and TM-03 download and
+  cache. Once, the user logs it in: Claude Code, the GitHub CLI and git
+  over SSH with a key of this machine (phases push the milestone branch
+  and read CI from here; publishing stays with `/wcc:project`), and the
+  hcloud contexts of "Accounts and secrets" where the user wants them
+  used. For the Windows experiment (STATUS.md, Q34) the user puts a
+  Windows 11 ISO on its disk; licence and activation are the user's.
+  - Development VMs (TM-01, TM-02): one per checked system (CachyOS with
+    KDE Plasma, Kubuntu 26.04, Ubuntu 26.04 with GNOME, Debian 13 with
+    Xfce, Linux Mint 27 with Cinnamon), created fresh by a command, set
+    up by the commands of `docs/development/setup.md`, with nested
+    virtualization, so the dev cloud runs one level deep as it did on the
+    former development machines. The full `task e2e` runs inside each,
+    without its package tests.
+  - The package tests (`test/archpkg`, `test/debpkg`) run once, directly
+    on the test machine, so their test VM is a first-level guest.
+  - Desktop VMs (TM-03 to TM-05): one per checked desktop, a fresh
+    installation without development tools; the built package is
+    installed as a user would. They are operated and photographed from
+    the test machine.
+  - How the VMs are created, operated and photographed is settled by the
+    feasibility experiments on the test machine before phase 42 is
+    planned, together with the experiment for Windows as a guest
+    (STATUS.md, Q34).
+- Windows machine with Hyper-V (as above) for the user's runs of the
+  Windows end-to-end tests in milestone 2 (after phase 31, in phase 38
+  and before the release); phases never run there.
 - Elevated rights (administrator):
   - Operation: hlabd runs as `LocalSystem`; it creates virtual switches,
     host routes, forwarding, NAT and NRPT rules, which Windows allows only
@@ -371,26 +397,12 @@ appear here, only names.
     setup EXE built on the development machine and goes through the
     manual checks as a user would (installation, console, shutdown,
     uninstallation).
-  - Linux test VM (milestone 2, DOC-10): the Linux development machine is
-    itself a Hyper-V VM on the Windows host, so the manual Linux checks run
-    in a separate new VM on that host, beside the development machine and
-    never nested in it. Hyper-V Generation 2, Secure Boot off, nested
-    virtualization on, name `release-check-linux`; a fresh CachyOS with KDE
-    Plasma 6, installed by hand with the CachyOS installer, no development
-    tools, checkpoint `fresh`. The guide gives the Hyper-V commands; there
-    is no script for it, because phases on Linux cannot run one. The user
-    installs the package built by `task package` and goes through the
-    manual checks of milestone 2 as a user would (installation, tray,
-    window and console, shutdown, removal).
-  - Debian-family test VMs (DOC-12, DUI-01 to DUI-04): four more VMs of
-    the same kind on the Windows host, each a fresh installation by hand
-    from the distribution's installer with its default session, no
-    development tools, checkpoint `fresh`: `release-check-ubuntu` (Ubuntu
-    26.04, GNOME), `release-check-kubuntu` (Kubuntu 26.04, KDE Plasma),
-    `release-check-mint` (Linux Mint 27, Cinnamon) and
-    `release-check-debian` (Debian 13 with Xfce). The user installs the
-    `.deb` built by `task package` and goes through the manual checks of
-    phase 41.
+  - Linux (from phase 43): the release checks for Linux run on the test
+    machine in the VMs its commands create (above). Until then they ran in
+    five Hyper-V VMs the user installed by hand on the Windows host
+    (`release-check-linux` with CachyOS, and one each with Ubuntu 26.04,
+    Kubuntu 26.04, Linux Mint 27 and Debian 13 with Xfce); those are no
+    longer needed.
 
 
 ## Repository
@@ -449,9 +461,10 @@ appear here, only names.
   `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`, and from v0.2.0
   `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` and `hlab_X.Y.Z-1_amd64.deb`
 - Before the tag of a version from v0.2.0 on: the user's full `task e2e`
-  on Windows, the full `task e2e` on the Linux development machine and
-  the user's full `task e2e` on the second Linux development machine
-  (Kubuntu 26.04) are green for the commit.
+  on Windows, the full run on the test machine in the development VMs of
+  all checked systems with the package tests (TM-02, DEB-10) and the tray
+  check (TM-03, TM-05) are green for the commit, and the user has looked
+  at the screenshot sheet (TM-04).
 
 ## Documentation
 
@@ -490,8 +503,8 @@ secrets").
   (tools, `dev-setup.ps1`), `build-and-test.md` (Taskfile targets, unit,
   e2e, elevated suite), `components.md` (overview linking to the code),
   `adding-a-resource.md` (a new resource module step by step),
-  `release-checks.md` (setting up the test VMs, two with Windows and from
-  milestone 2 one with Linux, and what runs in
+  `release-checks.md` (setting up the test VMs, two with Windows, from
+  milestone 2 the Linux checks on the test machine, and what runs in
   which, from phase 16), `releasing.md` (CI, tagging and publishing a
   release, from phase 30),
   `api-coverage.md` (every endpoint hlab serves, every endpoint or
@@ -508,7 +521,9 @@ secrets").
   `apt install ./<file>`, `apt remove` and `apt purge`, the checked
   systems and desktops, and the components with their minimum versions
   (DOC-11); D4 under "Linux host" the desktops without a tray icon; D6
-  `setup.md` the second development machine, `release-checks.md` the four
-  Debian-family test VMs (DOC-12), `releasing.md` the `.deb`, and a new
+  `setup.md` the development machine on each checked system with
+  commands to copy and, from phase 42, the test machine (DOC-12),
+  `release-checks.md` from phase 43 the Linux checks on the test machine
+  (DOC-10), `releasing.md` the `.deb`, and a new
   `building-from-source.md`: building and installing hlab from source on
   Linux with the minimum versions (DOC-13).

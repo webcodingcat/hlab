@@ -12,7 +12,7 @@ STATUS: MANUAL_CHECK
 - Base branch: wcc/milestone-2
 - Last done: 41 When the desktop has no place for tray icons, the tray window opens with a notice naming what to install (GNOME, MATE, others); the packages set the window icon under X11 and apply the NetworkManager settings at once; the developer guide describes the four Debian-family test VMs and building from source, and the README names the desktops the tray is made for.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: all phases of milestone 2 are built
+- Next: F3 on this machine; then the user sets up the test machine, the project moves there, the feasibility experiments run (Q34 and how VMs are created, operated and photographed), then phases 42 and 43. DEB-10 is no manual check any more: phase 42 runs it on the test machine (DECISIONS.md "A test machine for Claude replaces the user's development VMs")
 
 ## Open manual checks
 
@@ -21,13 +21,12 @@ STATUS: MANUAL_CHECK
      phases/<id>/CHECKS.md. /wcc:project walks through them at the end of the
      milestone. -->
 
-- DEB-10 (40): every end-to-end test of the Linux host passes on a Kubuntu 26.04 development machine set up as the developer guide says
 - DUI-01 (41): on Ubuntu 26.04 with GNOME the tray icon, menu, window, console window and group notice work and look right
 - DUI-02 (41): the same on Kubuntu 26.04 with KDE Plasma
-- DUI-03 (41): the same on Linux Mint 27 with Cinnamon (Mint 27 not released yet)
-- DUI-04 (41): the same on Debian 13 with Xfce, and hlab's names resolve with NetworkManager
+- DUI-03 (41): the same on Linux Mint 27 with Cinnamon
+- DUI-04 (41): the same on Debian 13 with Xfce
 - DOC-11 (41): the README lists the checked Linux systems and desktops and the components with their minimum versions
-- DOC-12 (41): the developer guide describes the Kubuntu development machine and the four Debian-family test VMs
+- DOC-12 (41): the developer guide describes the development machine on each checked system and, from phase 42, the test machine
 - DOC-13 (41): the developer guide describes building and installing hlab from source on Linux
 
 
@@ -39,7 +38,11 @@ STATUS: MANUAL_CHECK
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- none
+- Q34 (source: change): do the Windows end-to-end tests move into a Windows VM on the test machine?
+  - Context: the user wants this tried first and, if it works, Windows taken into the test matrix before phases 42 and 43 are planned. It needs Windows 11 as a KVM guest with Hyper-V and WSL2 inside, installed without a person. Not verified; research of 2026-12-19 was mostly from memory: an answer file on a second ISO with a local account, swtpm and OVMF for TPM and Secure Boot, OpenSSH, Hyper-V and WSL2 from first-logon commands; the ISO probably has to be downloaded by the user (no stable address; the 90-day evaluation asks for a registration); licence and activation are the user's.
+  - Waits for: the test machine (CachyOS installed, Claude Code on it with `sudo` without a password, the project moved there, a Windows 11 ISO on its disk), then a feasibility experiment there: install unattended, enable Hyper-V and WSL2, run `task e2e` of Windows in the guest, measure the time.
+  - Options: (a) it works: requirements for a Windows VM in the matrix, PLAT-02 and the release rule change, a phase before 42; (b) it does not: Windows stays the user's run on their PC.
+  - Recommendation: decide by the experiment.
 
 ## If BLOCKED
 

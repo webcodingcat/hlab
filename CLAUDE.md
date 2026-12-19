@@ -139,6 +139,9 @@ All commands run from the repository root, without elevated rights.
   `task e2e -- -run <regexp>`, for example `task e2e -- -run 'TestE2E/SRV-01'`.
 - Once per machine, elevated, by the user only: `scripts\dev-setup.ps1`
   registers the dev service `hlab-dev` running `bin\hlabd.exe`.
+- The test machine (SPEC.md "Machine prerequisites") is the exception:
+  it belongs to Claude alone, and there `sudo` works without a password
+  and may be used for what the tests and their VMs need.
 
 ## Repository and CI
 
