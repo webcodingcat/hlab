@@ -29,6 +29,22 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-19 A test machine for Claude replaces the user's development VMs
+
+- Type: change
+- Phase: change
+- What: The user provides a physical PC (Intel, 64 GB RAM) with CachyOS for Claude alone; it replaces the Kubuntu development VM, the CachyOS development VM and the hand-made test VMs, every checked system including CachyOS is tested there in a VM Claude creates, so all systems are tested the same way, and v0.2.0 waits for it.
+- Why: The user found the manual checks of milestone 2 "very stressful" and prefers moving the release to doing them by hand again.
+- Cost of change: medium
+
+## 2026-12-19 Windows on the test machine is tried before it is promised
+
+- Type: change
+- Phase: change
+- What: Whether the Windows end-to-end tests run in a Windows VM on the test machine, and how much of its setup runs without a person, is settled by a feasibility experiment on that machine before any requirement promises it.
+- Why: The user expects it to work and wants to know how automated it can be; Hyper-V and WSL2 inside a KVM guest are not verified.
+- Cost of change: low
+
 ## 2026-12-19 Linux tray: icon counts as shown only with a registered StatusNotifier host
 
 - Type: decision
