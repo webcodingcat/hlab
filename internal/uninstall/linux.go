@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -186,31 +187,37 @@ type PurgeEntry struct {
 func PurgeList(p sysint.Paths, dataFolder string, homes []string) []PurgeEntry {
 	var out []PurgeEntry
 	seen := map[string]bool{}
-	add := func(op, path string) {
-		path = filepath.Clean(path)
-		if path == "/" || !filepath.IsAbs(path) || seen[op+" "+path] {
+	add := func(op, p string) {
+		p = path.Clean(p)
+		if p == "/" || !path.IsAbs(p) || seen[op+" "+p] {
 			return
 		}
-		seen[op+" "+path] = true
-		out = append(out, PurgeEntry{op, path})
+		seen[op+" "+p] = true
+		out = append(out, PurgeEntry{op, p})
 	}
 	for _, d := range []string{p.Config, p.State, p.Logs} {
 		add("rm-rf", d)
 	}
-	if dataFolder != "" && filepath.IsAbs(dataFolder) && !inside(p.State, dataFolder) {
+	if dataFolder != "" && path.IsAbs(dataFolder) && !insideSlash(p.State, dataFolder) {
 		for _, d := range hlabDirs {
-			add("rm-rf", filepath.Join(dataFolder, d))
+			add("rm-rf", path.Join(dataFolder, d))
 		}
 		add("rmdir", dataFolder)
 	}
 	for _, h := range homes {
-		if h == "" || !filepath.IsAbs(h) {
+		if h == "" || !path.IsAbs(h) {
 			continue
 		}
-		add("rm-rf", filepath.Join(h, ".cache", "hlab-tray"))
-		add("rm-rf", filepath.Join(h, ".local", "share", "hlab-tray"))
+		add("rm-rf", path.Join(h, ".cache", "hlab-tray"))
+		add("rm-rf", path.Join(h, ".local", "share", "hlab-tray"))
 	}
 	return out
+}
+
+// insideSlash reports whether path lies in dir or is dir, both slash paths.
+func insideSlash(dir, p string) bool {
+	d, p := path.Clean(dir), path.Clean(p)
+	return p == d || strings.HasPrefix(p, strings.TrimRight(d, "/")+"/")
 }
 
 // WritePurgeList writes entries as "<op> <path>\n" lines to file (mode
