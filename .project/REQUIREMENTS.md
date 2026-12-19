@@ -675,15 +675,15 @@ What the target vision in IDEA.md will need, not built yet.
 | DOC-09 | all |  |
 | DOC-10 | 38 | x |
 | DEB-01 | 39 | x |
-| DEB-02 | 40 |  |
+| DEB-02 | 40 | x |
 | DEB-03 | 39 | x |
 | DEB-04 | 39 | x |
 | DEB-05 | 39 | x |
 | DEB-06 | 39 | x |
-| DEB-07 | 40 |  |
+| DEB-07 | 40 | x |
 | DEB-08 | 39 | x |
 | DEB-09 | 39 | x |
-| DEB-10 | 40 |  |
+| DEB-10 | 40 | x |
 | DUI-01 | 41 |  |
 | DUI-02 | 41 |  |
 | DUI-03 | 41 |  |

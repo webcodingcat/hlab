@@ -24,16 +24,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] F1 Feedback fixes
 - [x] F2 Feedback fixes (LIFE-11, UI-19)
 - [x] 39 Package for Debian and Ubuntu (DEB-01, DEB-03, DEB-04, DEB-05, DEB-06, DEB-08, DEB-09, DEB-11)
-- [ ] 40 The cloud on Debian and Ubuntu. Requirements: DEB-02, DEB-07,
-      DEB-10. Depends on: 39.
-      Success criteria:
-      1. On Debian 13 and Ubuntu 26.04 a member of the group starts the
-         cloud from the installed package, reaches a server via SSH under
-         its name, and stop leaves nothing behind.
-      2. With a QEMU older than the minimum the cloud does not start and
-         hlab names the version found and the version needed.
-      3. The developer guide says how to set up the development machine
-         with Kubuntu 26.04 on which the user runs the full `task e2e`.
+- [x] 40 The cloud on Debian and Ubuntu (DEB-02, DEB-07, DEB-10)
 - [ ] 41 Tray on GNOME, Cinnamon and Xfce. Requirements: DUI-01, DUI-02,
       DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13. Depends on: 39.
       Success criteria:
