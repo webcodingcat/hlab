@@ -14,12 +14,14 @@ import (
 	"os/exec"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/google/nftables"
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
 	"github.com/webcodingcat/hlab/internal/hostnet"
+	"github.com/webcodingcat/hlab/internal/platform/qemu"
 	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/sysint"
 	syslinux "github.com/webcodingcat/hlab/internal/sysint/linux"
@@ -33,6 +35,9 @@ func ReadProbe(ctx context.Context, cfg hostnet.Config, tag string) Probe {
 	var p Probe
 	_, err := exec.LookPath("qemu-system-x86_64")
 	p.QEMU = err == nil
+	if p.QEMU {
+		p.QEMUVersion = readQEMUVersion(ctx)
+	}
 	_, err = exec.LookPath("qemu-img")
 	p.QEMUImg = err == nil
 	var st unix.Stat_t
@@ -62,6 +67,18 @@ func ReadProbe(ctx context.Context, cfg hostnet.Config, tag string) Probe {
 		p.OtherProfileUnit = other
 	}
 	return p
+}
+
+// readQEMUVersion runs qemu-system-x86_64 --version; "" when it fails.
+func readQEMUVersion(ctx context.Context) string {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "qemu-system-x86_64", "--version").Output()
+	if err != nil {
+		return ""
+	}
+	v, _ := qemu.ParseVersion(string(out))
+	return v
 }
 
 func randHex() string {

@@ -8,6 +8,7 @@ import (
 	"net/netip"
 
 	"github.com/webcodingcat/hlab/internal/hostnet"
+	"github.com/webcodingcat/hlab/internal/platform/qemu"
 )
 
 // Feature is what is known about a kernel feature.
@@ -28,8 +29,9 @@ type Overlap struct {
 
 // Probe is what ReadProbe found on the host.
 type Probe struct {
-	QEMU, QEMUImg    bool // found on PATH
-	Tun              bool // /dev/net/tun is a character device
+	QEMU, QEMUImg    bool   // found on PATH
+	QEMUVersion      string // "" when QEMU is missing or its version is unreadable
+	Tun              bool   // /dev/net/tun is a character device
 	BridgeVLAN       Feature
 	NFTBridge        Feature
 	Overlaps         []Overlap // host addresses and routes inside the public range
@@ -45,6 +47,14 @@ func CheckProblems(cfg hostnet.Config, p Probe) []hostnet.Problem {
 	}
 	if !p.QEMU {
 		fatal(hostnet.ProblemQEMUMissing, "qemu-system-x86_64 is not installed; install the package qemu-system-x86")
+	}
+	if p.QEMU {
+		const need = "hlab needs QEMU " + qemu.MinVersion + " or newer"
+		if p.QEMUVersion == "" {
+			fatal(hostnet.ProblemQEMUTooOld, "could not read the version of qemu-system-x86_64; %s", need)
+		} else if !qemu.AtLeast(p.QEMUVersion, qemu.MinVersion) {
+			fatal(hostnet.ProblemQEMUTooOld, "QEMU %s is too old; %s", p.QEMUVersion, need)
+		}
 	}
 	if !p.QEMUImg {
 		fatal(hostnet.ProblemQEMUImgMissing, "qemu-img is not installed; install the package qemu-img")
