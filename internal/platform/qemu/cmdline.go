@@ -50,8 +50,8 @@ func page83(id int64) [16]byte {
 
 // CommandLine builds the QEMU arguments (without the binary) from d: -machine
 // <Machine>,accel=<Accel> -cpu <CPU> -nodefaults -display none -S, COM1 on a
-// null backend, no firmware drive (q35 without pflash boots QEMU's SeaBIOS), QMP over -object
-// monitor-qmp on <dir>/qmp.sock, root ports, virtio-scsi, devices of d,
+// null backend, no firmware drive (q35 without pflash boots QEMU's SeaBIOS), QMP over -mon
+// mode=control on <dir>/qmp.sock, root ports, virtio-scsi, devices of d,
 // -netdev user for UserNet, pid file.
 func CommandLine(d VMDef, dir string, vhost bool) []string {
 	a := []string{
@@ -67,7 +67,9 @@ func CommandLine(d VMDef, dir string, vhost bool) []string {
 		"-serial", "null",
 		"-pidfile", filepath.Join(dir, "qemu.pid"),
 		"-chardev", "socket,id=qmp0,path=" + filepath.Join(dir, "qmp.sock") + ",server=on,wait=off",
-		"-object", "monitor-qmp,id=mon0,chardev=qmp0",
+		// -mon rather than -object monitor-qmp: the object type is new in
+		// QEMU 11, -mon works on every supported version (>= MinVersion).
+		"-mon", "chardev=qmp0,mode=control",
 	}
 	for i := 1; i <= rootPorts; i++ {
 		p := fmt.Sprintf("pcie-root-port,id=rp%d,chassis=%d,slot=%d,bus=pcie.0,addr=0x10.%d", i, i+1, i+1, i-1)
