@@ -674,15 +674,15 @@ What the target vision in IDEA.md will need, not built yet.
 | LCLI-02 | 38 | x |
 | DOC-09 | all |  |
 | DOC-10 | 38 | x |
-| DEB-01 | 39 |  |
+| DEB-01 | 39 | x |
 | DEB-02 | 40 |  |
-| DEB-03 | 39 |  |
-| DEB-04 | 39 |  |
-| DEB-05 | 39 |  |
-| DEB-06 | 39 |  |
+| DEB-03 | 39 | x |
+| DEB-04 | 39 | x |
+| DEB-05 | 39 | x |
+| DEB-06 | 39 | x |
 | DEB-07 | 40 |  |
-| DEB-08 | 39 |  |
-| DEB-09 | 39 |  |
+| DEB-08 | 39 | x |
+| DEB-09 | 39 | x |
 | DEB-10 | 40 |  |
 | DUI-01 | 41 |  |
 | DUI-02 | 41 |  |
@@ -691,5 +691,5 @@ What the target vision in IDEA.md will need, not built yet.
 | DUI-05 | 41 |  |
 | DOC-11 | 41 |  |
 | DOC-12 | 41 |  |
-| DEB-11 | 39 |  |
+| DEB-11 | 39 | x |
 | DOC-13 | 41 |  |

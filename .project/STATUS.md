@@ -7,12 +7,12 @@ STATUS: IN_PROGRESS
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
 - Milestone: 2
-- Phase: F2 done and merged into `wcc/milestone-2` (2026-12-17); milestone 2 built and tagged `wcc-milestone-2` again. Full Linux `task e2e` on 5db422b: all green except CLI-02/load_balancers and the package rows, both fixed in the tests (E130, E131) and green on rerun
+- Phase: 39 done and merged into `wcc/milestone-2` (2026-12-19); Linux e2e (test/e2e and test/archpkg) on cd3c1fd: 273 PASS, 0 failures; TestDebPackage green on both images. The cloud now uses machine `pc-q35-9.0` and QMP via `-mon`, so it starts on QEMU 10.x; the CI `deb` job runs for the first time with this push
 - Windows (2026-12-18): PLAT-02 fits after F2; full `task e2e` on ecf8fd4: 249 PASS, 0 failures, 0 skips (87 min)
 - Base branch: wcc/milestone-2
-- Last done: F2 `hlab cloud start` now shows each step of the start, with download progress, until the cloud runs, and tells a user outside the group hlab how to join it; the console window has a "Paste text" button that types the clipboard correctly whatever the host keyboard layout, the tray windows carry the HLab icon on Plasma under Wayland, and README and developer guide describe Windows and Linux as built.
+- Last done: 39 hlab now comes as a .deb for Debian 13 and Ubuntu 26.04: `task package` builds it in a podman container and CI builds and releases it; `apt install` brings all dependencies, creates the group hlab and says how to join, an upgrade keeps settings and state, `apt remove` keeps only the user data, `apt purge` deletes it, and the trust switch uses the system trust store there; the cloud now also starts on QEMU 10.x.
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: milestone 2 is extended to the Debian family (phases 39 to 41, approved by the user on 2026-12-18, feasibility E132 to E136); before phase 39 the user installs podman on the development machine
+- Next: 40 The cloud on Debian and Ubuntu
 
 ## Open manual checks
 

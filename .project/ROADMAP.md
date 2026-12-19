@@ -23,20 +23,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] B5 Backlog
 - [x] F1 Feedback fixes
 - [x] F2 Feedback fixes (LIFE-11, UI-19)
-- [ ] 39 Package for Debian and Ubuntu. Requirements: DEB-01, DEB-03,
-      DEB-04, DEB-05, DEB-06, DEB-08, DEB-09, DEB-11. Depends on: 37.
-      Success criteria:
-      1. `task package` also builds one `.deb` file, and the hosted CI
-         builds it on every push and attaches it to a release.
-      2. `apt install ./<file>` on a fresh Debian 13 and a fresh Ubuntu
-         26.04 installs hlab with everything it needs, creates the group
-         `hlab` and prints how to join it; where a component is too old
-         `apt` refuses and names it.
-      3. A newer `.deb` over an older one keeps settings and state.
-      4. `apt remove` leaves only the user data, `apt purge` only the
-         group `hlab`.
-      5. The trust switch adds the hlab CA to the system's trust store on
-         both systems and removes it again.
+- [x] 39 Package for Debian and Ubuntu (DEB-01, DEB-03, DEB-04, DEB-05, DEB-06, DEB-08, DEB-09, DEB-11)
 - [ ] 40 The cloud on Debian and Ubuntu. Requirements: DEB-02, DEB-07,
       DEB-10. Depends on: 39.
       Success criteria:
