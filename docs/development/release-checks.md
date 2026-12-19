@@ -2,8 +2,9 @@
 
 Before a milestone is released, HLab is checked on Windows machines that
 look like a user's: a fresh Windows 11 Pro without the history of the
-development machine, and a fresh CachyOS for the Linux package. Three
-Hyper-V VMs on the Windows machine serve for this. Each has nested
+development machine, and a fresh CachyOS for the Linux package. Seven
+Hyper-V VMs on the Windows machine serve for this: two with Windows, one
+with CachyOS and four with Debian-family desktops. Each has nested
 virtualization on, so HLab can run its own VMs inside it. This guide says
 how to set up the two Windows VMs with the repository's scripts, how to
 set up the Linux VM and the four Debian-family VMs by hand, and what
@@ -742,7 +743,7 @@ it. In a terminal in the VM:
 | Session type | `echo $XDG_SESSION_TYPE` | `wayland` | The tray, window and console check cannot be done; note it in the result and skip it. |
 | KVM | `ls -l /dev/kvm` and `lscpu \| grep -i virtualization` | the device exists; `lscpu` names `VT-x` or `AMD-V` | The VM settings are wrong: shut down, check `ExposeVirtualizationExtensions` and the configuration version, start again. |
 | Firewall | `sudo ufw status` | `inactive`, or a rule that allows `22/tcp` | `sudo ufw allow ssh` |
-| SSH server | `systemctl status ssh` | `active (running)` | `sudo apt install openssh-server`, the one extra package, to copy the file in with `scp`; install it before the checkpoint. |
+| SSH server | `systemctl status sshd` | `active (running)` | `sudo systemctl enable --now sshd` |
 | Reach | `ip -4 a` in the test VM; `ping <address>` from the development machine | replies | The two VMs are not on one switch or the firewall blocks them; fix before going on. |
 
 `Copy-VMFile` is not used for this VM: the guest has no service for it
@@ -918,7 +919,7 @@ New-VM -Name $Name -Generation 2 -MemoryStartupBytes $RAM `
        -SwitchName 'Default Switch'
 Set-VM -Name $Name -StaticMemory -AutomaticCheckpointsEnabled $false
 Set-VMProcessor -VMName $Name -Count 4 -ExposeVirtualizationExtensions $true
-Set-VMFirmware -VMName $Name -EnableSecureBoot On -SecureBootTemplate MicrosoftUEFICertificateAuthority
+Set-VMFirmware -VMName $Name -EnableSecureBoot Off
 $dvd = Add-VMDvdDrive -VMName $Name -Path $Iso -Passthru
 Set-VMFirmware -VMName $Name -FirstBootDevice $dvd
 
@@ -928,9 +929,7 @@ vmconnect localhost $Name
 
 The memory, disk and nested virtualization are the same as for the
 [Linux test VM](#create-the-vm) (the same note on the VM configuration
-version applies). If an installer does not boot with Secure Boot on, turn
-it off with `Set-VMFirmware -VMName $Name -EnableSecureBoot Off` and note
-it. Install with the installer's defaults: the desktop named above, the
+version applies). Secure Boot is off, as for the Linux test VM. Install with the installer's defaults: the desktop named above, the
 default bootloader, internet access during the installation, and a user
 of your choice (the first user may use `sudo`). Do not add `curl` or other
 tools on your own. When it is done, restart, remove the ISO
@@ -946,7 +945,7 @@ In a terminal in the VM, for each of the four:
 |---|---|---|---|
 | KVM | `ls -l /dev/kvm` and `lscpu \| grep -i virtualization` | the device exists; `lscpu` names `VT-x` or `AMD-V` | Shut down, check `ExposeVirtualizationExtensions` and the configuration version, start again. |
 | Reach | `ip -4 a` in the test VM; `ping <address>` from the development machine | replies | The VM is not on the switch of the development machine; fix before going on. |
-| SSH server | `systemctl status ssh` | `active (running)` | `sudo apt install openssh-server`, once, as a way to copy the package; this is the only extra package, and the checkpoint is taken after it. If you do not want it, move the file in over a shared folder or `Copy-VMFile` is not available either: use a USB-style VHD or a download from a web server on the development machine (`python3 -m http.server`) and `wget`. |
+| SSH server | `systemctl status ssh` | `active (running)` | `sudo apt install openssh-server`, the one extra package, to copy the file in with `scp`; install it before the checkpoint. Without it, serve the folder on the development machine with `python3 -m http.server` and fetch the file with `wget`. |
 
 Shut the VM down (`Stop-VM`, never `Save-VM`) and take the checkpoint:
 
@@ -1098,16 +1097,19 @@ for it alone; the other VMs need no repeat for it.
 - Steps:
   1. `sudo apt remove hlab`
   2. Read the text it prints at the end.
-  3. Run the printed `sudo rm -rf` command as your own user.
-  4. `sudo find / -xdev -iname '*hlab*' -not -path '/proc/*' 2>/dev/null`
+  3. `ls /etc/needrestart/conf.d/hlab.conf` and `ls /etc/hlab /var/lib/hlab`
+  4. `sudo apt purge hlab`
+  5. `sudo find / -xdev -iname '*hlab*' -not -path '/proc/*' 2>/dev/null`
      and `getent group hlab`
-  5. `find ~ -iname '*hlab*'` and `ip -br a`
+  6. `find ~ -iname '*hlab*'` and `ip -br a`
 - Expected: the removal stops the cloud and deletes its VMs and bridge
-  before it removes the files, and prints how to delete the kept
-  settings, state and logs with one `sudo rm -rf` command. After that
-  command the first `find` lists nothing, the one in the home folder only
-  the copied `.deb`, no network interface of HLab is left, and only the
-  group `hlab` stays.
+  before it removes the files, and the text says that `sudo apt purge
+  hlab` deletes the kept settings, state and logs. After `apt remove` the
+  configuration file `/etc/needrestart/conf.d/hlab.conf` and the kept
+  settings, state and logs are still there. After the purge the first
+  `find` lists nothing, the one in the home folder only the copied
+  `.deb`, no network interface of HLab is left, and only the group `hlab`
+  stays.
 
 ## Reading the documentation
 
