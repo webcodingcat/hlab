@@ -78,8 +78,8 @@ func TestQEMU(t *testing.T) {
 					t.Fatalf("-machine given %d times; want once", len(m))
 				}
 				typ, kv := props(m[0])
-				if typ != "pc-q35-11.1" || kv["accel"] != tc.accel {
-					t.Errorf("-machine %q; want pc-q35-11.1,accel=%s", m[0], tc.accel)
+				if typ != "pc-q35-9.0" || kv["accel"] != tc.accel {
+					t.Errorf("-machine %q; want pc-q35-9.0,accel=%s", m[0], tc.accel)
 				}
 				c := values(args, "-cpu")
 				if len(c) != 1 {
@@ -97,15 +97,15 @@ func TestQEMU(t *testing.T) {
 					t.Errorf("-display %q; want none", disp)
 				}
 
-				// QMP: -object monitor-qmp on <dir>/qmp.sock (through its chardev).
+				// QMP: a control monitor on <dir>/qmp.sock (through its chardev).
 				qmp := false
-				for _, o := range values(args, "-object") {
-					if typ, _ := props(o); typ == "monitor-qmp" {
+				for _, o := range values(args, "-mon") {
+					if _, kv := props("," + o); kv["mode"] == "control" {
 						qmp = true
 					}
 				}
 				if !qmp {
-					t.Errorf("no -object monitor-qmp")
+					t.Errorf("no -mon mode=control")
 				}
 				sock := filepath.Join(dir, "qmp.sock")
 				if !strings.Contains(strings.Join(args, " "), "path="+sock) {

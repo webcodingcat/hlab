@@ -27,5 +27,5 @@ run_as_builder() { runuser -u builder -- env \
   "$@"; }
 
 cd "$workspace"
-run_as_builder task package "VERSION=$version"
+run_as_builder task package:arch "VERSION=$version"
 ls -l bin/hlab-*.pkg.tar.zst

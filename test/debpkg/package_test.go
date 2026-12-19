@@ -50,7 +50,7 @@ func testDEB01(t *testing.T, get func(t *testing.T) *vm) {
 		t.Errorf("dpkg-query hlab = %q, want %q", got, want)
 	}
 	// No installed package, hlab included, lacks a dependency.
-	if r, err := v.Run(userSudo, cmdTimeout, "apt-get check"); err != nil || r.ExitCode != 0 {
+	if r, err := v.Run(userSudo, cmdTimeout, "sudo apt-get check"); err != nil || r.ExitCode != 0 {
 		t.Errorf("dependencies are missing: %v\n%s", err, r)
 	}
 

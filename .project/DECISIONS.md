@@ -29,6 +29,23 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-19 Linux: QEMU machine layout
+
+- Type: decision
+- Phase: phase 39
+- What: new QEMU VMs use machine `pc-q35-9.0` (the type of the minimum QEMU 9.0; existing VMs keep the type in their `vm.json`), 8 PCIe root ports (the last kept for the rescue disk of phase 33), and `vm.json` written atomically.
+- Why: QEMU 10.0 (Debian 13) and 10.2 (Ubuntu 26.04) reject `pc-q35-11.1`; a fixed layout keeps hot plug and rescue predictable (E67).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: QEMU machine layout
+
+## 2026-12-19 Linux: QMP through `-mon`
+
+- Type: decision
+- Phase: phase 39
+- What: QEMU gets its QMP monitor through `-chardev socket,...,server=on,wait=off` plus `-mon chardev=qmp0,mode=control` instead of `-object monitor-qmp`.
+- Why: `-object monitor-qmp` exists only from QEMU 11, the minimum is 9.0; QEMU 11.1 logs `-mon` as deprecated.
+- Cost of change: low
+
 ## 2026-12-18 needrestart file in the `.deb`
 
 - Type: decision
@@ -983,14 +1000,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 32
 - What: The bridge nftables table, the netlink calls and the resolver calls go through small interfaces (`qemu.NFT`, `hostnet/linux.NetOps`, `Resolver`) so unit tests prove hlab touches only its own table and Down works without a state file.
 - Why: A normal user cannot list nftables rules, so the end-to-end tests cannot see them.
-- Cost of change: low
-
-## 2026-12-15 Linux: QEMU machine layout
-
-- Type: decision
-- Phase: phase 32
-- What: QEMU VMs use machine `pc-q35-11.1`, 8 PCIe root ports (the last kept for the rescue disk of phase 33), and `vm.json` written atomically.
-- Why: E67 lists the machine types; a fixed layout keeps hot plug and rescue predictable.
 - Cost of change: low
 
 ## 2026-12-15 Linux: which platform methods refuse in phase 32
