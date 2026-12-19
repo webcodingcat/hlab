@@ -70,10 +70,11 @@ HLab runs on Windows or on Linux; you need one of the two.
 - `/dev/kvm` should be usable; without it the servers run in slow
   emulation.
 - A desktop that shows tray icons for the tray program. Checked: Arch
-  and CachyOS with KDE Plasma (Wayland), Debian 13 with Xfce, Ubuntu 26.04
-  with GNOME, Kubuntu 26.04 with KDE Plasma and Linux Mint 27 with
-  Cinnamon. On a desktop without tray icons the tray program still works
-  through its window (see [The tray program](#the-tray-program)).
+  and CachyOS with KDE Plasma (Wayland). Made for, but not yet checked:
+  Debian 13 with Xfce, Ubuntu 26.04 with GNOME, Kubuntu 26.04 with KDE
+  Plasma and Linux Mint with Cinnamon. On a desktop without tray icons the
+  tray program still works through its window (see
+  [The tray program](#the-tray-program)).
 
 | Component | Needed | Checked with |
 | --- | --- | --- |
@@ -342,13 +343,13 @@ the window of the tray that already runs. The tray program does not start
 with Windows.
 
 On Linux the tray program is `hlab-tray`; it does not start with the
-machine either. It is checked on the desktops listed under
+machine either. It is checked on KDE Plasma; the other desktops are listed under
 [Prerequisites](#prerequisites). Start it from
 the menu entry "HLab" of the package, or run `hlab-tray` in a terminal
 (the program built from a working copy has no menu entry); the icon appears in the system tray
 with the same tooltip and menu. The window opens with the same content as
 on Windows, but the desktop places it. A second start shows the window of the tray that already runs. On GNOME a single click on the
-icon opens its menu; choose **Open HLab** there (a double click opens the window).
+icon is expected to open its menu; choose **Open HLab** there (a double click opens the window).
 The
 tray reads and writes the settings and the custom catalog files in
 `/etc/hlab` (`/etc/hlab-dev` for a development build) and reads the logs, so
