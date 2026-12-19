@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/webcodingcat/hlab/internal/platform"
+	"github.com/webcodingcat/hlab/internal/platform/qemu/qmp"
 )
 
 func perr(kind platform.ErrorKind, op string, err error) error {
@@ -141,6 +142,10 @@ func (p *Platform) VMs(ctx context.Context, prefix string) ([]string, error) {
 	return out, nil
 }
 
+// stateEndTimeout is how long State waits for a process whose QMP
+// connection has closed to end.
+const stateEndTimeout = 10 * time.Second
+
 // State is Off without a running process, else from query-status.
 func (p *Platform) State(ctx context.Context, name string) (platform.VMState, error) {
 	if _, err := p.readDef("State", name); err != nil {
@@ -155,8 +160,19 @@ func (p *Platform) State(ctx context.Context, name string) (platform.VMState, er
 	}
 	st, err := queryStatus(ctx, r)
 	if err != nil {
+		if errors.Is(err, qmp.ErrClosed) {
+			// QEMU closes QMP a moment before the process is gone.
+			select {
+			case <-r.done:
+			case <-time.After(stateEndTimeout):
+			case <-ctx.Done():
+			}
+		}
 		select {
 		case <-r.done:
+			if hasSavedState(p.vmDir(name)) {
+				return platform.StateSaved, nil
+			}
 			return platform.StateOff, nil
 		default:
 		}

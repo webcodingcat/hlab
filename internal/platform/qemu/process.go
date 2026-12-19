@@ -20,7 +20,16 @@ import (
 func (p *Platform) running(name string) *vmRun {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.run[name]
+	r := p.run[name]
+	if r == nil {
+		return nil
+	}
+	select {
+	case <-r.done:
+		return nil
+	default:
+	}
+	return r
 }
 
 // recordedTAPs are the TAP names recorded in the vm.json of every VM.
