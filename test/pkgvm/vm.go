@@ -22,9 +22,9 @@ import (
 
 // The VM (E109 to E113, E141).
 const (
-	overlaySize = "20G"
-	defaultCPUs = 4
-	vmMAC       = "52:54:00:4c:50:4b"
+	defaultDiskSize = "20G"
+	defaultCPUs     = 4
+	vmMAC           = "52:54:00:4c:50:4b"
 )
 
 // readyMarker is what cloud-init's runcmd writes to the serial console when
@@ -39,7 +39,8 @@ type Config struct {
 	Image     Image
 	Dir       string // the VM's own folder: key, seed, overlay, logs
 	MemoryMiB int
-	CPUs      int // 0 is 4
+	CPUs      int    // 0 is 4
+	DiskSize  string // size of the overlay, qemu-img syntax; "" is "20G"
 }
 
 // VM is a booted package test VM. Its methods may be used from parallel
@@ -51,8 +52,10 @@ type VM struct {
 	key    string
 	serial string
 
-	mu      sync.Mutex
-	running bool // the cloud was seen running at least once
+	mu       sync.Mutex
+	running  bool              // the cloud was seen running at least once
+	forwards map[int]*exec.Cmd // open tunnels of Forward by id; Kill ends them
+	nextFwd  int
 }
 
 // Boot starts a VM on an overlay of the cached image with a cidata seed and
@@ -62,6 +65,9 @@ type VM struct {
 func Boot(cfg Config) (*VM, error) {
 	if cfg.CPUs == 0 {
 		cfg.CPUs = defaultCPUs
+	}
+	if cfg.DiskSize == "" {
+		cfg.DiskSize = defaultDiskSize
 	}
 	if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
 		return nil, err
@@ -92,7 +98,7 @@ func Boot(cfg Config) (*VM, error) {
 		return nil, err
 	}
 	overlay := filepath.Join(cfg.Dir, "overlay.qcow2")
-	if r, err := Command("", CmdTimeout, "qemu-img", "create", "-q", "-f", "qcow2", "-b", image, "-F", "qcow2", overlay, overlaySize); err != nil {
+	if r, err := Command("", CmdTimeout, "qemu-img", "create", "-q", "-f", "qcow2", "-b", image, "-F", "qcow2", overlay, cfg.DiskSize); err != nil {
 		return nil, fmt.Errorf("qemu-img create: %v\n%s", err, r)
 	}
 	v.port, err = freePort()
@@ -188,11 +194,74 @@ func (v *VM) SerialTail() string {
 	return string(b)
 }
 
-// Kill ends the VM; the overlay goes with its folder.
+// Kill ends the VM and the tunnels of Forward; the overlay goes with its
+// folder.
 func (v *VM) Kill() {
+	v.mu.Lock()
+	fwds := v.forwards
+	v.forwards = nil
+	v.mu.Unlock()
+	for _, c := range fwds {
+		_ = c.Process.Kill()
+	}
 	if v.proc != nil && v.proc.Process != nil {
 		_ = v.proc.Process.Kill()
 	}
+}
+
+// Forward starts `ssh -N -L 127.0.0.1:<free port>:<remoteHost>:<remotePort>`
+// into the VM as UserMember with the VM's SSH options and
+// ExitOnForwardFailure; addr is "127.0.0.1:<port>", stop ends the tunnel
+// (Kill also ends it). The caller waits for its first request with a
+// deadline (E152).
+func (v *VM) Forward(remoteHost string, remotePort int) (addr string, stop func(), err error) {
+	port, err := freePort()
+	if err != nil {
+		return "", nil, err
+	}
+	addr = fmt.Sprintf("127.0.0.1:%d", port)
+	args := append(v.sshOptions(),
+		"-N", "-o", "ExitOnForwardFailure=yes",
+		"-L", fmt.Sprintf("%s:%s:%d", addr, remoteHost, remotePort),
+		"-p", fmt.Sprint(v.port), UserMember+"@127.0.0.1")
+	c := exec.Command("ssh", args...)
+	logPath := filepath.Join(v.Dir, fmt.Sprintf("forward-%d.log", port))
+	logFile, err := os.Create(logPath)
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { _ = logFile.Close() }()
+	c.Stdout = logFile
+	c.Stderr = logFile
+	// The tunnel dies with the test binary, also when a timeout panics.
+	c.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	if err := c.Start(); err != nil {
+		return "", nil, fmt.Errorf("ssh -L %s: %w", addr, err)
+	}
+	done := make(chan struct{})
+	go func() {
+		_ = c.Wait()
+		close(done)
+	}()
+	v.mu.Lock()
+	if v.forwards == nil {
+		v.forwards = map[int]*exec.Cmd{}
+	}
+	id := v.nextFwd
+	v.nextFwd++
+	v.forwards[id] = c
+	v.mu.Unlock()
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			v.mu.Lock()
+			delete(v.forwards, id)
+			v.mu.Unlock()
+			_ = c.Process.Kill()
+			<-done
+		})
+	}
+	return addr, stop, nil
 }
 
 func freePort() (int, error) {

@@ -13,11 +13,12 @@ import (
 // present is a probe of a host that has every prerequisite.
 func present() hlinux.Probe {
 	return hlinux.Probe{
-		QEMU:       true,
-		QEMUImg:    true,
-		Tun:        true,
-		BridgeVLAN: hlinux.FeaturePresent,
-		NFTBridge:  hlinux.FeaturePresent,
+		QEMU:        true,
+		QEMUVersion: "11.1.4",
+		QEMUImg:     true,
+		Tun:         true,
+		BridgeVLAN:  hlinux.FeaturePresent,
+		NFTBridge:   hlinux.FeaturePresent,
 	}
 }
 
@@ -61,32 +62,65 @@ func TestCheck(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				p := present()
 				tc.probe(&p)
-				var fatal []hostnet.Problem
-				for _, pr := range hlinux.CheckProblems(config(), p) {
-					if pr.Fatal {
-						fatal = append(fatal, pr)
-					}
-				}
-				if len(fatal) != len(tc.want) {
-					t.Fatalf("fatal problems = %+v, want %d: %+v", fatal, len(tc.want), tc.want)
-				}
-				used := make([]bool, len(fatal))
-				for _, w := range tc.want {
-					found := false
-					for i, pr := range fatal {
-						if used[i] || pr.Code != w.code || !containsAll(pr.Message, w.words) {
-							continue
-						}
-						used[i], found = true, true
-						break
-					}
-					if !found {
-						t.Errorf("no fatal problem %s naming %q in %+v", w.code, w.words, fatal)
-					}
-				}
+				checkFatal(t, hlinux.CheckProblems(config(), p), tc.want)
 			})
 		}
 	})
+
+	t.Run("DEB_07", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			probe func(p *hlinux.Probe)
+			want  []wantProblem
+		}{
+			{"8.2.2 too old", func(p *hlinux.Probe) { p.QEMUVersion = "8.2.2" },
+				[]wantProblem{{hostnet.ProblemQEMUTooOld, []string{"8.2.2", "9.0"}}}},
+			{"version unreadable", func(p *hlinux.Probe) { p.QEMUVersion = "" },
+				[]wantProblem{{hostnet.ProblemQEMUTooOld, []string{"9.0"}}}},
+			{"9.0.0", func(p *hlinux.Probe) { p.QEMUVersion = "9.0.0" }, nil},
+			{"10.0.2", func(p *hlinux.Probe) { p.QEMUVersion = "10.0.2" }, nil},
+			{"qemu missing", func(p *hlinux.Probe) {
+				p.QEMU = false
+				p.QEMUVersion = ""
+			}, []wantProblem{{hostnet.ProblemQEMUMissing, []string{"qemu-system-x86_64"}}}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				p := present()
+				tc.probe(&p)
+				checkFatal(t, hlinux.CheckProblems(config(), p), tc.want)
+			})
+		}
+	})
+}
+
+// checkFatal checks that the fatal problems among got are exactly want,
+// each matched by its code and the words of its message.
+func checkFatal(t *testing.T, got []hostnet.Problem, want []wantProblem) {
+	t.Helper()
+	var fatal []hostnet.Problem
+	for _, pr := range got {
+		if pr.Fatal {
+			fatal = append(fatal, pr)
+		}
+	}
+	if len(fatal) != len(want) {
+		t.Fatalf("fatal problems = %+v, want %d: %+v", fatal, len(want), want)
+	}
+	used := make([]bool, len(fatal))
+	for _, w := range want {
+		found := false
+		for i, pr := range fatal {
+			if used[i] || pr.Code != w.code || !containsAll(pr.Message, w.words) {
+				continue
+			}
+			used[i], found = true, true
+			break
+		}
+		if !found {
+			t.Errorf("no fatal problem %s naming %q in %+v", w.code, w.words, fatal)
+		}
+	}
 }
 
 func containsAll(s string, words []string) bool {
