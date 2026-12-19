@@ -41,7 +41,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 40
-- What: DEB-02 creates token, key, a `cpx02` server from `debian-13`, zone `deb02.example` and record `deb02` from the outer host through `ssh -L` to `api.hetzner.internal` (`pkgvm.VM.Forward`), reaches the server as `deb02.deb02.example` within 8 minutes, and deletes server and zone before the stop; the package VMs boot with an 80G overlay (`pkgvm.Config.DiskSize`) and the `test/debpkg` timeout grows by the measured DEB-02 length.
+- What: DEB-02 creates token, key, a `cpx02` server from `debian-13`, zone `deb02.test` and record `deb02` from the outer host through `ssh -L` to `api.hetzner.internal` (`pkgvm.VM.Forward`), reaches the server as `deb02.deb02.test` within 8 minutes, and deletes server and zone before the stop; the package VMs boot with an 80G overlay (`pkgvm.Config.DiskSize`) and the `test/debpkg` timeout grows by the measured DEB-02 length.
 - Why: the server needs more disk than the 20G overlay under the default reserve (E150), the server reuses the appliance image (E151), and the tunnel works on both images (E152).
 - Cost of change: low
 

@@ -240,7 +240,7 @@ const (
 // the server's A record.
 const (
 	deb02Name = "deb02"
-	deb02Zone = "deb02.example"
+	deb02Zone = "deb02.test"
 )
 
 // testDEB02: on the installed package a member starts the cloud, a cpx02
