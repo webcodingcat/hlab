@@ -1606,7 +1606,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   host|max -display none -S`, legacy BIOS (QEMU's own SeaBIOS, no
   pflash drives and no firmware files of hlab's own), one
   `virtio-scsi-pci` controller, QMP on a Unix socket in the VM's
-  folder (`-object monitor-qmp`, since `-mon` is deprecated), VNC on a
+  folder (`-chardev socket` plus `-mon mode=control`, which every QEMU
+  from 9.0 accepts; `-object monitor-qmp` exists only from QEMU 11), VNC on a
   Unix socket there (`vnc.sock`, `password=on`), std `VGA` at `pcie.0`
   `addr=0x1` and `qemu-xhci` at `0x2` with a `usb-tablet` (these two PCI
   addresses are reserved; root ports start at `0x10`). hlabd starts the
