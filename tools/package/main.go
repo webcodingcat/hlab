@@ -47,9 +47,13 @@ func run(version, format string, here bool, out string) error {
 	if format != "arch" && format != "deb" {
 		return fmt.Errorf("format %q is not arch or deb", format)
 	}
+	containerArch := false
 	if format == "arch" {
 		if _, err := exec.LookPath("makepkg"); err != nil {
-			return errors.New("makepkg not found on PATH; build the package on Arch Linux")
+			if _, perr := exec.LookPath("podman"); perr != nil {
+				return errors.New("neither makepkg nor podman found on PATH; build the package on Arch Linux or install podman")
+			}
+			containerArch = true
 		}
 	}
 	root, err := os.Getwd()
@@ -61,6 +65,9 @@ func run(version, format string, here bool, out string) error {
 	}
 	if out, err = filepath.Abs(out); err != nil {
 		return err
+	}
+	if containerArch && !here {
+		return buildArchInContainer(root, version, out)
 	}
 	if format == "deb" && !here {
 		return buildDebInContainer(root, version, out)

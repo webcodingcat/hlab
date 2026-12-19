@@ -52,6 +52,7 @@ const (
 	// Linux host prerequisites.
 	ProblemQEMUMissing          = "qemu_missing"           // fatal
 	ProblemQEMUImgMissing       = "qemu_img_missing"       // fatal
+	ProblemQEMUTooOld           = "qemu_too_old"           // fatal, QEMU below qemu.MinVersion or its version unreadable
 	ProblemKernelFeatureMissing = "kernel_feature_missing" // fatal, one per feature
 	ProblemFirewallBlocks       = "firewall_blocks"        // fatal, found by Up: the TCP probe through the bridge failed
 )

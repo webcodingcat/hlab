@@ -3288,3 +3288,57 @@ Repeat: a package whose scripts echo a marker to stdout and stderr, capture both
 - Status: valid
 
 Repeat: create a test CA and server certificate with openssl, place, update, verify, delete, `--fresh`, verify again.
+
+## E147 `scripts/dev-setup.sh` runs unchanged as root on Ubuntu 26.04
+
+- Result: refuted at the last step only; `groupadd --system`, the unit, the profile folders, `systemd-tmpfiles --create` (`/run/hlab-dev` 0750, `mnt` 0770, root:hlab-dev) and the polkit rule under polkitd 127 work (a member may start `hlabd-dev.service`, not other units), but `visudo -cf` is sudo-rs's visudo 0.2.13 and rejects the sudoers file with "wildcards are not allowed in command arguments", so the script exits 1 half done
+- Checked on: 2026-12-19, fresh Ubuntu 26.04.1 cloud image booted with `test/pkgvm.Boot` (4 GiB, 4 CPUs, user-level QEMU) on the CachyOS development VM
+- By: experiment
+- Status: valid
+
+Repeat: copy the repository into the VM, run `sudo scripts/dev-setup.sh`, then as a group member `systemctl start hlabd-dev.service` and `systemctl restart` of another unit.
+
+## E148 sudo-rs and sudoers rules for the CIFS mount of LHOST-10
+
+- Result: refuted for argument wildcards; sudo-rs rejects `/usr/bin/mount -t cifs * /run/hlab-dev/mnt/*`, prints the syntax error on every call and skips the line, so `sudo -n /usr/bin/mount -t cifs ...` is denied; classic sudo (still installed as `sudo.ws`) accepts it; a rule without arguments works in both but lets every member mount anything as root (a tmpfs over `/etc` succeeded); a root-owned wrapper `/usr/local/libexec/hlab-dev-mount` (`mount <opts> <unc> <name>` / `umount <name>`, names with `/` or a leading dot rejected) allowed without arguments works under both sudos, rejects `../../../etc`, and plain mount stays denied; `/usr/bin/mount` and `/usr/bin/umount` are the real paths (`/bin` is a symlink); the cloud image lacks cifs-utils; denial texts differ ("I'm sorry ..." vs "a password is required")
+- Checked on: 2026-12-19, as E147
+- By: experiment
+- Status: valid
+
+Repeat: install each sudoers variant into `/etc/sudoers.d`, call `sudo -n` as a member of `hlab-dev` with the LHOST-10 mount line, a path-traversal name and a plain mount.
+
+## E149 Rootless podman on Ubuntu 26.04 builds the Arch package keeping host ownership
+
+- Result: confirmed with a changed user namespace; podman 5.7.0 with plain `--userns=keep-id --user 0 --passwd=false` builds, but for a host user with uid other than 1000 the copy ends up owned by a subordinate uid (`git status`: dubious ownership), because `builder` in the image is uid 1000; `--userns=keep-id:uid=1000,gid=1000 --user 0 --passwd=false` keeps every file owned by the host user (uid 1001: rc 0 in 155 s, `git status` clean); a broken copy is repaired with `podman unshare chown -R 0:0 <dir>`; a long build over SSH needs `loginctl enable-linger`; `git describe` in a fresh clone gives `wcc-milestone-2`, so the version is passed explicitly
+- Checked on: 2026-12-19, as E147, users with uid 1000 and 1001
+- By: experiment
+- Status: valid
+
+Repeat: `apt install podman`, clone the repository as each user, run `podman run --rm <userns flags> -v <copy>:/w docker.io/library/archlinux:base-devel scripts/ci-arch-package.sh <v>`, check ownership and `git status`.
+
+## E150 A server boots inside the package test VMs
+
+- Result: confirmed with a bigger disk; in the Debian 13 and Ubuntu 26.04 package VMs (8 GiB, nested KVM) with the installed .deb, a `cpx02` (smallest x86 type, 1 vCPU, 1 GB) from `debian-13` in `fsn1` boots and answers SSH by IP and, after a zone with an A record exists, by name; with the 20G pkgvm overlay `POST /servers` returns 412 `resource_unavailable` (default `reserve_disk_gb` 50, only ~17 GB free), after `qemu-img resize overlay.qcow2 80G` and a reboot (cloud-init grows the root) it is accepted with all defaults; MemAvailable appliance only 6728/6614 MiB, with server 6309/6192 MiB (Debian/Ubuntu), appliance QEMU ~780 MB, server ~470 MB; first `hlab cloud start` 5 min 56 s / 5 min 5 s, SSH after server create 4 min 18 s / 2 min 43 s, so a deadline of at least 8 min; the hlabd journal holds only two lines
+- Checked on: 2026-12-19, both images one after the other, .deb from `go run ./tools/package -format deb` at 82ceb2f
+- By: experiment
+- Status: valid
+
+Repeat: a Go program importing `test/pkgvm` that follows the TestDebPackage steps, resizes the overlay, starts the cloud as a group member and creates key, server, zone and record through the API.
+
+## E151 A server reuses the appliance's debian-13 image
+
+- Result: confirmed; the first cloud start writes `/var/lib/hlab/data/images/debian-13.qcow2` (1.12 GB, download ~70 s, the rest of the ~5 min is the appliance's first boot); a server gets a 197 KB overlay on it, the base file's mtime does not change, no second download
+- Checked on: 2026-12-19, as E150
+- By: experiment
+- Status: valid
+
+Repeat: list the images folder and mtimes before and after creating a server.
+
+## E152 The cloud API of a package test VM is reachable from the outer host through `ssh -L`
+
+- Result: confirmed on both images; `ssh -N -i <vm dir>/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ExitOnForwardFailure=yes -p <port> -L 127.0.0.1:<local>:api.hetzner.internal:80 u@127.0.0.1` lets Go's `net/http` on the host call `GET /server_types`, `POST /ssh_keys`, `/servers`, `/zones` and `GET /servers/<id>` with the project token; the VM resolves the name through systemd-resolved (198.19.0.1, link `hlab-host`); the Host header does not matter; `pkgvm.VM` does not export its SSH port or key path; curl is present in both fresh images (8.14.1 on Debian 13, 8.18.0 on Ubuntu 26.04.1)
+- Checked on: 2026-12-19, as E150
+- By: experiment
+- Status: valid
+
+Repeat: start the tunnel against a running package VM with the cloud started, send the API calls from a Go program on the host.

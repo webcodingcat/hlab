@@ -29,6 +29,47 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-19 Linux: QEMU minimum refused at cloud start
+
+- Type: decision
+- Phase: phase 40
+- What: the start check refuses a QEMU older than `qemu.MinVersion` and one whose version cannot be read with the new fatal problem code `qemu_too_old`, naming the version found and 9.0; `ParseVersion` and `AtLeast` sit next to `MinVersion` in platform/qemu.
+- Why: DEB-07; an unreadable version cannot be shown to be enough, and hostnet/linux already imports platform/qemu.
+- Cost of change: low
+
+## 2026-12-19 Linux: DEB-02 test drives the cloud through an ssh tunnel
+
+- Type: decision
+- Phase: phase 40
+- What: DEB-02 creates token, key, a `cpx02` server from `debian-13`, zone `deb02.test` and record `deb02` from the outer host through `ssh -L` to `api.hetzner.internal` (`pkgvm.VM.Forward`), reaches the server as `deb02.deb02.test` within 8 minutes, and deletes server and zone before the stop; the package VMs boot with an 80G overlay (`pkgvm.Config.DiskSize`) and the `test/debpkg` timeout stays 90m (full run 21 min with both images in parallel, about 43 min when the host runs them one after another).
+- Why: the server needs more disk than the 20G overlay under the default reserve (E150), the server reuses the appliance image (E151), and the tunnel works on both images (E152).
+- Cost of change: low
+
+## 2026-12-19 Linux: LHOST-10 mounts through the dev mount wrapper
+
+- Type: decision
+- Phase: phase 40
+- What: dev-setup.sh installs a root-owned wrapper `/usr/local/libexec/hlab-dev-mount` that mounts only `-t cifs` below `/run/hlab-dev/mnt` (names with `/` or a leading dot refused), sudoers allows it without arguments, `--remove` deletes it; LHOST-10 uses the wrapper when it exists and otherwise the old `sudo -n /usr/bin/mount -t cifs -o credentials=<file>,uid=,gid= //<server>/<share> /run/hlab-dev/mnt/<dir>`, and first fails with "reboot after the kernel update" when the running kernel cannot load cifs.
+- Why: sudo-rs on Ubuntu 26.04 rejects argument wildcards in sudoers (E147, E148), and a kernel updated without reboot has no cifs module (E101).
+- Cost of change: low
+- Replaces: 2026-12-16 Linux: LHOST-10 mounts with sudo mount -t cifs and checks the cifs module first
+
+## 2026-12-19 Linux: Arch package built in rootless podman where makepkg is missing
+
+- Type: decision
+- Phase: phase 40
+- What: `tools/package -format arch` builds in `archlinux:base-devel` under rootless podman with `--userns=keep-id:uid=1000,gid=1000 --user 0 --passwd=false` when `makepkg` is missing, and test/archpkg accepts podman in place of makepkg.
+- Why: the Kubuntu development machine has no makepkg, and plain keep-id breaks file ownership for uids other than 1000 (E149).
+- Cost of change: low
+
+## 2026-12-19 Documentation of the Kubuntu development machine in phase 40
+
+- Type: decision
+- Phase: phase 40
+- What: phase 40 documents the Kubuntu 26.04 machine in the developer setup guide (tool sources from vendor routes where apt is too old, rerun dev-setup.sh on a machine set up earlier) and the QEMU refusal in README, deviations and commands; building from source stays in phase 41.
+- Why: success criterion 3 of phase 40; ROADMAP lists DOC-13 under phase 41.
+- Cost of change: low
+
 ## 2026-12-19 Linux: QEMU machine layout
 
 - Type: decision
@@ -640,14 +681,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 35
 - What: The host SMB mount row SBOX-22 (net use) runs only on Windows, and LHOST-10 covers the mount on Linux.
 - Why: net use has no Linux counterpart.
-- Cost of change: low
-
-## 2026-12-16 Linux: LHOST-10 mounts with sudo mount -t cifs and checks the cifs module first
-
-- Type: decision
-- Phase: phase 35
-- What: LHOST-10 mounts with `sudo -n /usr/bin/mount -t cifs -o credentials=<file>,uid=,gid= //<server>/<share> /run/hlab-dev/mnt/<dir>` in exactly this order and first fails with "reboot after the kernel update" when the running kernel cannot load cifs; dev-setup.sh is unchanged.
-- Why: The sudoers rule matches only this order (E98), and a kernel updated without reboot has no cifs module (E101).
 - Cost of change: low
 
 ## 2026-12-16 Linux: host probes in e2e rows read only what a normal user can

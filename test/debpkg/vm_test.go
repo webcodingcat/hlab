@@ -2,7 +2,8 @@
 
 // Package debpkg tests the Debian package of hlab inside one VM per image
 // of SPEC "Debian family" (Debian 13 and Ubuntu 26.04): installation, the
-// trust switch, an upgrade, the removal and the purge. It needs no dev
+// trust switch, the cloud with a server, an upgrade, the removal and the
+// purge. It needs no dev
 // cloud on the host, only QEMU with KVM, ssh, podman and the tools of
 // tools/package.
 package debpkg
@@ -51,6 +52,10 @@ const (
 	vmMemoryMiB     = 8192
 	memoryMarginMiB = 2048
 )
+
+// vmDiskSize is the overlay of one VM: the server of DEB-02 needs its disk
+// beyond the default disk reserve of 50 GB (E150).
+const vmDiskSize = "80G"
 
 // image is one test image with the deadline of its first `apt install`
 // (E142: Debian 190 s, Ubuntu 97 s).
@@ -217,6 +222,7 @@ func prepare(img image, s *vmSlot) error {
 		Image:     img.Image,
 		Dir:       filepath.Join(harness.dir, img.Name),
 		MemoryMiB: vmMemoryMiB,
+		DiskSize:  vmDiskSize,
 	})
 	if booted != nil {
 		vmsMu.Lock()

@@ -1729,7 +1729,8 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   there.
 - `Check`: range collision as on Windows; the other profile running;
   missing prerequisites (`qemu_missing`, `qemu_img_missing`,
-  `kernel_feature_missing` for bridge VLAN filtering,
+  `qemu_too_old` for a QEMU below `platform/qemu.MinVersion` or with an
+  unreadable version, `kernel_feature_missing` for bridge VLAN filtering,
   TAP or nftables for bridges), all fatal, several reported together in
   one refusal, one line each; `firewall_blocks` (returned by `Up` as a
   `hostnet.ProblemError`): when
@@ -1822,10 +1823,13 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   writes everything itself and needs no built program:
   `hlabd-dev.service` pointing at `bin/hlabd` of the working copy, the
   group `hlab-dev` with the calling user as member, its polkit rule, the
-  folders of the dev profile, and `/etc/sudoers.d/hlab-dev`, which lets
-  members of `hlab-dev` run `mount -t cifs` and `umount` below
-  `/run/hlab-dev/mnt` without a password, for the end-to-end test of
-  LHOST-10 only. Phase 31 delivers the script; the user runs it before
+  folders of the dev profile, the root-owned wrapper
+  `/usr/local/libexec/hlab-dev-mount` (`mount <options> <unc> <name>`,
+  `umount <name>`; only `-t cifs` below `/run/hlab-dev/mnt`, names with
+  `/` or a leading dot refused), and `/etc/sudoers.d/hlab-dev`, which lets
+  members of `hlab-dev` run that wrapper without arguments and without a
+  password (sudo-rs refuses argument wildcards, E148), for the end-to-end
+  test of LHOST-10 only. Phase 31 delivers the script; the user runs it before
   phase 32. `scripts/dev-setup.sh --remove` takes all of it away again.
 - `hlabd uninstall-cleanup` on Linux: stop the unit (waiting up to
   3 min for it to stop), `hostnet.Down` with what
@@ -1928,8 +1932,10 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   so both packages install the same files. `tools/package` builds the
   release-profile binaries and the `.deb` inside the `debian:13`
   container (`task package` builds both packages, `package:arch` and
-  `package:deb` one each; building the Arch one in its container on a
-  machine without `makepkg` follows in phase 40). `postinst configure`
+  `package:deb` one each; on a machine without `makepkg`, the Arch one
+  is built in `archlinux:base-devel` under rootless podman with
+  `--userns=keep-id:uid=1000,gid=1000` on a copy of the tracked files,
+  E149). `postinst configure`
   runs `systemd-sysusers` and `systemd-tmpfiles` for hlab's entries and
   prints how to join the group. `postinst` acts only on `configure`. `prerm remove` runs `hlabd
   uninstall-cleanup` (data kept) and always ends with success, because
@@ -1945,11 +1951,15 @@ files itself, as on Windows; `/var/lib/hlab` is `root:hlab` 0750 and
   like the Arch ones, once in the Debian 13 and once in the Ubuntu 26.04
   cloud image; DEB-02 starts the cloud of the installed package inside
   that VM and reaches one server, with KVM, which both images offer one
-  level deeper (E134); the VM gets 8 GB for it.
+  level deeper (E134); the VM gets 8 GB and an 80G disk overlay for it
+  (`test/pkgvm` `Config.DiskSize`, default 20G), and the test drives the
+  cloud API from the outer host through an SSH tunnel (`VM.Forward`).
 - QEMU minimum (DEB-07): the start check that names missing parts
-  (LHOST-03) also reads the version of `qemu-system-x86_64` and refuses
-  below `platform/qemu.MinVersion` (9.0) with both versions in the
-  message. Nothing in hlab reads the name or release of the
+  (LHOST-03) also reads the version of `qemu-system-x86_64`
+  (`Probe.QEMUVersion`, compared with `qemu.ParseVersion` and
+  `qemu.AtLeast`) and refuses below `platform/qemu.MinVersion` (9.0), or
+  when the version cannot be read, with the fatal problem `qemu_too_old`
+  and both versions in the message. Nothing in hlab reads the name or release of the
   distribution to decide anything.
 
 ### End-to-end tests on Linux

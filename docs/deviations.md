@@ -275,7 +275,9 @@ On Linux the cloud runs with QEMU instead of Hyper-V. Servers need
 `/dev/kvm` for normal speed; without it they start in slow emulation
 (the setting `kvm` in `settings.toml` turns KVM off on purpose). A start
 is refused, with one line per item, while QEMU, `qemu-img`, TAP, bridge VLAN
-filtering or nftables for bridges is missing.
+filtering or nftables for bridges is missing. QEMU must be 9.0 or newer; with
+an older one, or one whose version cannot be read, the start is refused and
+the message names the version found and the version needed.
 
 The names of the cloud resolve on the host on every Linux setup. HLab
 looks at how the host resolves names and picks one way for each start:

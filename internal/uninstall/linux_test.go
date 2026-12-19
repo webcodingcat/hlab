@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -333,7 +334,7 @@ func TestUninstallLinux(t *testing.T) {
 			t.Run(c.name, func(t *testing.T) {
 				got := uninstall.PurgeList(p, c.dataFolder, homes)
 				for _, e := range got {
-					if e.Path == "/" || !filepath.IsAbs(e.Path) {
+					if e.Path == "/" || !path.IsAbs(e.Path) {
 						t.Errorf("PurgeList(%q) has the entry %+v", c.dataFolder, e)
 					}
 				}

@@ -11,6 +11,7 @@ POLKIT=/etc/polkit-1/rules.d/49-hlab-dev.rules
 TMPFILES=/etc/tmpfiles.d/hlab-dev.conf
 SUDOERS=/etc/sudoers.d/hlab-dev
 MNT=/run/hlab-dev/mnt
+WRAPPER=/usr/local/libexec/hlab-dev-mount
 PROFILE_DIRS=(/etc/hlab-dev /var/lib/hlab-dev /var/log/hlab-dev)
 
 if [[ $EUID -ne 0 ]]; then
@@ -30,7 +31,7 @@ remove() {
             [[ -n $m ]] && umount "$m"
         done < <(findmnt -rn -o TARGET | grep "^$MNT/" | sort -r || true)
     fi
-    rm -f "$UNIT" "$POLKIT" "$TMPFILES" "$SUDOERS"
+    rm -f "$UNIT" "$POLKIT" "$TMPFILES" "$SUDOERS" "$WRAPPER"
     systemctl daemon-reload
     rm -rf /run/hlab-dev
     if getent group "$GROUP" >/dev/null; then
@@ -96,10 +97,43 @@ d /run/hlab-dev/mnt 0770 root $GROUP -
 TMPEOF
 systemd-tmpfiles --create "$TMPFILES"
 
+# sudo-rs (Ubuntu 26.04) rejects argument wildcards, so sudoers allows one
+# root-owned wrapper without arguments and the wrapper checks them.
+install -d -o root -g root -m 0755 "$(dirname "$WRAPPER")"
+cat >"$WRAPPER" <<'WRAPEOF'
+#!/bin/sh
+# Usage: hlab-dev-mount mount <options> <unc> <name> | umount <name>
+# Mounts cifs only, below /run/hlab-dev/mnt.
+set -eu
+MNT=/run/hlab-dev/mnt
+name_ok() {
+    case "$1" in
+        ""|.*|*/*) echo "hlab-dev-mount: invalid name" >&2; exit 2 ;;
+    esac
+}
+case "${1:-}" in
+    mount)
+        [ $# -eq 4 ] || { echo "usage: mount <options> <unc> <name>" >&2; exit 2; }
+        name_ok "$4"
+        exec /usr/bin/mount -t cifs -o "$2" "$3" "$MNT/$4"
+        ;;
+    umount)
+        [ $# -eq 2 ] || { echo "usage: umount <name>" >&2; exit 2; }
+        name_ok "$2"
+        exec /usr/bin/umount "$MNT/$2"
+        ;;
+    *)
+        echo "usage: mount <options> <unc> <name> | umount <name>" >&2
+        exit 2
+        ;;
+esac
+WRAPEOF
+chmod 0755 "$WRAPPER"
+
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 cat >"$tmp" <<SUDEOF
-%$GROUP ALL=(root) NOPASSWD: /usr/bin/mount -t cifs * $MNT/*, /usr/bin/umount $MNT/*
+%$GROUP ALL=(root) NOPASSWD: $WRAPPER
 SUDEOF
 chmod 0440 "$tmp"
 visudo -cf "$tmp" >/dev/null

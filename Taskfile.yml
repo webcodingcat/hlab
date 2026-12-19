@@ -71,7 +71,7 @@ tasks:
       - task: package:deb
 
   package:arch:
-    desc: "Build the Arch package into bin/ (Arch Linux; VERSION=x.y.z, default 0.0.0)"
+    desc: "Build the Arch package into bin/ (makepkg, or a podman container without it; VERSION=x.y.z, default 0.0.0)"
     deps: [frontend:build]
     cmds:
       - go run ./tools/package {{if eq .VERSION "dev"}}0.0.0{{else}}{{.VERSION}}{{end}}
