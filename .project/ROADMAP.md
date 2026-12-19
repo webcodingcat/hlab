@@ -26,6 +26,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 39 Package for Debian and Ubuntu (DEB-01, DEB-03, DEB-04, DEB-05, DEB-06, DEB-08, DEB-09, DEB-11)
 - [x] 40 The cloud on Debian and Ubuntu (DEB-02, DEB-07, DEB-10)
 - [x] 41 Tray on GNOME, Cinnamon and Xfce (DUI-01, DUI-02, DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13)
+- [ ] F3 Feedback fixes
 
 ## Later
 
