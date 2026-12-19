@@ -144,7 +144,7 @@ func (p *Platform) VMs(ctx context.Context, prefix string) ([]string, error) {
 
 // stateEndTimeout is how long State waits for a process whose QMP
 // connection has closed to end.
-const stateEndTimeout = 5 * time.Second
+const stateEndTimeout = 10 * time.Second
 
 // State is Off without a running process, else from query-status.
 func (p *Platform) State(ctx context.Context, name string) (platform.VMState, error) {
@@ -170,6 +170,9 @@ func (p *Platform) State(ctx context.Context, name string) (platform.VMState, er
 		}
 		select {
 		case <-r.done:
+			if hasSavedState(p.vmDir(name)) {
+				return platform.StateSaved, nil
+			}
 			return platform.StateOff, nil
 		default:
 		}
