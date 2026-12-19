@@ -68,6 +68,10 @@ does not carry (not the full `ansible` package):
 ansible-galaxy collection install "hetzner.hcloud:>=7.2.0,<8.0.0"
 ```
 
+For the `.deb` (`task package:deb`) also install `podman`; the build runs in
+a `debian:13` container, so the host needs no Debian tools. The image is
+built at the first run and needs internet access.
+
 Ansible runs natively on Linux, with no WSL2 distribution. `/dev/kvm` should be usable; without it the cloud still starts, but
 the VMs run in slow emulation. Arch
 installs Task as `go-task`; put a link `task` on the `PATH`. Then build

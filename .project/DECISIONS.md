@@ -29,6 +29,119 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-19 Linux: QEMU machine layout
+
+- Type: decision
+- Phase: phase 39
+- What: new QEMU VMs use machine `pc-q35-9.0` (the type of the minimum QEMU 9.0; existing VMs keep the type in their `vm.json`), 8 PCIe root ports (the last kept for the rescue disk of phase 33), and `vm.json` written atomically.
+- Why: QEMU 10.0 (Debian 13) and 10.2 (Ubuntu 26.04) reject `pc-q35-11.1`; a fixed layout keeps hot plug and rescue predictable (E67).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: QEMU machine layout
+
+## 2026-12-19 Linux: QMP through `-mon`
+
+- Type: decision
+- Phase: phase 39
+- What: QEMU gets its QMP monitor through `-chardev socket,...,server=on,wait=off` plus `-mon chardev=qmp0,mode=control` instead of `-object monitor-qmp`.
+- Why: `-object monitor-qmp` exists only from QEMU 11, the minimum is 9.0; QEMU 11.1 logs `-mon` as deprecated.
+- Cost of change: low
+
+## 2026-12-18 needrestart file in the `.deb`
+
+- Type: decision
+- Phase: phase 39
+- What: The `.deb` ships the conffile `/etc/needrestart/conf.d/hlab.conf`, which tells needrestart not to restart hlabd.service.
+- Why: Without it an `apt upgrade` on Ubuntu restarts hlabd.service and stops a running cloud (E143).
+- Cost of change: low
+
+## 2026-12-18 Purge list names the caller's and the group members' tray folders
+
+- Type: decision
+- Phase: phase 39
+- What: The purge list holds the tray folders of the user who ran sudo (`SUDO_USER`, else the login uid) and of every member of the group hlab.
+- Why: DEB-05 needs the members' tray folders gone after `apt purge`, and the scripts know the caller (E144).
+- Cost of change: low
+
+## 2026-12-18 Purge of a data folder outside /var/lib/hlab
+
+- Type: decision
+- Phase: phase 39
+- What: If the data folder lies outside /var/lib/hlab, purge deletes only hlab's own subfolders there and the folder itself only if empty, and never `/` or a relative path.
+- Why: A data folder set to a home folder must not cost the user's files, as on Windows.
+- Cost of change: low
+
+## 2026-12-18 Purge list file /var/lib/hlab/purge-paths
+
+- Type: decision
+- Phase: phase 39
+- What: The purge list is an internal file with one `rm-rf <path>` or `rmdir <path>` line per entry; without it `postrm purge` deletes only /etc/hlab, /var/lib/hlab and /var/log/hlab.
+- Why: The simplest format a shell postrm can read safely.
+- Cost of change: low
+
+## 2026-12-18 `uninstall-cleanup --purge-list`
+
+- Type: decision
+- Phase: phase 39
+- What: `hlabd uninstall-cleanup` gets the option `--purge-list <file>`, passed by the `.deb`, with which it writes the list and prints that `sudo apt purge hlab` deletes the kept data; without it the Arch behaviour is unchanged.
+- Why: Debian deletes kept data through purge, Arch through the printed command.
+- Cost of change: low
+
+## 2026-12-18 TrustCA chooses the trust tool by presence
+
+- Type: decision
+- Phase: phase 39
+- What: TrustCA prefers `update-ca-trust`, falls back to `update-ca-certificates`, and reports an error naming both if neither exists.
+- Why: Arch has the first, the Debian family the second (E146).
+- Cost of change: low
+
+## 2026-12-18 Package targets per format
+
+- Type: decision
+- Phase: phase 39
+- What: `task package` builds both packages, `package:arch` and `package:deb` one each; `tools/package` gets `-format arch|deb` (default arch) and `-here` that builds in the current environment; `scripts/ci-arch-package.sh` calls `package:arch`.
+- Why: The Arch CI container then never needs podman.
+- Cost of change: low
+
+## 2026-12-18 Prepared podman image for the `.deb` build
+
+- Type: decision
+- Phase: phase 39
+- What: The local `.deb` build runs in a reused image `localhost/hlab-debbuild:<go version>-<hash>` from `packaging/deb/Containerfile` and `packaging/deb/build-deps.sh` (CI uses the same package list), with Go from go.dev checked by SHA-256, the host Go caches mounted, and dpkg-deb's default xz compression.
+- Why: Saves about a minute per build (E139); xz needs nothing newer than any dpkg.
+- Cost of change: low
+
+## 2026-12-18 Arch package in a container moves to phase 40
+
+- Type: decision
+- Phase: phase 39
+- What: Building the Arch package in a container on machines without `makepkg` (ARCHITECTURE "Package") is built in phase 40 with the Kubuntu development machine, using `--userns=keep-id --user 0 --passwd=false` (E140).
+- Why: Phase 40 adapts the test harness for that machine; phase 39 still runs on CachyOS with makepkg.
+- Cost of change: low
+
+## 2026-12-18 Debian package tests per image
+
+- Type: decision
+- Phase: phase 39
+- What: The Debian and Ubuntu package tests run in parallel only when the host has free memory for two 8 GiB VMs plus a margin, are named `TestDebPackage/<image>/DEB-0n`, give the install 6 min on Debian and 3 min on Ubuntu, and run no `apt upgrade` first.
+- Why: Measured install times and memory (E141, E142).
+- Cost of change: low
+
+## 2026-12-18 Shared package VM harness test/pkgvm
+
+- Type: decision
+- Phase: phase 39
+- What: The VM harness of test/archpkg moves into the shared package test/pkgvm, used by test/archpkg and test/debpkg.
+- Why: Shared helpers are used, not copied.
+- Cost of change: low
+
+## 2026-12-18 Debian-family documentation split over phases 39 to 41
+
+- Type: decision
+- Phase: phase 39
+- What: Phase 39 documents installing, removing and purging with apt, the checked systems with minimum versions, podman, the package targets and tests, and the `.deb` in releasing; `building-from-source.md` (DOC-13) and the Kubuntu machine guide (DOC-12) follow in phases 40 and 41.
+- Why: The QEMU start check they describe is built in phase 40.
+- Cost of change: low
+
 ## 2026-12-18 Debian package: dpkg-deb in a debian:13 container, podman on development machines
 
 - Type: decision
@@ -887,14 +1000,6 @@ in ARCHITECTURE.md or the plan.
 - Phase: phase 32
 - What: The bridge nftables table, the netlink calls and the resolver calls go through small interfaces (`qemu.NFT`, `hostnet/linux.NetOps`, `Resolver`) so unit tests prove hlab touches only its own table and Down works without a state file.
 - Why: A normal user cannot list nftables rules, so the end-to-end tests cannot see them.
-- Cost of change: low
-
-## 2026-12-15 Linux: QEMU machine layout
-
-- Type: decision
-- Phase: phase 32
-- What: QEMU VMs use machine `pc-q35-11.1`, 8 PCIe root ports (the last kept for the rescue disk of phase 33), and `vm.json` written atomically.
-- Why: E67 lists the machine types; a fixed layout keeps hot plug and rescue predictable.
 - Cost of change: low
 
 ## 2026-12-15 Linux: which platform methods refuse in phase 32

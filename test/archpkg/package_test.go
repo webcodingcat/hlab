@@ -3,7 +3,6 @@
 package archpkg
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -30,14 +29,14 @@ func testLPKG01(t *testing.T) {
 	v := testVM(t)
 	out := v.installed(t)
 
-	v.must(t, userSudo, cmdTimeout, "pacman -Q hlab")
+	v.Must(t, userSudo, cmdTimeout, "pacman -Q hlab")
 	// Every dependency of every installed package, hlab's included, is
 	// present.
-	if r, err := v.run(userSudo, cmdTimeout, "pacman -Dk"); err != nil || r.ExitCode != 0 {
+	if r, err := v.Run(userSudo, cmdTimeout, "pacman -Dk"); err != nil || r.ExitCode != 0 {
 		t.Errorf("dependencies of the package are missing: %v\n%s", err, r)
 	}
 
-	r := v.must(t, userSudo, cmdTimeout, "getent group hlab")
+	r := v.Must(t, userSudo, cmdTimeout, "getent group hlab")
 	fields := strings.Split(strings.TrimSpace(r.Stdout), ":")
 	if len(fields) != 4 || fields[0] != "hlab" {
 		t.Errorf("getent group hlab = %q, want one group entry", r.Stdout)
@@ -46,12 +45,12 @@ func testLPKG01(t *testing.T) {
 	}
 
 	const desktop = "/usr/share/applications/com.webcodingcat.hlab-tray.desktop"
-	r = v.must(t, userSudo, cmdTimeout, "sed -n 's/^Icon=//p' "+desktop)
+	r = v.Must(t, userSudo, cmdTimeout, "sed -n 's/^Icon=//p' "+desktop)
 	icon := strings.TrimSpace(r.Stdout)
 	if icon == "" {
 		t.Errorf("%s names no icon", desktop)
 	} else {
-		r = v.must(t, userSudo, cmdTimeout, fmt.Sprintf(
+		r = v.Must(t, userSudo, cmdTimeout, fmt.Sprintf(
 			"find /usr/share/icons /usr/share/pixmaps -name %q 2>/dev/null; true", icon+".*"))
 		if strings.TrimSpace(r.Stdout) == "" {
 			t.Errorf("the icon %q of %s is not installed", icon, desktop)
@@ -70,25 +69,25 @@ func testLLIFE01(t *testing.T) {
 	v := testVM(t)
 	v.memberAdded(t)
 
-	deadline := v.startDeadline()
-	v.must(t, userMember, deadline, "hlab cloud start")
-	if err := v.waitCloudState("running", deadline); err != nil {
+	deadline := v.StartDeadline()
+	v.Must(t, userMember, deadline, "hlab cloud start")
+	if err := v.WaitCloudState("running", deadline); err != nil {
 		t.Fatal(err)
 	}
-	r := v.must(t, userMember, cmdTimeout, "hlab cloud status")
+	r := v.Must(t, userMember, cmdTimeout, "hlab cloud status")
 	if !strings.Contains(r.Stdout, "state: running") {
 		t.Errorf("hlab cloud status as a member:\n%s", r)
 	}
-	r = v.must(t, userMember, cmdTimeout, `hlab project create "Archpkg Member"`)
+	r = v.Must(t, userMember, cmdTimeout, `hlab project create "Archpkg Member"`)
 	if !strings.Contains(r.Stdout, "archpkg-member") {
 		t.Errorf("hlab project create as a member:\n%s", r)
 	}
-	r = v.must(t, userMember, cmdTimeout, "hlab project list")
+	r = v.Must(t, userMember, cmdTimeout, "hlab project list")
 	if !strings.Contains(r.Stdout, "archpkg-member") {
 		t.Errorf("hlab project list as a member lacks archpkg-member:\n%s", r)
 	}
-	v.must(t, userMember, stopTimeout, "hlab cloud stop")
-	if err := v.waitCloudState("stopped", stopTimeout); err != nil {
+	v.Must(t, userMember, stopTimeout, "hlab cloud stop")
+	if err := v.WaitCloudState("stopped", stopTimeout); err != nil {
 		t.Fatal(err)
 	}
 
@@ -101,20 +100,20 @@ func testLLIFE01Sudo(t *testing.T) {
 	v := testVM(t)
 	v.installed(t)
 
-	r := v.must(t, userSudo, cmdTimeout, "id -nG")
+	r := v.Must(t, userSudo, cmdTimeout, "id -nG")
 	for _, g := range strings.Fields(r.Stdout) {
 		if g == "hlab" {
 			t.Fatalf("%s is in the group hlab; the row needs a user outside it", userSudo)
 		}
 	}
 
-	deadline := v.startDeadline()
-	v.must(t, userSudo, deadline, "sudo hlab cloud start")
-	if err := v.waitCloudState("running", deadline); err != nil {
+	deadline := v.StartDeadline()
+	v.Must(t, userSudo, deadline, "sudo hlab cloud start")
+	if err := v.WaitCloudState("running", deadline); err != nil {
 		t.Fatal(err)
 	}
-	v.must(t, userSudo, stopTimeout, "sudo hlab cloud stop")
-	if err := v.waitCloudState("stopped", stopTimeout); err != nil {
+	v.Must(t, userSudo, stopTimeout, "sudo hlab cloud stop")
+	if err := v.WaitCloudState("stopped", stopTimeout); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -125,48 +124,48 @@ func testLLIFE01Sudo(t *testing.T) {
 func testLPKG02(t *testing.T) {
 	v := testVM(t)
 	v.cloudRunning(t)
-	if got := cloudVersion(t, v); got != pkgOld {
+	if got := v.CloudVersion(t); got != pkgOld {
 		t.Fatalf("the running cloud has version %q before the upgrade, want %q", got, pkgOld)
 	}
 
 	const settings = "/etc/hlab/settings.toml"
-	v.must(t, userSudo, cmdTimeout,
+	v.Must(t, userSudo, cmdTimeout,
 		`printf '[cloud]\nstop_behaviour = "shutdown"\n\n[logging]\nlevel = "debug"\n' | sudo tee `+settings+` >/dev/null`)
 	// hlabd or the tray may rewrite the file with all settings, so the kept
 	// values are checked, not the text.
 	kept := []string{`stop_behaviour = "shutdown"`, `level = "debug"`}
-	v.must(t, userMember, cmdTimeout, `hlab project create "Archpkg Upgrade"`)
+	v.Must(t, userMember, cmdTimeout, `hlab project create "Archpkg Upgrade"`)
 
-	v.must(t, userSudo, installTimeout, "sudo pacman -U --noconfirm "+v.pkg(pkgNew))
-	r := v.must(t, userSudo, cmdTimeout, "pacman -Q hlab")
+	v.Must(t, userSudo, installTimeout, "sudo pacman -U --noconfirm "+v.pkg(pkgNew))
+	r := v.Must(t, userSudo, cmdTimeout, "pacman -Q hlab")
 	if !strings.Contains(r.Stdout, pkgNew) {
 		t.Fatalf("pacman -Q hlab after the upgrade: %s", r)
 	}
 	checkKept := func(when string) {
 		t.Helper()
-		got := v.must(t, userSudo, cmdTimeout, "sudo cat "+settings).Stdout
+		got := v.Must(t, userSudo, cmdTimeout, "sudo cat "+settings).Stdout
 		for _, k := range kept {
 			if !strings.Contains(got, k) {
 				t.Errorf("%s: settings.toml lacks %s:\n%s", when, k, got)
 			}
 		}
-		r := v.must(t, userMember, cmdTimeout, "hlab project list")
+		r := v.Must(t, userMember, cmdTimeout, "hlab project list")
 		if !strings.Contains(r.Stdout, "archpkg-upgrade") {
 			t.Errorf("%s: hlab project list lacks archpkg-upgrade:\n%s", when, r)
 		}
 	}
 	checkKept("after the upgrade")
 
-	v.must(t, userMember, stopTimeout, "hlab cloud stop")
-	if err := v.waitCloudState("stopped", stopTimeout); err != nil {
+	v.Must(t, userMember, stopTimeout, "hlab cloud stop")
+	if err := v.WaitCloudState("stopped", stopTimeout); err != nil {
 		t.Fatal(err)
 	}
-	deadline := v.startDeadline()
-	v.must(t, userMember, deadline, "hlab cloud start")
-	if err := v.waitCloudState("running", deadline); err != nil {
+	deadline := v.StartDeadline()
+	v.Must(t, userMember, deadline, "hlab cloud start")
+	if err := v.WaitCloudState("running", deadline); err != nil {
 		t.Fatal(err)
 	}
-	if got := cloudVersion(t, v); got != pkgNew {
+	if got := v.CloudVersion(t); got != pkgNew {
 		t.Errorf("the cloud runs version %q after the restart, want %q", got, pkgNew)
 	}
 	checkKept("after the restart")
@@ -193,14 +192,14 @@ func testLPKG03(t *testing.T) {
 		{"/run/hlab", "ls -d /run/hlab 2>/dev/null; true"},
 	}
 	for _, a := range absent {
-		r := v.must(t, userSudo, cmdTimeout, a.cmd)
+		r := v.Must(t, userSudo, cmdTimeout, a.cmd)
 		if s := strings.TrimSpace(r.Stdout); s != "" {
 			t.Errorf("after pacman -R a %s remains:\n%s", a.what, s)
 		}
 	}
 
 	for _, f := range []string{"/etc/hlab/settings.toml", "/var/lib/hlab/state.db"} {
-		if r, err := v.run(userSudo, cmdTimeout, "sudo test -f "+f); err != nil || r.ExitCode != 0 {
+		if r, err := v.Run(userSudo, cmdTimeout, "sudo test -f "+f); err != nil || r.ExitCode != 0 {
 			t.Errorf("pacman -R did not keep %s: %v\n%s", f, err, r)
 		}
 	}
@@ -223,9 +222,9 @@ func testLPKG04(t *testing.T) {
 	// The tray folders stand in for those of userMember, who has no sudo;
 	// userSudo runs the command with userMember's home, as a member with
 	// sudo rights would run it in their own session.
-	v.must(t, userSudo, removeTimeout, "HOME=/home/"+userMember+" bash -c "+shellQuote(cmd))
+	v.Must(t, userSudo, removeTimeout, "HOME=/home/"+userMember+" bash -c "+shellQuote(cmd))
 
-	r := v.must(t, userSudo, removeTimeout,
+	r := v.Must(t, userSudo, removeTimeout,
 		`sudo find / \( -path /proc -o -path /sys \) -prune -o -iname '*hlab*' -print`)
 	testFiles := map[string]bool{v.pkg(pkgOld): true, v.pkg(pkgNew): true}
 	var left []string
@@ -238,22 +237,9 @@ func testLPKG04(t *testing.T) {
 		t.Errorf("after the printed command these paths remain:\n%s", strings.Join(left, "\n"))
 	}
 
-	if r, err := v.run(userSudo, cmdTimeout, "getent group hlab"); err != nil || r.ExitCode != 0 {
+	if r, err := v.Run(userSudo, cmdTimeout, "getent group hlab"); err != nil || r.ExitCode != 0 {
 		t.Errorf("the group hlab is gone: %v\n%s", err, r)
 	}
-}
-
-// cloudVersion is the version `hlab cloud status --output json` reports.
-func cloudVersion(t *testing.T, v *vm) string {
-	t.Helper()
-	r := v.must(t, userMember, cmdTimeout, "hlab cloud status --output json")
-	var st struct {
-		Version string `json:"version"`
-	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &st); err != nil {
-		t.Fatalf("hlab cloud status --output json: %v\n%s", err, r)
-	}
-	return st.Version
 }
 
 // deleteCommand is the command printed after deleteHeading in the output

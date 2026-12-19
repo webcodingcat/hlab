@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+case "$1" in
+configure)
+    command -v systemd-sysusers >/dev/null 2>&1 && systemd-sysusers hlab.conf || true
+    command -v systemd-tmpfiles >/dev/null 2>&1 && systemd-tmpfiles --create hlab.conf || true
+    if [ -d /run/systemd/system ]; then systemctl --system daemon-reload >/dev/null || true; fi
+    if [ -z "$2" ]; then
+        echo 'Add your user to the group hlab and log in again: sudo usermod -aG hlab $USER'
+    else
+        echo "A running cloud keeps using the old version until it is stopped; the next start uses the new one."
+    fi
+    ;;
+esac
+exit 0

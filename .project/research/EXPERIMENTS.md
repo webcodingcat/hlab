@@ -3198,3 +3198,93 @@ Repeat: `apt-cache policy <names>`; build the tray on Debian 13, `objdump -T hla
 - Status: valid
 
 Repeat: build a package whose four scripts append `$0 $*` to a log, then install, upgrade, remove, purge and purge directly.
+
+## E137 The `.deb` builds rootless in a `debian:13` container under podman
+
+- Result: confirmed; `podman run --rm` of `docker.io/library/debian:13` with the repository mounted read-only and the host Go module and build caches mounted builds the four release binaries (tray with cgo), `dpkg-shlibdeps -O` and `dpkg-deb --build --root-owner-group`; all output on the host belongs to the host user, entries in the `.deb` are root/root; needs `GOFLAGS=-buildvcs=false` (no git in the image), `GOTOOLCHAIN=local`, and a throwaway `debian/control` (Source and Package paragraphs) in a temp folder for `dpkg-shlibdeps`; a module cache made in the container is read-only (`chmod -R u+w` before deleting); times: 126 s first run with host caches, 83 s repeated, 146 s with empty caches; xz compression takes 14-16 s, `-Zzstd` 0.24 s (45 instead of 40 MB, install of zstd packages not checked)
+- Checked on: 2026-12-18, CachyOS, podman 6.2.1 rootless, Go 1.27.4 from go.dev
+- By: experiment
+- Status: valid
+
+Repeat: run the container with `-v $REPO:/src:ro -v $HOME/go/pkg/mod:/gomod -v $HOME/.cache/go-build:/gocache`, apt install `libgtk-4-dev libwebkitgtk-6.0-dev dpkg-dev gcc libc6-dev pkg-config ca-certificates`, unpack Go, build, run the two dpkg tools, check ownership with `stat` and `dpkg-deb -c`.
+
+## E138 Dependencies `dpkg-shlibdeps` finds for the hlab binaries
+
+- Result: `libc6 (>= 2.34), libglib2.0-0t64 (>= 2.74.0), libgtk-4-1 (>= 4.13.8), libjavascriptcoregtk-6.0-1, libsoup-3.0-0 (>= 2.4.0), libwebkitgtk-6.0-4 (>= 2.39.91), libx11-6`; the GTK and WebKitGTK minima are looser than SPEC's (>= 4.14, >= 2.40), so in a merged Depends the SPEC entries replace those two
+- Checked on: 2026-12-18, Debian 13 container as in E137
+- By: experiment
+- Status: valid
+
+Repeat: as E137, print the `shlibs:Depends=` line of `dpkg-shlibdeps -O`.
+
+## E139 A prepared build image saves about a minute per `.deb` build
+
+- Result: confirmed; a Containerfile `FROM docker.io/library/debian:13` with the apt packages and `ADD go<version>.linux-amd64.tar.gz /usr/local/` builds in 97 s (1.55 GB), rebuilds from cache in 9 s; `podman image exists localhost/hlab-debbuild:go<version>` answers in 0.04 s; a build in it takes 20-21 s against 83 s in plain `debian:13`
+- Checked on: 2026-12-18, as E137
+- By: experiment
+- Status: valid
+
+Repeat: `podman build -t localhost/hlab-debbuild:go1.27.4` from such a Containerfile, time a build run in it and in plain `debian:13`.
+
+## E140 `scripts/ci-arch-package.sh` in `archlinux:base-devel` under rootless podman
+
+- Result: confirmed with a pitfall; the plain `podman run -v $COPY:/w` builds the package in 119 s, but the script's `chown -R builder:` hands the workspace to host uid 100999 (repair: `podman unshare chown -R 0:0 <dir>`); with `--userns=keep-id --user 0 --passwd=false` every file stays with the host user (60 s); without `--passwd=false` builder gets uid 1001 and ownership breaks again; the `:uid=1000,gid=1000` form of keep-id was not tried; the script rebuilds the frontend with npm in the container
+- Checked on: 2026-12-18, as E137
+- By: experiment
+- Status: valid
+
+Repeat: on a `git clone --local` copy run `podman run --rm --userns=keep-id --user 0 --passwd=false -v $COPY:/w -w /w docker.io/library/archlinux:base-devel scripts/ci-arch-package.sh 1.2.0` and check ownership with `stat`.
+
+## E141 Debian 13 and Ubuntu 26.04 cloud images boot with the test/archpkg method
+
+- Result: confirmed; SeaBIOS, cidata seed from internal/cidata, user-mode network and SSH unchanged; 8 GB, 4 CPUs; Debian cloud-init done after 11 s, Ubuntu 26.04.1 ready marker after 23 s; user `t` gets password-less sudo only via `/etc/sudoers.d/90-cloud-init-users`, `u` none, no default user; Ubuntu reports cloud-init "degraded done" (cannot rename the NIC to eth0, network works), so `cloud-init status --wait` exits 2 and the harness waits for the serial marker instead; Ubuntu's SHA256SUMS `*name` lines are parsed by the archpkg parser; Ubuntu 26.04 uses sudo-rs, which behaved like sudo; memory 7.3-7.6 GiB free before and after the install, root fills the 20 GiB overlay, 2.2 (Debian) and 3.0 GiB (Ubuntu) used after it
+- Checked on: 2026-12-18, CachyOS host, images from SPEC "Debian family"
+- By: experiment
+- Status: valid
+
+Repeat: boot each image as test/archpkg boots the Arch image, wait for the serial marker, check `sudo -n true` for both users, `free`, `df`.
+
+## E142 `apt install ./x.deb` over SSH without a terminal
+
+- Result: confirmed; after `apt-get update`, `sudo DEBIAN_FRONTEND=noninteractive apt install -y ./x.deb` of a package with the SPEC dependency list never prompts; `-y` is required (otherwise apt aborts at "Do you want to continue?"); Debian 190 s, 350 MB, 438 packages; Ubuntu 97 s, 200 MB, 243 packages; needrestart (Ubuntu only) does not prompt without a terminal; `apt-get -y upgrade` found no kernel update on either image and the running kernel's module folder stayed, so an upgrade before the install is not needed (not reproduced: a kernel update removing the running modules)
+- Checked on: 2026-12-18, as E141
+- By: experiment
+- Status: valid
+
+Repeat: copy a dummy package with the SPEC Depends into the VM and time the install over `ssh` without `-t`.
+
+## E143 needrestart on Ubuntu restarts a service whose QEMU child uses an upgraded library
+
+- Result: confirmed; after `apt-get install --reinstall libglib2.0-0t64` needrestart restarted a test service running a QEMU child (main PID changed), which for hlab would stop a running cloud; a file in `/etc/needrestart/conf.d/` with `$nrconf{override_rc}{qr(^<unit>\.service$)} = 0;` makes needrestart only defer the restart and the service keeps running; the file does nothing where needrestart is absent
+- Checked on: 2026-12-18, Ubuntu 26.04.1 as E141
+- By: experiment
+- Status: valid
+
+Repeat: a systemd service starting `qemu-system-x86_64`, reinstall a library QEMU loads, compare the main PID with and without the conf file.
+
+## E144 The calling user is known in the maintainer scripts
+
+- Result: confirmed; on both images every script runs as root and sees `SUDO_USER`, `SUDO_UID` and `SUDO_HOME` of the caller under `sudo apt install`, `apt remove`, `apt purge` after remove, direct purge and `apt-get remove`; `/proc/self/loginuid` holds the caller's uid too; these name only the user who ran the command
+- Checked on: 2026-12-18, as E141
+- By: experiment
+- Status: valid
+
+Repeat: scripts that log `env` and `/proc/self/loginuid`, run each apt command via sudo over SSH.
+
+## E145 Output of the maintainer scripts appears in apt's output
+
+- Result: confirmed; marker lines of postinst, prerm and postrm appear in the captured output of install, remove, purge after remove and direct purge over SSH without a terminal on both images; lines the scripts write to stderr arrive on apt's stdout, apt's stderr holds only its CLI warning and on Ubuntu needrestart's report, so a test searches stdout or both streams
+- Checked on: 2026-12-18, as E141
+- By: experiment
+- Status: valid
+
+Repeat: a package whose scripts echo a marker to stdout and stderr, capture both streams of the apt commands separately.
+
+## E146 `update-ca-certificates` adds and removes a CA on Debian 13 and Ubuntu 26.04
+
+- Result: confirmed; a CA at `/usr/local/share/ca-certificates/<tag>-ca.crt` plus `update-ca-certificates` lands in `/etc/ssl/certs/ca-certificates.crt` with its `.pem` and hash links, `curl` and `openssl verify` accept a certificate signed by it; after deleting the file `update-ca-certificates --fresh` removes it from the bundle and the links and both tools reject the certificate; hlab's DetectMode picks `resolved` on both images (NetworkManager absent)
+- Checked on: 2026-12-18, as E141
+- By: experiment
+- Status: valid
+
+Repeat: create a test CA and server certificate with openssl, place, update, verify, delete, `--fresh`, verify again.

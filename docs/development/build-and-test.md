@@ -213,6 +213,7 @@ task e2e -- -run 'TestE2E/LUI-01'
 ```
 task e2e:package
 task e2e:package -- -run 'TestPackage/LPKG-03'
+task e2e:package -- -run 'TestDebPackage/debian-13/DEB-01'
 ```
 
 These tests check the Arch package in a throwaway VM, not on your machine:
@@ -227,6 +228,20 @@ KVM, `ssh`, `makepkg` and internet access, and no dev cloud; the Arch image
 is cached in your user cache folder (`hlab-e2e`) for 7 days. `task e2e`
 runs these tests after the dev cloud tests, so the 6 GiB VM never runs
 beside them.
+
+The Debian package has its own test, `TestDebPackage` in `test/debpkg`. It
+builds two `.deb` versions with `task package:deb`'s tool, boots the
+official Debian 13 and Ubuntu 26.04 cloud images (checked against their
+published checksums, cached like the Arch image) and runs, per image, the
+rows DEB-01 (`apt install` of the file installs hlab and its dependencies,
+creates the group and the menu entry), DEB-06 (`hlab ca trust on` and `off`
+change the system bundle), DEB-03 (an upgrade with a running cloud keeps
+settings and project), DEB-04 (`apt remove` with a running cloud removes
+what the cloud added and keeps the data) and DEB-05 (after `apt purge` no
+path named `hlab` remains, except the group). The two VMs run in parallel
+when the host has the memory for both. The VM code both package tests use
+is in `test/pkgvm`. The host needs podman for the `.deb` build, as
+`task package:deb` does.
 
 ### Client matrix
 
@@ -308,7 +323,7 @@ and `frontend-linux` runs `task test:frontend`.
 ## Arch package
 
 ```
-task package VERSION=1.0.0
+task package:arch VERSION=1.0.0
 ```
 
 builds the release package `bin/hlab-1.0.0-1-x86_64.pkg.tar.zst` on Arch
@@ -320,6 +335,34 @@ the Go and Node tools and the GTK 4 and WebKitGTK 6 development packages
 (see [Developer setup](setup.md#linux-development-machine)), but not QEMU
 at runtime. The last line, `built <path>`, names the package. `VERSION`
 must have the form `x.y.z`.
+
+## Debian package
+
+```
+task package:deb VERSION=1.0.0
+```
+
+builds `bin/hlab_1.0.0-1_amd64.deb` (without `VERSION` the version is
+0.0.0). The package must be built against Debian 13's libraries so that it
+also starts on Ubuntu 26.04, so `tools/package -format deb` runs the build in
+a `debian:13` container with podman. At the first run it builds the image
+`localhost/hlab-debbuild:<go version>-<hash>` from
+`packaging/deb/Containerfile` (apt packages from
+`packaging/deb/build-deps.sh`, Go from go.dev in the version of `go.mod`,
+checked against go.dev's SHA-256) and reuses it until one of those files or
+the Go version changes. It then runs the container with the repository
+read-only and your Go module and build caches mounted. Without podman the
+task stops and names it. The `.deb` is made with `dpkg-deb --build
+--root-owner-group`; its dependencies carry the minimum versions of
+[the README](../../README.md#prerequisites), and `dpkg-shlibdeps` adds
+what the tray program needs. `task package` builds both the Arch package and
+the `.deb`; `task package:arch` only the first.
+
+The maintainer scripts are in `packaging/deb`: `postinst` creates the group
+and prints how to join it, `prerm` writes the folders to delete to
+`/var/lib/hlab/purge-paths` and stops the cloud, and `postrm` deletes them
+at `apt purge`. `hlab.needrestart.conf` becomes
+`/etc/needrestart/conf.d/hlab.conf`.
 
 ## Installers
 

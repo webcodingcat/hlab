@@ -1,6 +1,7 @@
 # CI of hlab on Windows (build, Go unit tests, linter, frontend unit tests,
 # installer build) and on Linux (build, Go unit tests, linter, frontend unit
-# tests, Arch package build in an archlinux container) on every push to main and to a milestone branch, and on every pull
+# tests, Arch package build in an archlinux container, .deb build in a
+# debian:13 container) on every push to main and to a milestone branch, and on every pull
 # request against main.
 # Tools are pinned to their major version and the newest release of it is used
 # (Go 1, Node.js 24, Task 3, golangci-lint 2, WiX 7).
@@ -270,3 +271,24 @@ jobs:
         run: pacman -Syu --noconfirm --needed git
       - uses: actions/checkout@v7
       - run: scripts/ci-arch-package.sh 0.0.0
+
+  deb:
+    runs-on: ubuntu-latest
+    container: debian:13
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # git first, so that actions/checkout makes a real clone.
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          check-latest: true
+      - run: scripts/ci-deb-package.sh 0.0.0

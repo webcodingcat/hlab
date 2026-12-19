@@ -678,7 +678,7 @@ package that no script can do: the tray icon, the window and the console
 on a real desktop, and shutting the machine down. There is no script for
 it; create it by hand once and keep its checkpoint `fresh`. Nothing of
 the Windows VMs is needed, except a Linux development machine (a
-CachyOS or Arch machine with the repository, where `task package` runs;
+CachyOS or Arch machine with the repository, where `task package:arch` runs;
 a VM on the same Hyper-V host will do) to build the package.
 
 ### Create the VM
@@ -761,7 +761,7 @@ To start a run again, shut the VM down and
 On the Linux development machine, in the repository:
 
 ```
-task package
+task package:arch
 ```
 
 The last line, `built <path>`, names `bin/hlab-0.0.0-1-x86_64.pkg.tar.zst`.

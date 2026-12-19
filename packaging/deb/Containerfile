@@ -1,0 +1,14 @@
+# Build image of the .deb (Debian 13, so the tray links against the glibc of
+# the oldest supported system). tools/package builds it as
+# localhost/hlab-debbuild:<go version>-<hash of this file and build-deps.sh>.
+FROM docker.io/library/debian:13
+ARG GO_VERSION
+ARG GO_SHA256
+COPY build-deps.sh /tmp/build-deps.sh
+RUN /tmp/build-deps.sh \
+    && apt-get install -y --no-install-recommends curl \
+    && curl -fsSL -o /tmp/go.tar.gz "https://go.dev/dl/${GO_VERSION}.linux-amd64.tar.gz" \
+    && echo "${GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \
+    && tar -C /usr/local -xzf /tmp/go.tar.gz \
+    && rm -rf /tmp/go.tar.gz /tmp/build-deps.sh /var/lib/apt/lists/*
+ENV PATH=/usr/local/go/bin:$PATH

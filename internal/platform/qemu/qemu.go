@@ -14,8 +14,10 @@ import (
 	"github.com/webcodingcat/hlab/internal/platform/qemu/qmp"
 )
 
-// MachineType is the pinned q35 machine type of every VM.
-const MachineType = "pc-q35-11.1"
+// MachineType is the pinned q35 machine type of every new VM: the type of
+// MinVersion, so that every supported QEMU knows it. Existing VMs keep the
+// type in their vm.json.
+const MachineType = "pc-q35-9.0"
 
 // Options configure a Platform.
 type Options struct {
