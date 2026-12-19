@@ -121,28 +121,123 @@ only.
 
 A second Linux development machine for the full `task e2e` run is a
 Kubuntu 26.04 VM in Hyper-V beside the first one (nested virtualization on,
-16 GB RAM, 100 GB disk). Many tools in Ubuntu's archive are too old or
-missing, so take them as follows. Versions are minimums; newer ones of the
-same major version work.
+16 GB RAM, 100 GB disk).
 
-| Tool | Source |
-| --- | --- |
-| Go 1.27 | tarball from https://go.dev/dl/, unpacked to `/usr/local/go` (apt has 1.26) |
-| Node.js 24 | tarball from https://nodejs.org/dist/latest-v24.x/ (apt has 22) |
-| Task 3 | the `.deb` of the GitHub release or taskfile.dev's apt repository; the binary is `task` |
-| golangci-lint 2 | its install script or the `.deb` of the GitHub release |
-| gh | the apt repository of cli.github.com (Ubuntu's 2.46 is too old) |
-| hcloud 1.70.2 or newer | the release tarball of github.com/hetznercloud/cli (apt has 1.39) |
-| OpenTofu 1.13 | the apt repository or install script of opentofu.org |
-| uv, then ansible-core and the collection | `curl -LsSf https://astral.sh/uv/install.sh \| sh`, then the two commands of the WSL2 paragraph above |
-| Playwright's Chromium | `npx playwright install --with-deps chromium` in `ui/frontend` (needs `sudo`) |
+Many tools in Ubuntu's archive are too old or missing, so most come from
+their makers. The commands install the newest version of each series; the
+versions named are minimums, and newer ones of the same major version work.
+Run the blocks in this order in a terminal.
 
-From apt: `build-essential` (the tray is built with cgo), `pkg-config`,
-`git`, `qemu-system-x86`, `qemu-utils`, `libgtk-4-dev`,
-`libwebkitgtk-6.0-dev`, `rsync`, `borgbackup`, `smbclient`, `cifs-utils`,
-`lftp` and `podman`. Then run `sudo scripts/dev-setup.sh` as above and
-log in again. The full `task e2e` run is for the person who owns the
-machine; it needs the dev setup and a usable `/dev/kvm`.
+From apt first, with `curl`, which the other blocks need
+(`build-essential` because the tray is built with cgo; Ubuntu's `podman`
+is recent enough):
+
+```
+sudo apt install -y curl build-essential pkg-config git qemu-system-x86 qemu-utils libgtk-4-dev libwebkitgtk-6.0-dev rsync borgbackup smbclient cifs-utils lftp podman
+```
+
+Go 1.27 (apt has 1.26):
+
+```
+GOVER=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -1)
+curl -fsSLO "https://go.dev/dl/${GOVER}.linux-amd64.tar.gz"
+sudo rm -rf /usr/local/go
+sudo tar -C /usr/local -xzf "${GOVER}.linux-amd64.tar.gz"
+rm "${GOVER}.linux-amd64.tar.gz"
+```
+
+Node.js 24 (apt has 22):
+
+```
+NODETAR=$(curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep -o 'node-v[0-9.]*-linux-x64.tar.xz' | head -1)
+curl -fsSLO "https://nodejs.org/dist/latest-v24.x/${NODETAR}"
+sudo rm -rf /usr/local/lib/nodejs
+sudo mkdir -p /usr/local/lib/nodejs
+sudo tar -C /usr/local/lib/nodejs --strip-components=1 -xJf "${NODETAR}"
+rm "${NODETAR}"
+```
+
+The PATH for both, and for the tools Go installs below:
+
+```
+echo 'export PATH="/usr/local/go/bin:$HOME/go/bin:/usr/local/lib/nodejs/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+Task 3 (the binary is `task`):
+
+```
+curl -fsSL https://taskfile.dev/install.sh | sudo sh -s -- -d -b /usr/local/bin
+```
+
+golangci-lint 2:
+
+```
+curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b "$(go env GOPATH)/bin"
+```
+
+gh, from the apt repository of cli.github.com (Ubuntu's 2.46 is too old):
+
+```
+sudo mkdir -p -m 755 /etc/apt/keyrings
+curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
+sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+sudo apt update
+sudo apt install -y gh
+```
+
+hcloud 1.70.2 or newer (apt has 1.39):
+
+```
+curl -fsSL https://github.com/hetznercloud/cli/releases/latest/download/hcloud-linux-amd64.tar.gz | sudo tar -xz -C /usr/local/bin hcloud
+```
+
+OpenTofu 1.13, from its install script as a `.deb`:
+
+```
+curl --proto '=https' --tlsv1.2 -fsSL https://get.opentofu.org/install-opentofu.sh -o install-opentofu.sh
+chmod +x install-opentofu.sh
+./install-opentofu.sh --install-method deb
+rm -f install-opentofu.sh
+```
+
+uv, then ansible-core and the collection (the same two commands as in the
+WSL2 paragraph above):
+
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source ~/.bashrc
+uv tool install "ansible-core>=2.22.0,<3" --with "hcloud>=2.27.0,<3"
+ansible-galaxy collection install "hetzner.hcloud:>=7.2.0,<8.0.0"
+```
+
+Check the tools:
+
+```
+go version; node --version; task --version; golangci-lint --version; gh --version | head -1; hcloud version; tofu version | head -1; ansible --version | head -1; podman --version
+```
+
+`ansible --version` may first print a CryptographyDeprecationWarning about
+DSA; it is harmless.
+
+Then clone and build, install Playwright's Chromium, and set up the dev
+service:
+
+```
+git clone https://github.com/webcodingcat/hlab.git
+cd hlab
+task build
+(cd ui/frontend && npx playwright install --with-deps chromium)
+sudo scripts/dev-setup.sh
+```
+
+Run the Chromium step only after `task build` (or `task frontend:install`):
+without `ui/frontend/node_modules`, `npx` fetches another Playwright
+version, whose browser build the tests do not find. Then log in again so
+that your account is in the group the script made. The full `task e2e` run
+is for the person who owns the machine; it needs the dev setup and a usable
+`/dev/kvm`.
 
 ## Build
 
