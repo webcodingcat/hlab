@@ -6918,3 +6918,11 @@ in ARCHITECTURE.md or the plan.
 - What: milestone 2 is not released with Arch/CachyOS and KDE Plasma alone. It is extended to the common Debian-family systems (the user named Debian, Ubuntu, Kubuntu and Linux Mint) and their desktops (GNOME, Cinnamon, Xfce and MATE); v0.2.0 follows after that. Desktops, the way of checking and the supported releases are settled in the entries of the same day.
 - Why: the user: the milestone is to cover Linux, not only CachyOS/Arch. The proposal to release v0.2.0 now and make the other systems milestone 3 was rejected.
 - Cost of change: medium
+
+## 2026-12-20 The Windows end-to-end tests move into a Windows VM on the test machine (Q34)
+
+- Type: change
+- Phase: change
+- What: Windows joins the test matrix of the test machine. A phase before phase 42 lets the test machine build a Windows 11 VM by itself (KVM guest with Hyper-V and WSL2, installed unattended from the user's ISO) and run the Windows end-to-end tests in it. Its first success criterion is a full green run with 48 GB of RAM for the guest. The requirements for the VM, PLAT-02 and the release rule change with it; that change to the documents is still to be made. Licence and activation stay the user's business.
+- Why: the user decided it after the experiment (EXPERIMENTS.md E163 to E166): the suite runs in the guest in 1 h 55 min against 87 min on the user's PC; the 34 failed rows of the full run came from load (30 from a 32 GB guest running out of memory) and passed alone. The user no longer has to run the Windows tests on their own PC before a release. Rejected: showing a green run first and asking again; leaving Windows as the user's run.
+- Cost of change: medium
