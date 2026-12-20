@@ -42,9 +42,9 @@ STATUS: IN_PROGRESS
 
 - Q34 (source: change): do the Windows end-to-end tests move into a Windows VM on the test machine?
   - Context: the user wants this tried first and, if it works, Windows taken into the test matrix before phases 42 and 43 are planned. It needs Windows 11 as a KVM guest with Hyper-V and WSL2 inside, installed without a person. Not verified; research of 2026-12-19 was mostly from memory: an answer file on a second ISO with a local account, swtpm and OVMF for TPM and Secure Boot, OpenSSH, Hyper-V and WSL2 from first-logon commands; the ISO probably has to be downloaded by the user (no stable address; the 90-day evaluation asks for a registration); licence and activation are the user's.
-  - Waits for: the test machine (CachyOS installed, Claude Code on it with `sudo` without a password, the project moved there, a Windows 11 ISO on its disk), then a feasibility experiment there: install unattended, enable Hyper-V and WSL2, run `task e2e` of Windows in the guest, measure the time.
-  - Options: (a) it works: requirements for a Windows VM in the matrix, PLAT-02 and the release rule change, a phase before 42; (b) it does not: Windows stays the user's run on their PC.
-  - Recommendation: decide by the experiment.
+  - Experiment (2026-12-20, EXPERIMENTS.md E163 to E166): it works, with conditions. Windows 11 Pro installs unattended from the unmodified ISO (about 22 minutes with Hyper-V, about 45 minutes to the first `task e2e`). Hyper-V in the guest starts only when nested MBEC is hidden (`-vmx-mbec`, kernel 7.3.9). With the full list of Hyper-V enlightenments (E166) the Windows suite takes 1 h 55 min in the guest (the user's PC: 87 min); with the first, shorter list it took 4 h 49 min. That run had 34 failed rows: 30 because a 32 GB guest ran out of memory for servers, and FAULT-11 from WSL and UI-19 under load; the same rows alone gave 61 PASS, 0 FAIL in 36 min. No product defect is proven. Not tried: a guest with more than 32 GB, a full green run, the new CPU line on a fresh install, the whole chain from ISO to dev service in one go.
+  - Options: (a) Windows joins the matrix: requirements for a Windows VM (the CPU line, more than 32 GB RAM, a 1 TiB sparse disk, Windows Update restarts and BitLocker off), PLAT-02 and the release rule change, a phase before 42; (b) Windows stays the user's run on their PC.
+  - Recommendation: (a), with a full green run on a guest with 48 GB as the first success criterion of that phase.
 
 ## If BLOCKED
 

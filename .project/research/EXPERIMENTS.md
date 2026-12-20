@@ -3807,3 +3807,181 @@ Pitfalls for whoever repeats or automates this:
 - Status: valid
 
 A stand-in service (`systemd-run --user -p Type=notify -p NotifyAccess=all -p TimeoutStartSec=5 ext.sh`) sends `EXTEND_TIMEOUT_USEC=8000000` every second for 40 s and then `READY=1`. Without a reload it starts. With `systemctl --user daemon-reload` after 20 s the journal shows at once "start operation timed out. Terminating." and the service gets SIGTERM. With `TimeoutStartSec=infinity` and the same reload it starts. hlabd reads SIGTERM only after its start is through and then stops cleanly, so a start ended this way shows "the service stopped before the cloud started" after the last step and no error. Whether the same happens to an extended stop was not tried.
+
+
+## E163 Windows 11 Pro installs as a KVM guest without a person, with Secure Boot and TPM and no installer check bypassed
+
+- Result: confirmed
+- Checked on: 2026-12-19/20, test machine (CachyOS, kernel 7.3.9, i7-1370P, 62 GB), QEMU 11.1.4, edk2-ovmf 202611-1, swtpm 0.10.2, virt-firmware 26.12, xorriso 1.5.8, ISO `Windows11_Client_x64_de-de_26300_9457.iso` (build 26300.9457, WinPE 26100.9457)
+- By: experiment (three complete installations)
+- Status: valid
+
+The ISO is a consumer multi-edition medium (`sources/install.wim`, UDF only: `xorriso` and `bsdtar` see just the ISO9660 stub with `README.TXT`; `sudo mount -o loop,ro -t udf` works; `wimlib-imagex info` lists the editions): Home, Home N, Education, Education N, Pro (index 5), Pro N, Pro Education, Pro Education N, Pro for Workstations, Pro N for Workstations.
+
+Firmware and devices (all Windows inbox drivers, no virtio-win, which is not in the official Arch repositories):
+```
+virt-fw-vars --input /usr/share/edk2/x64/OVMF_VARS.4m.fd --output vars.fd \
+  --enroll-microsoft --microsoft-kek all --microsoft-db all --secure-boot
+swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --terminate --daemon
+qemu-system-x86_64 -machine q35,smm=on,accel=kvm -global driver=cfi.pflash01,property=secure,value=on \
+  -cpu <see E164> -smp 12,sockets=1,cores=6,threads=2 -m 32G \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd \
+  -drive if=pflash,format=raw,file=vars.fd \
+  -chardev socket,id=chrtpm,path=tpm/sock -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-crb,tpmdev=tpm0 \
+  -drive if=none,id=disk,file=disk.qcow2,format=qcow2,cache=none,aio=native,discard=unmap -device nvme,drive=disk,serial=x,bootindex=0 \
+  -drive if=none,id=win,media=cdrom,readonly=on,file=<Windows ISO> -device ide-cd,drive=win,bus=ide.0,bootindex=1 \
+  -drive if=none,id=ans,media=cdrom,readonly=on,file=unattend.iso -device ide-cd,drive=ans,bus=ide.1 \
+  -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22 -device e1000e,netdev=n0 \
+  -device qemu-xhci -device usb-tablet -vga std -display none -vnc 127.0.0.1:1 -monitor unix:monitor.sock,server,nowait
+```
+The answer file `autounattend.xml` sits in the root of a second ISO (`xorriso -as mkisofs -J -R -V HLABSETUP`). It sets de-DE, wipes disk 0 (EFI 300 MB FAT32, MSR 16 MB, rest NTFS), selects `/IMAGE/NAME` = `Windows 11 Pro`, `ProductKey` = Microsoft's published KMS client setup key (GVLK) for Windows 11 Pro `W269N-WFGWX-YVC9B-4J6C9-T83GX` with `WillShowUI OnError` (it only selects the edition and activates nothing; Windows stays unactivated), a local administrator `hlab` with a password, `AutoLogon` (LogonCount 9999), `OOBE` with `HideOnlineAccountScreens`, `HideLocalAccountScreen`, `ProtectYourPC 3`, and one `FirstLogonCommands` entry that runs a PowerShell script from the same medium. That script sets power settings, the network to Private, installs `OpenSSH.Server` with `Add-WindowsCapability` (fallback: the Win32-OpenSSH MSI from GitHub, not needed), sets PowerShell as SSH default shell, writes `C:\ProgramData\ssh\administrators_authorized_keys` (ACL: Administrators and SYSTEM only), opens port 22 for all profiles, enables `Microsoft-Hyper-V-All`, `VirtualMachinePlatform`, `Microsoft-Windows-Subsystem-Linux`, and reboots.
+
+Observed: the installer accepted the GVLK on the consumer medium and passed its TPM 2.0, Secure Boot and CPU checks without any bypass. No screen needed a key press except the UEFI "Press any key to boot from CD" prompt (sent with `sendkey spc` through the monitor every 0.5 s for the first 15 s). Time from QEMU start to SSH answering: 1273, 1283 and 1286 s in three installs; of that about 10 to 11 minutes are `Add-WindowsCapability OpenSSH.Server` downloading from Windows Update (log 23:22:55 to about 23:33). Logon of the desktop after about 9 minutes. Total until Hyper-V runs (E164): about 22 minutes. Disk after installation 32 GB of a 256 GB qcow2 (sparse).
+
+Pitfalls:
+- A wrong key (a typo in the GVLK) stops setup on the product key page; a correct GVLK goes through.
+- Booting the Windows ISO again with the answer-file ISO attached starts a new unattended install that wipes disk 0 at once (lost one installation this way while trying to reach a recovery prompt with Shift+F10). For repairs, boot the ISO without the answer medium.
+- `sendkey` sends US scancodes; the guest keyboard is German (y/z swapped, `/` is shift-7, `{` `}` `\` need AltGr). A small mapping helper was needed for typing in recovery.
+- Files copied from the CD keep the read-only attribute (`attrib -R` before overwriting them over `scp`).
+- Windows PowerShell 5.1 hands a JSON array from `Invoke-RestMethod` down the pipeline as one object: `(Invoke-RestMethod url) | ForEach-Object { $_ } | Where-Object ...`.
+- Scripts run over SSH need `powershell -ExecutionPolicy Bypass -File`; the default policy blocks `.ps1`.
+- The host's kernel logs `x86/split lock detection: #AC: CPU n/KVM/... took a split_lock trap` now and then (12 lines in a day). Throttling is off on this host (`/proc/sys/kernel/split_lock_mitigate` = 0, CachyOS default), so the trap only warns; `split_lock_detect=off` would not change the speed (E166).
+
+
+## E164 Nested Hyper-V in the Windows 11 guest starts only when nested MBEC or CET is hidden from the guest (kernel 7.3.9)
+
+- Result: refuted for the plain `-cpu host` family (every such variant fails); confirmed with `-vmx-mbec` (or `-cet-ss,-cet-ibt`)
+- Checked on: 2026-12-20, test machine i7-1370P (13th gen, hybrid: P-cores = CPUs 0-11, E-cores = 12-19), CachyOS kernel 7.3.9 (`kvm_intel` nested=Y, mbec=Y, cet=Y, `CONFIG_KVM_HYPERV=y`), QEMU 11.1.4, Windows 11 Pro 26300.9457
+- By: experiment
+- Status: valid
+
+Symptom: after the Hyper-V features are enabled and Windows reboots, the boot manager starts and the guest resets within about 3 s, again and again; after two tries Windows shows "Ihr Gerät ist auf ein Problem gestoßen und konnte nicht repariert werden" (automatic repair). No blue screen stays visible even with `CrashControl\AutoReboot=0`, so the reset happens in the hypervisor loader, before the Windows kernel. Host side: no message in `dmesg` (also with `kvm_intel.dump_invalid_vmcs=Y`); tracing `kvm_exit` for VMX instructions (reasons 19-27, i.e. VMCLEAR..VMXON) and triple fault, plus `kvm_nested_vmenter`/`_failed`, showed not a single VMXON or nested entry during a failed boot, while a working boot shows hundreds of thousands of VMRESUME. So the guest's hypervisor gives up before it enters VMX operation: a check of the virtual CPU, not a nesting failure in KVM. `bcdedit /set {default} hypervisorlaunchtype off` from the recovery prompt makes the same disk boot again (launch is what fails). `kvm.ignore_msrs=1` changed nothing.
+
+Method: a clean base installed by E163 that powers off before Hyper-V is enabled (disk, OVMF vars, TPM state kept read-only). Per variant: qcow2 overlay on the base plus copies of vars and TPM state, boot with the variant, enable the three features over SSH under that variant, reboot, and wait 360 s for SSH. Success = SSH back, `Win32_DeviceGuard.VirtualizationBasedSecurityStatus` = 2, and a Generation 2 probe VM (`New-VM -NoVHD; Start-VM`) reaches `Running`.
+
+`MINE` = `host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer,hv_tlbflush,hv_ipi,hv_frequencies`; `GUIDE` = the user's guide line `host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_synic,hv_stimer,hv_frequencies,hv_tlbflush,hv_ipi,hv_evmcs` plus `hv_time`; "pin12" = `taskset -c 0-11` and `-smp 12,sockets=1,cores=6,threads=2 -m 16G`; "pin4" = `taskset -c 0-11 -smp 4 -m 8G`.
+
+| Variant | TPM | Result |
+|---|---|---|
+| GUIDE exactly as given (without `hv_time`), with or without `vmx=on`, pinned or not | tis | QEMU refuses to start: "Hyper-V synthetic timers (hv-stimer) requires Hyper-V clocksources (hv-time)" |
+| MINE, 16 vCPUs, unpinned | crb | fails (reset loop, repair) |
+| MINE, pin12 | crb | fails |
+| GUIDE, pin4 | tis | fails |
+| GUIDE with `vmx=on`, pin4 | tis | fails |
+| GUIDE, pin12 | tis | fails |
+| GUIDE, 4 vCPUs, unpinned | tis | fails |
+| `host,hv_passthrough`, pin12 | tis | fails |
+| `host` (no enlightenments), pin12 | tis | fails |
+| MINE + `hv_evmcs`, 16 unpinned (first install) | crb | fails |
+| `host,hv_passthrough,level=30,-waitpkg` (Proxmox forum), 16 unpinned, with and without `kvm.ignore_msrs=1` (on a disk already through repair) | crb | fails (hangs or loops) |
+| `host`, `host,hv_passthrough` pin4 / 16 unpinned (disk already through repair) | tis/crb | fail |
+| MINE + `-vmx-mbec`, pin12 | crb | works |
+| MINE + `-vmx-mbec`, 16 unpinned | crb | works |
+| MINE + `-cet-ss,-cet-ibt`, pin12 | crb | works |
+| MINE + `-cet-ss,-cet-ibt`, 16 unpinned | crb | works |
+| GUIDE + `-vmx-mbec,-cet-ss,-cet-ibt`, pin12 | tis | works |
+| GUIDE + `-vmx-mbec`, 16 unpinned | crb | hypervisor up (VBS 2); probe VM raced the start of the management service |
+| `host,-vmx-mbec`, 16 unpinned | crb | hypervisor up (VBS 2); probe raced the management service as above |
+| Complete fresh install under MINE + `-vmx-mbec`, pin12, 32 GB, Hyper-V enabled by the first-logon script | crb | works: VBS 2, probe VM Running, 22 min from empty disk |
+
+Consequence: the CPU model must hide nested MBEC (`-vmx-mbec`); hiding CET instead also works. Neither pinning to P-cores, the vCPU count, the TPM interface, `hv_evmcs`, `hv_runtime`, `vmx=on`, `hv_passthrough`, `level=30`, `-waitpkg` nor a clean installation changed the outcome; the `-vmx-mbec` variant works pinned and unpinned. `vmx-mbec` (mode-based execute control, which Hyper-V uses for memory integrity) and nested CET are offered to guests by recent kernels (`kvm_intel` parameters `mbec` and `cet`, both Y here); which of the two the Windows loader trips over in combination was not narrowed down further, since hiding either suffices. Alternative on the host side, not tried: loading `kvm_intel` with `mbec=0`, which would affect all VMs. The chosen line for the experiment VM is `-cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer,hv_tlbflush,hv_ipi,hv_frequencies,-vmx-mbec`, pinned to CPUs 0-11 with 12 vCPUs (6 cores x 2 threads), because the hybrid CPU's P- and E-cores report different CPUID data; that pinning is a precaution, not shown to be needed. Whether Linux guests with nested KVM (the development VMs of phase 42) are affected was not tested; they do not use the Windows loader.
+
+Pitfalls:
+- `/sys/module/kvm_intel/parameters/nested` shows booleans as `Y`/`N`; `nested=1` on the module line and `Y` in sysfs are the same setting.
+- A one-time boot entry (`bcdedit /bootsequence`) with the hypervisor on is retried after every failed launch, so a failing entry cannot be tried safely that way; use disk overlays.
+- After enabling the features, Windows sets `hypervisorlaunchtype Auto` itself at the completing reboot even if it was set to Off before.
+- After a failed launch, later boots go straight to "Diagnose des PCs wird ausgeführt"; the recovery prompt is under Problembehandlung, Erweiterte Optionen, Eingabeaufforderung (arrow keys and Enter via `sendkey`).
+
+
+## E165 The Windows end-to-end suite runs in the Windows 11 KVM guest: tools, WSL2, build and dev service unattended; failures are slowness, no product defect proven
+
+- Result: confirmed with limits: the whole suite runs at the second nesting level (Hyper-V VMs inside the KVM guest); run 3: 4 h 49 min, 232 PASS, 16 FAIL lines (10 failing leaf tests), 1 SKIP, against 87 min and 249 PASS on the user's PC. Rerun alone, 6 of the 10 pass; the 4 that fail again fail by deadlines that a slow nested guest misses (see below). The run time is the problem, and E166 shows most of it is a missing CPU flag.
+- Checked on: 2026-12-20, test machine (as E163/E164), guest Windows 11 Pro 26300.9457, 12 vCPUs pinned to CPUs 0-11, 32 GB, `-cpu` = E164 line with `-vmx-mbec`, repository `wcc/milestone-2` at 9624feb
+- By: experiment
+- Status: valid
+
+Steps after E163/E164, all over SSH without a person (scripts beside the experiment: `guest/tools.ps1`, `guest/wsl.ps1`, `guest/run-interactive.ps1`; the whole chain is `create-vm.sh <vm dir>`, written afterwards from these steps and not run end to end once as a whole):
+- Dev tools (SPEC "Machine prerequisites") into `C:\tools` and the machine PATH: Go 1.27.5, Node 24, Task, golangci-lint, hcloud, OpenTofu, MinGit, .NET 10 SDK (`dotnet-install.ps1`), WiX 7 with extensions and its EULA acceptance: 299 s.
+- WSL2: the inbox `wsl.exe` of this build is only a stub; `wsl --install --web-download` over SSH fails. Installing the MSI of the latest `microsoft/WSL` GitHub release (`msiexec /i wsl.<ver>.x64.msi /qn`, here 3.0.5.0, kernel 6.18.58.1) and then `wsl --install -d Ubuntu-24.04 --no-launch --web-download` works. Then user `hlab` with passwordless sudo, `wsl.conf` (systemd, default user), apt `rsync borgbackup smbclient lftp curl`, `uv` with `ansible-core` 2.22.1 and collection `hetzner.hcloud` 7.3.0: 160 s.
+- Clone (`git clone --branch wcc/milestone-2`), `task build` 485 s, `scripts\dev-setup.ps1` elevated over SSH (service `hlab-dev` registered), account added to Hyper-V Administrators by SID `S-1-5-32-578` (the group name is localised), one reboot so the limited token carries the group.
+- `task e2e` refuses an elevated shell and hlabd needs a logged-on console user, so the suite runs in the auto-logged-on desktop session: a scheduled task with `LogonType Interactive`, `RunLevel Limited`, started over SSH, writing the log and the exit code to files (`run-interactive.ps1`). A `-run` pattern with `^` and `|` must go into a `.cmd` file with the pattern in double quotes; inline in the task's command line `cmd` eats them.
+
+Run 1 (aborted, 2 h 27 min, 145 of 159 started sections ended): mostly `412 resource_unavailable: 40 GB more disk are needed; 1 GB are free beyond the reserve` from hlab's own disk accounting (C: had about 200 GB free of a 256 GB disk), and a Windows Update restart at 06:02 (event 1074 by MoUsoCoreWorker) killed the run; afterwards processes failed with 0xc0000142 until reboot. Fixes before run 3: disk grown to 1 TiB virtual (`qemu-img resize`, `reagentc /disable`, recovery partition removed, C: extended, `reagentc /enable`; 975 GB free), policies `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU` `NoAutoUpdate=1` and `NoAutoRebootWithLoggedOnUsers=1`; Windows had switched on BitLocker device encryption by itself (protection off, but encrypted): `Disable-BitLocker C:` and `HKLM\SYSTEM\CurrentControlSet\Control\BitLocker PreventDeviceEncryption=1`. The answer file now sets these three values in `specialize`. Then `uninstall-cleanup` and `dev-setup.ps1` again for a clean dev cloud.
+
+Run 3 (`task e2e -- -v -timeout 360m`, 06:56 to 11:46, `go test` 17337 s): 232 PASS, 1 SKIP (CAT-03: no hcloud context "HLab", expected without the user's context), failing leaves and their rerun alone (`-run` on exactly these, 40 min):
+
+| Test | Run 3 message | Alone | Class |
+|---|---|---|---|
+| FAULT-11 restored smb/sftp/webdav from WSL | `smbclient`/`sftp`/WebDAV from WSL2 exit 1/255 right after the fault ended | pass (all 18 leaves) | load: WSL2 reached the Storage Box again only later |
+| UI-19 | console page not found within the test's own 30 s | pass | slowness |
+| SRV-16 | `the server needs 4096 MB RAM; 0 MB are free beyond the reserve` | pass | load: 32 GB guest full with the parallel rows |
+| SRV-23, SRV-24 centos-stream-9 | `no adapter with MAC ... in the guest: condition not met within 5m0s` | pass | slowness |
+| SRV-23, SRV-24 fedora-44 | `ssh root@198.19.0.x: condition not met within 10m0s`, connection timed out | fail again; pass with the CPU line of E166 | slowness |
+| SRV-11 | `ssh root@... into rescue with the returned password: condition not met within 5m0s`, `Permission denied (publickey,password)` while key login works | fail again; pass with the CPU line of E166 | slowness: the key comes in cloud-init's init stage, the password (`chpasswd`, `ssh_pwauth`) in the later config stage |
+| CLI-01/servers | `hcloud server reboot`: `InitiateShutdown of vm ... returned 32768` | fail again; pass in the full run with the CPU line of E166 | slowness against a product deadline: hlab asks the guest's shutdown integration service for 2 min (`guestReadyTimeout` in `internal/platform/hyperv`); the guest powered on just before was not that far after 2 min |
+
+No failure points at nesting as such (no VM that would not start, no hypervisor error), and none is a product defect: all ten pass alone with the CPU line of E166; CLI-01's 2-minute limit in hlab is the one place where a slow host meets a fixed deadline in the product itself, which a slow real PC could meet as well. The tests were not changed.
+
+Address ranges: the guest's own network is QEMU's user network 10.0.2.0/24 and hlab's public range 198.19.0.0/16 with gateway 172.31.1.1 exists only inside the guest, so it cannot collide with the host's dev service (`hlab-dev` on the host was inactive and not touched). DNS in the guest goes through 10.0.2.3 to the host's resolver (see E161 for the Linux side).
+
+Resources: guest 32 GB RAM (about 20 GB free during run 1, full in run 3 at the peak: SRV-16), 12 vCPUs, about 43 % guest CPU during run 1. Disk: clean base after installation 27 GB; the e2e VM 90 GB used of 1 TiB virtual after three runs; hlab demands 40 GB free beyond its reserve per server creation, so the virtual disk must be far larger than the space actually used. Installation to Hyper-V running 22 min, tools and WSL 8 min, build 8 min, dev setup and reboot about 3 min: about 45 min from the ISO to the first `task e2e`.
+
+Recreation and templates: `make-media.sh` (answer ISO, Secure Boot vars, disk) and `start-vm.sh <dir> install` give an installed guest with Hyper-V; `create-vm.sh` chains the remaining steps. A template works as a qcow2 backing file: `~/vm/win11-clean/base.qcow2` (installed, SSH, no Hyper-V, read-only) with its `base-vars.fd` and `base-tpm` served as base for all E164 overlays; vars and the TPM directory must be copied together with the overlay, because the TPM state belongs to that Windows (BitLocker, Windows Hello). Unactivated Windows (generic key only) worked for all of this.
+
+Pitfalls:
+- Windows Update restarts the guest during a long run unless the policies above are set; the default active hours do not protect a run at night.
+- Windows 11 switches on device encryption by itself on a TPM machine; disk resizes and copies of the VM then depend on the TPM state.
+- hlab's disk check counts the free space of the data folder's drive: a 256 GB guest disk is too small for the suite.
+- A `Start-Process ssh -NoNewWindow` from a script started with `powershell ... 2>$null` hangs until killed when its stderr is not redirected; redirect both streams to files.
+- `Select-String`/`Get-Content` on the live e2e log over SSH can take minutes when the guest is loaded; copy the log with `scp` instead.
+
+
+## E166 Most of the slowness of the nested Windows guest is missing Hyper-V enlightenments: an explicit flag list (or `hv_passthrough`) makes server boots 2.5 to 3 times faster
+
+- Result: confirmed: 3 servers at once are reachable by SSH after 90 s instead of 236 s, reboots take 50 s instead of 160 s, and the full Windows suite takes 1 h 55 min instead of 4 h 49 min ("Full run" below)
+- Checked on: 2026-12-20, test machine and guest as E165, QEMU 11.1.4, kernel 7.3.9
+- By: experiment
+- Status: valid
+
+Why Windows is slower than Linux on the same host: the Linux suite runs its servers as first-level KVM VMs; in the Windows guest they are Hyper-V VMs inside a KVM VM, so every exit of a server goes to the host's KVM first and is passed on to the guest's Hyper-V and back. The host counters (`/sys/kernel/debug/kvm/<qemu pid>-*/exits` and `nested_run`, sampled 60 s, `kvmrate.sh`) during the rerun of E165 showed 512,000 exits/s and 197,000 nested VM entries per second for the guest (no comparison measured on a guest without nesting). Compute inside a server runs at native speed (`sum(range(30000000))` in Python: 0.34 to 0.63 s in the server, 0.8 s on the host); the cost is in boots, interrupts, timers and TLB flushes. `perf` is not installed; the debugfs counters replaced `perf kvm stat`.
+
+Benchmark (`guest/bench.ps1`, after a fresh boot of the guest with the variant): `hlab cloud start`, then one `hcloud server create --type cx23 --image ubuntu-24.04` and the time from the create command until `ssh root@<ip> echo ok` answers, then `systemd-analyze` and a direct-I/O `dd` of 1 GiB inside the server. `MINE` as in E164, always with `-vmx-mbec`, 12 vCPUs pinned to 0-11 unless noted.
+
+| Variant | create to SSH | server kernel + userspace boot | server dd | guest write-through |
+|---|---|---|---|---|
+| A: MINE (the line of E164, used for run 3) | 84 s (second sample) | 12.8 + 30.9 s | 1.6 GB/s | 653 to 801 MB/s |
+| B: MINE + `hv_runtime,hv_evmcs` | 70 s | 10.1 + 26.3 s | 2.0 GB/s | 760 MB/s |
+| C: MINE with `-cet-ss,-cet-ibt` instead of `-vmx-mbec` (MBEC stays visible) | 123 s | 19.8 + 50.2 s | 1.3 GB/s | 739 MB/s |
+| D: `host,hv_passthrough,-vmx-mbec`, two samples | 46 s, 38 s | 6.5 + 21.0 s, 4.5 + 15.4 s | 2.4, 3.2 GB/s | 1122, 1058 MB/s |
+| E: MINE, 16 vCPUs unpinned | 124 s | 17.6 + 52.0 s | 1.0 GB/s | 687 MB/s |
+| F: MINE, 8 vCPUs pinned | 114 s | 17.4 + 47.3 s | 1.1 GB/s | 748 MB/s |
+| G: MINE, disk `cache=writeback,aio=threads` instead of `cache=none,aio=native` | 116 s | 19.0 + 47.1 s | 1.2 GB/s | 722 MB/s |
+| H: MINE + `hv_runtime,hv_evmcs,hv_emsr_bitmap,hv_tlbflush_direct,hv_tlbflush_ext,hv_stimer_direct,hv_xmm_input,hv_apicv,hv_reenlightenment` | 42 s | 5.6 + 18.7 s | 2.9 GB/s | 1092 MB/s |
+| I: MINE + `hv_evmcs,hv_emsr_bitmap,hv_tlbflush_direct` | 91 s | 12.9 + 35.5 s | 1.8 GB/s | 793 MB/s |
+| J: as D, 16 vCPUs unpinned | 47 s | 6.3 + 20.8 s | 3.1 GB/s | 882 MB/s |
+| K: MINE + `hv_apicv` | 113 s | 17.2 + 49.5 s | 1.2 GB/s | 796 MB/s |
+| L: MINE + `hv_stimer_direct` | 112 s | 18.0 + 46.3 s | 1.3 GB/s | 817 MB/s |
+
+The samples of the same line scatter (A 84 s, and C, E, F, G, K, L, which differ from A only in details, 112 to 124 s), but H, D and J (38 to 47 s, server kernel 4.5 to 6.5 s instead of 13 to 20 s) are apart from all others. Three servers at once (`guest/bench3.ps1`, as the suite's three server slots): A all three reachable after 236 s (201, 232, 234), `hcloud server reboot` of all three back after 160 to 164 s, server boot 25.1 + 58.1 s; H after 90 s (79, 88, 76), reboots 48 to 53 s, server boot 7.3 + 18.3 s.
+
+What was looked at and did not matter:
+- Hiding CET instead of MBEC (C), so that MBEC stays usable for the guest's memory integrity: not faster. Memory integrity (HVCI) is not running in the guest anyway (`Win32_DeviceGuard.SecurityServicesRunning` = 0, VBS 2 only because the hypervisor runs), so there was nothing to switch off.
+- vCPU count and pinning (E, F, J): no clear effect; pinning to the P-cores stays a precaution.
+- Disk cache mode (G): no effect; guest and server disks are not the bottleneck (guest 650 to 1100 MB/s write-through, server 1 to 3 GB/s direct). A virtio disk was not tried (virtio-win is not in the official Arch repositories, and the inbox NVMe driver is fast enough).
+- Huge pages: transparent huge pages already back most of the guest (KVM `pages_2m` 10,000 to 20,000, i.e. 20 to 40 GB in 2 MB pages); explicit hugetlbfs was not tried. No memory balloon device is attached.
+- Split lock: the host has `kernel.split_lock_mitigate` = 0, so a split lock in the guest only logs a warning and is not throttled; `split_lock_detect=off` would not change the speed. No reboot of the host was done.
+- `hv_apicv` alone (K), `hv_stimer_direct` alone (L), and `hv_evmcs,hv_emsr_bitmap,hv_tlbflush_direct` (I, the flags documented for nested Hyper-V) are not enough; the gain needs the full list of H. Which of the remaining four (`hv_runtime`, `hv_tlbflush_ext`, `hv_xmm_input`, `hv_reenlightenment`) or which combination does it was not narrowed down.
+
+Full run with H (run 4, same guest, 32 GB, 12 vCPUs pinned; 15:42 to 17:39, `go test` 6909 s = 1 h 55 min instead of 4 h 49 min): 209 PASS, 1 SKIP (CAT-03), failing leaves: 28 image rows of SRV-23/SRV-24, SRV-02 and SRV-11 all with `the server needs 4096 MB RAM; 2400 MB are free beyond the reserve` (the faster run keeps more servers alive at once and the 32 GB guest runs out of memory; hlab's own check, no crash), FAULT-11 restored from WSL (three leaves, as in run 3) and UI-19 (as in run 3). CLI-01/servers, which failed twice before, passed. Rerun of exactly the failed rows alone under H (`-run "^TestE2E$/^(FAULT-11|SRV-02|SRV-11|UI-19|SRV-23|SRV-24)$"`, 36 min): 61 PASS, 0 FAIL, including fedora-44 and the rescue password of SRV-11, which had failed alone under A. So the remaining failures of a full run are load: guest memory (more than 32 GB needed; 48 GB is the next size to try, not tried) and two rows that are sensitive while many servers run (FAULT-11 from WSL2, UI-19's 30 s wait for the console page).
+
+Consequence: the CPU line for a Windows guest with Hyper-V is H, written out explicitly rather than `hv_passthrough` (passthrough copies whatever the host kernel offers, the same risk as MBEC in E164):
+```
+-cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer,hv_tlbflush,hv_ipi,hv_frequencies,hv_runtime,hv_evmcs,hv_emsr_bitmap,hv_tlbflush_direct,hv_tlbflush_ext,hv_stimer_direct,hv_xmm_input,hv_apicv,hv_reenlightenment,-vmx-mbec
+```
+H was measured on the guest whose Hyper-V was already switched on under A; a fresh install directly under H was not done (E164's fresh install used A; the extra flags are only enlightenments, `-vmx-mbec` is what the start of Hyper-V needs).
+
+Pitfalls:
+- One sample per variant is not enough: the same line gave 84 s and 124 s on different boots. Compare only differences well beyond that spread, or take several samples.
+- In PowerShell, a `foreach ($n ...)` loop variable and a `[int]$N` script parameter are the same variable (names are case-insensitive): the loop fails with a conversion error.
+- Run measurements right after the guest's boot settled (here 60 s after SSH answers) and with the cloud stopped before, so every sample includes the same `hlab cloud start`.
+
