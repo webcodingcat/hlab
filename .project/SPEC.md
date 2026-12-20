@@ -300,7 +300,8 @@ appear here, only names.
   From phase 39 also `podman` (rootless, as the distribution packages
   it), which builds the `.deb` in its
   container; the user installs it before phase 39 starts.
-- Test machine (from phase 42; TM-01 to TM-05, DEB-10): a physical PC
+- Test machine (its Windows VM from phase 44, its Linux VMs from phase
+  42; TM-01 to TM-08, DEB-10): a physical PC
   with an Intel processor and 64 GB RAM that belongs to Claude alone,
   with CachyOS and KDE Plasma installed by the user, hardware
   virtualization and nested virtualization on. Claude Code runs on it
@@ -316,8 +317,11 @@ appear here, only names.
   over SSH with a key of this machine (phases push the milestone branch
   and read CI from here; publishing stays with `/wcc:project`), and the
   hcloud contexts of "Accounts and secrets" where the user wants them
-  used. For the Windows experiment (STATUS.md, Q34) the user puts a
-  Windows 11 ISO on its disk; licence and activation are the user's.
+  used. For the Windows VM the user puts a Windows 11 ISO (x64, with
+  the edition Pro) on its disk; its path is the environment variable
+  `HLAB_WINDOWS_ISO` (no secret; `.env.example` lists the name), and
+  without the file the commands of the Windows VM stop and say so.
+  Licence and activation are the user's.
   - Development VMs (TM-01, TM-02): one per checked system (CachyOS with
     KDE Plasma, Kubuntu 26.04, Ubuntu 26.04 with GNOME, Debian 13 with
     Xfce, Linux Mint 27 with Cinnamon), created fresh by a command, set
@@ -331,13 +335,53 @@ appear here, only names.
     installation without development tools; the built package is
     installed as a user would. They are operated and photographed from
     the test machine.
-  - How the VMs are created, operated and photographed is settled by the
-    feasibility experiments on the test machine before phase 42 is
-    planned, together with the experiment for Windows as a guest
-    (STATUS.md, Q34).
-- Windows machine with Hyper-V (as above) for the user's runs of the
-  Windows end-to-end tests in milestone 2 (after phase 31, in phase 38
-  and before the release); phases never run there.
+  - Windows VM (from phase 44; TM-06 to TM-08): one Windows 11 Pro
+    guest under QEMU/KVM with Secure Boot (OVMF) and a TPM (swtpm),
+    installed unattended from the user's unmodified ISO with an answer
+    file on a second medium, with Hyper-V, WSL2 with Ubuntu, the tools
+    of the Windows development machine above and the dev service, and
+    reached over SSH; the servers of its dev cloud are Hyper-V VMs at
+    the second nesting level. The full Windows `task e2e` runs inside
+    it, in the desktop session of an automatically logged-on account,
+    for a commit the test machine hands over from its own checkout.
+    Conditions from the experiments (EXPERIMENTS.md E163 to E166):
+    - the CPU model is written out and hides nested MBEC, without which
+      Hyper-V in the guest does not start on this kernel:
+      `-cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer,hv_tlbflush,hv_ipi,hv_frequencies,hv_runtime,hv_evmcs,hv_emsr_bitmap,hv_tlbflush_direct,hv_tlbflush_ext,hv_stimer_direct,hv_xmm_input,hv_apicv,hv_reenlightenment,-vmx-mbec`;
+      never `hv_passthrough`. The full list of enlightenments is what
+      brings the suite from 4 h 49 min to 1 h 55 min;
+    - more than 32 GB RAM for the guest: 48 GB is the size phase 44
+      starts with (32 GB ran out of memory for servers in a full run).
+      With that the Windows VM has the machine to itself: no other VM
+      of the test machine and no dev cloud on the test machine run
+      beside it;
+    - 12 vCPUs; pinning them to the P-cores is optional (no measured
+      effect);
+    - a sparse disk of 1 TiB, because hlab asks for 40 GB free beyond
+      its reserve per server;
+    - in the guest, restarts by Windows Update and automatic device
+      encryption (BitLocker) are switched off;
+    - Windows stays unactivated unless the user activates it; the answer
+      file carries only Microsoft's published generic key that selects
+      the edition. The guest account's password is generated per VM and
+      kept in a file beside the VM, readable by Claude's account only,
+      never in the repository;
+    - additional packages on the test machine: `swtpm`, `edk2-ovmf`,
+      `virt-firmware`, `xorriso`, `socat`.
+    Checked with the German consumer ISO of build 26300.9457; other
+    languages and builds are not checked. Not shown before phase 44: a
+    full green run, a fresh installation under this CPU line, and the
+    whole chain from the ISO to the dev service in one go.
+  - How the Linux VMs are created, operated and photographed is settled
+    by the second feasibility experiment on the test machine before
+    phase 42 is planned.
+- Windows machine with Hyper-V (as above): the user ran the Windows
+  end-to-end tests of milestone 2 there after phase 31 and in phase 38.
+  From phase 44 they run in the Windows VM of the test machine, and
+  the user's Windows machine is not needed for `task e2e` any more;
+  phases never run there. What stays on the user's Windows machine are
+  the release checks in the hand-made test VMs below, with the
+  installer suite (`task e2e:elevated`).
 - Elevated rights (administrator):
   - Operation: hlabd runs as `LocalSystem`; it creates virtual switches,
     host routes, forwarding, NAT and NRPT rules, which Windows allows only
@@ -460,8 +504,9 @@ appear here, only names.
 - Done when: `gh release view vX.Y.Z` lists `hlab-X.Y.Z.msi`,
   `hlab-setup-X.Y.Z.exe` and `SHA256SUMS.txt`, and from v0.2.0
   `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` and `hlab_X.Y.Z-1_amd64.deb`
-- Before the tag of a version from v0.2.0 on: the user's full `task e2e`
-  on Windows, the full run on the test machine in the development VMs of
+- Before the tag of a version from v0.2.0 on: the full Windows
+  `task e2e` in the Windows VM of the test machine (TM-07, TM-08), the
+  full run on the test machine in the development VMs of
   all checked systems with the package tests (TM-02, DEB-10) and the tray
   check (TM-03, TM-05) are green for the commit, and the user has looked
   at the screenshot sheet (TM-04).
@@ -504,7 +549,8 @@ secrets").
   e2e, elevated suite), `components.md` (overview linking to the code),
   `adding-a-resource.md` (a new resource module step by step),
   `release-checks.md` (setting up the test VMs, two with Windows, from
-  milestone 2 the Linux checks on the test machine, and what runs in
+  milestone 2 the Linux checks and the Windows run on the test machine,
+  and what runs in
   which, from phase 16), `releasing.md` (CI, tagging and publishing a
   release, from phase 30),
   `api-coverage.md` (every endpoint hlab serves, every endpoint or
@@ -522,8 +568,10 @@ secrets").
   systems and desktops, and the components with their minimum versions
   (DOC-11); D4 under "Linux host" the desktops without a tray icon; D6
   `setup.md` the development machine on each checked system with
-  commands to copy and, from phase 42, the test machine (DOC-12),
-  `release-checks.md` from phase 43 the Linux checks on the test machine
-  (DOC-10), `releasing.md` the `.deb`, and a new
+  commands to copy and the test machine (DOC-12; from phase 44 with its
+  Windows VM, from phase 42 with its Linux VMs), `build-and-test.md`
+  from phase 44 the Windows run in that VM,
+  `release-checks.md` from phase 44 the Windows run and from phase 43
+  the Linux checks on the test machine (DOC-10), `releasing.md` the `.deb`, and a new
   `building-from-source.md`: building and installing hlab from source on
   Linux with the minimum versions (DOC-13).

@@ -1580,9 +1580,10 @@ Sources and versions: `research/linux-host.md`.
   and `ImageGlob`); no other package writes a disk extension.
   `images.Options` takes `Import` (the platform's `ImportImage`) and
   `Ext` instead of a converter.
-- The user's two runs of the Windows end-to-end tests: `/wcc:project`
-  stops Build after phase 31 and asks for the first, phase 38 for the
-  second (PLAT-02).
+- Until phase 44 the user ran the Windows end-to-end tests on a Windows
+  machine: `/wcc:project` stopped Build after phase 31 for the first
+  run, phase 38 asked for the second (PLAT-02). From phase 44 the Windows run happens in the
+  Windows VM of the test machine ("End-to-end tests on Linux").
 
 ### Profiles on Linux
 
@@ -2000,9 +2001,24 @@ DEB-10); the package tests run once on the test machine itself. The tray
 test of LUI-01 drives KWin and runs only where the desktop is KDE
 Plasma; the other desktops are covered by the desktop VMs of phase 43,
 which are operated and photographed from the test machine (TM-03 to
-TM-05). What creates the VMs and how a guest's screen is read and
-operated is added here after the feasibility experiments on the test
-machine.
+TM-05). What creates the Linux VMs and how a guest's screen is read and
+operated is added here after the second feasibility experiment on the
+test machine.
+
+From phase 44 the Windows run happens there too (TM-06 to TM-08; SPEC.md
+"Machine prerequisites" has the conditions of the guest). The commands
+of the test machine are Task targets with the prefix `tm:`, implemented
+by scripts in `scripts/testmachine/`; they run on the test machine only
+and keep their VMs outside the repository, below `~/vm/`. `tm:windows:create`
+builds the Windows VM from the ISO named by `HLAB_WINDOWS_ISO`;
+`tm:windows:e2e` starts it, brings the commit of the checkout into the
+guest over SSH (not from GitHub, so a commit that is not pushed can be
+tested), builds there, runs `task e2e` in the guest's desktop session,
+shuts the VM down and writes the report. The report is one text file
+per system and commit with the counts and the names of the tests that
+passed, failed and were skipped, next to the full log; phase 42 uses the
+same form for the Linux systems (TM-02). The exit code is 0 only when
+no test failed.
 
 ## Extension to the target vision
 

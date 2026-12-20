@@ -27,9 +27,23 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 40 The cloud on Debian and Ubuntu (DEB-02, DEB-07)
 - [x] 41 Tray on GNOME, Cinnamon and Xfce (DUI-01, DUI-02, DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13)
 - [x] F3 Feedback fixes
+- [ ] 44 Windows on the test machine. Requirements: TM-06, TM-07,
+      TM-08. Depends on: F3, the user's Windows 11 ISO on the test machine
+      (`HLAB_WINDOWS_ISO`; without it the phase stops as blocked).
+      Success criteria:
+      1. The full Windows end-to-end tests are green for the commit in
+         the Windows 11 VM on the test machine.
+      2. After one command and no further input, a Windows 11 VM made
+         from the user's ISO exists whose dev service answers.
+      3. After one command for a commit, a report file lists the tests
+         that passed, failed and were skipped in that VM.
+      4. The developer guide describes the Windows VM, its ISO and both
+         commands (`docs/development/setup.md`, `build-and-test.md`,
+         `release-checks.md`).
 - [ ] 42 Test machine: every system in a VM. Requirements: TM-01, TM-02,
-      DEB-10. Depends on: F3, the feasibility experiments on the test
-      machine.
+      DEB-10. Depends on: 44, the second feasibility experiment on the
+      test machine (how Linux VMs are created, operated and
+      photographed).
       Success criteria:
       1. One command on the test machine creates a development VM of a
          named system and sets it up without a person.

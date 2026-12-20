@@ -6923,6 +6923,14 @@ in ARCHITECTURE.md or the plan.
 
 - Type: change
 - Phase: change
-- What: Windows joins the test matrix of the test machine. A phase before phase 42 lets the test machine build a Windows 11 VM by itself (KVM guest with Hyper-V and WSL2, installed unattended from the user's ISO) and run the Windows end-to-end tests in it. Its first success criterion is a full green run with 48 GB of RAM for the guest. The requirements for the VM, PLAT-02 and the release rule change with it; that change to the documents is still to be made. Licence and activation stay the user's business.
+- What: Windows joins the test matrix of the test machine. A phase before phase 42 lets the test machine build a Windows 11 VM by itself (KVM guest with Hyper-V and WSL2, installed unattended from the user's ISO) and run the Windows end-to-end tests in it. Its first success criterion is a full green run with 48 GB of RAM for the guest. It is phase 44, with the requirements TM-06 to TM-08; PLAT-02 keeps its promise and counts as `e2e` now that nobody runs it by hand (the user's runs after phase 31 and in phase 38 proved it until then), and the release rule in SPEC.md asks for the run in the VM instead of the user's run. The conditions of the guest are in SPEC.md "Machine prerequisites". Licence and activation stay the user's business.
 - Why: the user decided it after the experiment (EXPERIMENTS.md E163 to E166): the suite runs in the guest in 1 h 55 min against 87 min on the user's PC; the 34 failed rows of the full run came from load (30 from a 32 GB guest running out of memory) and passed alone. The user no longer has to run the Windows tests on their own PC before a release. Rejected: showing a green run first and asking again; leaving Windows as the user's run.
 - Cost of change: medium
+
+## 2026-12-20 Test machine: commands are `tm:` Task targets, the commit comes from the local checkout
+
+- Type: assumption
+- Phase: change
+- What: the commands of the test machine are Task targets with the prefix `tm:` (`tm:windows:create`, `tm:windows:e2e`) over scripts in `scripts/testmachine/`, the VMs live below `~/vm/` outside the repository, the Windows ISO is named by `HLAB_WINDOWS_ISO`, the commit under test is handed to the guest over SSH from the checkout instead of being cloned from GitHub, and every system's run ends in one text report in the same form. The Windows VM runs alone on the machine. The elevated installer suite and the hand-made Windows release-check VMs stay as they are.
+- Why: phases test commits before they are pushed; one form of command and report serves phase 44 and phases 42 and 43; a 48 GB guest leaves no room for other VMs on a 64 GB machine; Q34 was about `task e2e` only.
+- Cost of change: low

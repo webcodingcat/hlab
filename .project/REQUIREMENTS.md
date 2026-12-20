@@ -328,7 +328,7 @@ counterparts are listed here.
 ### Two platforms (`PLAT`)
 
 - PLAT-01 the service, the management command and the tray build for Windows and for Linux from one code base, and the fast tests pass on both (goal 3) [none]
-- PLAT-02 after the restructuring for two platforms every end-to-end test of milestone 1 still passes on Windows with Hyper-V; the user runs them on a Windows machine (goal 2) [manual]
+- PLAT-02 after the restructuring for two platforms every end-to-end test of milestone 1 still passes on Windows with Hyper-V (goal 2) [e2e]
 - PLAT-03 a state written by v0.1.0 on Windows is read unchanged by the new version, without a migration (goal 3) [unit]
 
 ### Linux host (`LHOST`)
@@ -408,14 +408,17 @@ From phase 43 Claude goes through DUI-01 to DUI-04 on the test machine
 ### Test machine (`TM`)
 
 The test machine is a physical PC with CachyOS that belongs to Claude
-alone. Whether Windows joins it is decided after an experiment there
-(STATUS.md, Q34); its requirements are added then.
+alone. Windows is part of it: the Windows end-to-end tests run in a
+Windows 11 VM on it (TM-06 to TM-08).
 
 - TM-01 on the test machine one command creates a development VM of a named checked system from the distribution's own image or installer and sets it up as the developer guide says, without a person (goal 3) [e2e]
 - TM-02 one command runs the full end-to-end tests of the Linux host for a commit in the development VMs of all checked systems, several at a time as the memory allows, and ends with one report that names per system the tests that passed, failed and were skipped (goal 2) [e2e]
 - TM-03 one command creates a fresh desktop VM of each checked desktop (CachyOS and Kubuntu 26.04 with KDE Plasma, Ubuntu 26.04 with GNOME, Linux Mint 27 with Cinnamon, Debian 13 with Xfce) without development tools, installs the built package as a user would, operates the tray there and saves a screenshot of the tray icon with the cloud status, the menu, the window, the console window and the notice for a user outside the group `hlab` (goal 3) [e2e]
 - TM-04 the screenshots of all desktops come out as one sheet, a single file with desktop and step named at each picture; the user's look at it before a release is the manual check of LUI and DUI (goal 3) [e2e]
 - TM-05 on Debian 13 with Xfce the same run shows that hlab's names resolve on the host with the desktop's NetworkManager (goal 3) [e2e]
+- TM-06 on the test machine one command creates a Windows 11 development VM from the unmodified Windows 11 ISO the user put on its disk: Windows installed with Hyper-V and WSL2, the development tools, the repository built and the dev service registered, without a person (goal 3) [e2e]
+- TM-07 one command runs the full Windows end-to-end tests for a commit of the checkout on the test machine in that VM, pushed or not, and ends with a report in the form of TM-02 that names the tests that passed, failed and were skipped (goal 2) [e2e]
+- TM-08 every end-to-end test of the Windows host passes on the test machine in the Windows VM (goal 2) [e2e]
 
 ### Clients on Linux (`LCLI`)
 
@@ -425,9 +428,9 @@ alone. Whether Windows joins it is decided after an experiment there
 ### Documentation (`DOC`)
 
 - DOC-09 README, guides and help texts say for every step that differs between Windows and Linux what to do on each: installation, the group `hlab`, removal, the known differences, and end-to-end tests against QEMU in the developer guide; like the other documentation rows it holds at the close of every phase, measured against what is built so far [manual]
-- DOC-10 `docs/development/release-checks.md` describes the Linux checks before a release: the test machine, the commands that create its VMs and run the full tests and the tray check, the screenshot sheet, and what is still done by hand in a fresh VM: shutdown with a running cloud and removal; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
+- DOC-10 `docs/development/release-checks.md` describes the checks on the test machine before a release: the commands that create its VMs and run the full tests on Linux and, from phase 44, on Windows in the Windows VM, the tray check, the screenshot sheet, and what is still done by hand in a fresh VM: shutdown with a running cloud and removal; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
 - DOC-11 the README lists the checked Linux systems and desktops, and the components hlab needs on Linux with their minimum versions, saying where a version is only the lowest one checked; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
-- DOC-12 the developer guide describes how to set up a development machine on each checked system (CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13, Linux Mint 27) with commands to copy, which are the commands the test machine runs, and how to set up a test machine of one's own (CachyOS on real hardware, what it needs, the rights); like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
+- DOC-12 the developer guide describes how to set up a development machine on each checked system (CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13, Linux Mint 27) with commands to copy, which are the commands the test machine runs, and how to set up a test machine of one's own (CachyOS on real hardware, what it needs, the rights, and from phase 44 the Windows VM with the Windows 11 ISO it needs); like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
 - DOC-13 the developer guide describes building and installing hlab from source on Linux, with the minimum versions of the components, for systems the packages do not serve; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
 
 ## Later
@@ -713,3 +716,6 @@ What the target vision in IDEA.md will need, not built yet.
 | TM-03 | 43 | |
 | TM-04 | 43 | |
 | TM-05 | 43 | |
+| TM-06 | 44 | |
+| TM-07 | 44 | |
+| TM-08 | 44 | |

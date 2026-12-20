@@ -169,10 +169,11 @@ official clients.
   Linux ones run on a test machine that belongs to Claude alone (a
   physical PC with CachyOS): there every checked system, CachyOS
   included, is tested the same way in a virtual machine Claude creates,
-  without the user. The Windows ones run on a Windows machine with
-  Hyper-V, started by the user, unless an experiment shows that they can
-  run in a Windows VM on the test machine too; then they move there. The
-  hosted CI builds both and runs the fast tests of both.
+  without the user. The Windows ones run there too, in a Windows 11 VM
+  with Hyper-V inside that Claude creates from an ISO the user provides
+  (the experiment of 2026-12-20 showed that it works); the user's own
+  Windows PC is no longer needed for them. The hosted CI builds both and
+  runs the fast tests of both.
 - Installation on Arch/CachyOS from a package file in the GitHub release
   (`pacman -U`). A newer package over an older one keeps settings and
   state. No AUR entry for now.
