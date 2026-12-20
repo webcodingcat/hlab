@@ -135,9 +135,9 @@ needed). The WSL switch is named `WSL (Hyper-V firewall)`.
 
 Consequence: hostnet enables forwarding on both adapters and restores the
 WSL adapter's previous value on `Down` (the experiment's cleanup left it
-enabled: restore must be tested). Not tested: whether the WSL subnet and the
-forwarding flag survive `wsl --shutdown` (assume not: re-apply on adapter
-change). The automatic WSL fallback is VirtioProxy; detect modes with
+enabled: restore must be tested). The WSL subnet and the forwarding flag
+survive `wsl --shutdown`; a newly created WSL adapter starts without
+forwarding (E167). The automatic WSL fallback is VirtioProxy; detect modes with
 `wslinfo --networking-mode`.
 
 ## E5 NRPT rules route hlab names, zone apexes and the reverse zone to the appliance
@@ -3893,7 +3893,7 @@ Pitfalls:
 - After a failed launch, later boots go straight to "Diagnose des PCs wird ausgeführt"; the recovery prompt is under Problembehandlung, Erweiterte Optionen, Eingabeaufforderung (arrow keys and Enter via `sendkey`).
 
 
-## E165 The Windows end-to-end suite runs in the Windows 11 KVM guest: tools, WSL2, build and dev service unattended; failures are slowness, no product defect proven
+## E165 The Windows end-to-end suite runs in the Windows 11 KVM guest: tools, WSL2, build and dev service unattended; most failures are slowness
 
 - Result: confirmed with limits: the whole suite runs at the second nesting level (Hyper-V VMs inside the KVM guest); run 3: 4 h 49 min, 232 PASS, 16 FAIL lines (10 failing leaf tests), 1 SKIP, against 87 min and 249 PASS on the user's PC. Rerun alone, 6 of the 10 pass; the 4 that fail again fail by deadlines that a slow nested guest misses (see below). The run time is the problem, and E166 shows most of it is a missing CPU flag.
 - Checked on: 2026-12-20, test machine (as E163/E164), guest Windows 11 Pro 26300.9457, 12 vCPUs pinned to CPUs 0-11, 32 GB, `-cpu` = E164 line with `-vmx-mbec`, repository `wcc/milestone-2` at 9624feb
@@ -3912,15 +3912,15 @@ Run 3 (`task e2e -- -v -timeout 360m`, 06:56 to 11:46, `go test` 17337 s): 232 P
 
 | Test | Run 3 message | Alone | Class |
 |---|---|---|---|
-| FAULT-11 restored smb/sftp/webdav from WSL | `smbclient`/`sftp`/WebDAV from WSL2 exit 1/255 right after the fault ended | pass (all 18 leaves) | load: WSL2 reached the Storage Box again only later |
-| UI-19 | console page not found within the test's own 30 s | pass | slowness |
+| FAULT-11 restored smb/sftp/webdav from WSL | `smbclient`/`sftp`/WebDAV from WSL2 exit 1/255 right after the fault ended | pass (all 18 leaves) | product defect, see E167 |
+| UI-19 | console page not found within the test's own 30 s | pass | test defect, see E170 |
 | SRV-16 | `the server needs 4096 MB RAM; 0 MB are free beyond the reserve` | pass | load: 32 GB guest full with the parallel rows |
 | SRV-23, SRV-24 centos-stream-9 | `no adapter with MAC ... in the guest: condition not met within 5m0s` | pass | slowness |
 | SRV-23, SRV-24 fedora-44 | `ssh root@198.19.0.x: condition not met within 10m0s`, connection timed out | fail again; pass with the CPU line of E166 | slowness |
 | SRV-11 | `ssh root@... into rescue with the returned password: condition not met within 5m0s`, `Permission denied (publickey,password)` while key login works | fail again; pass with the CPU line of E166 | slowness: the key comes in cloud-init's init stage, the password (`chpasswd`, `ssh_pwauth`) in the later config stage |
 | CLI-01/servers | `hcloud server reboot`: `InitiateShutdown of vm ... returned 32768` | fail again; pass in the full run with the CPU line of E166 | slowness against a product deadline: hlab asks the guest's shutdown integration service for 2 min (`guestReadyTimeout` in `internal/platform/hyperv`); the guest powered on just before was not that far after 2 min |
 
-No failure points at nesting as such (no VM that would not start, no hypervisor error), and none is a product defect: all ten pass alone with the CPU line of E166; CLI-01's 2-minute limit in hlab is the one place where a slow host meets a fixed deadline in the product itself, which a slow real PC could meet as well. The tests were not changed.
+No failure points at nesting as such (no VM that would not start, no hypervisor error), and apart from FAULT-11 (E167) none is a product defect: all ten pass alone with the CPU line of E166; CLI-01's 2-minute limit in hlab is the one place where a slow host meets a fixed deadline in the product itself, which a slow real PC could meet as well. The tests were not changed.
 
 Address ranges: the guest's own network is QEMU's user network 10.0.2.0/24 and hlab's public range 198.19.0.0/16 with gateway 172.31.1.1 exists only inside the guest, so it cannot collide with the host's dev service (`hlab-dev` on the host was inactive and not touched). DNS in the guest goes through 10.0.2.3 to the host's resolver (see E161 for the Linux side).
 
@@ -3972,7 +3972,7 @@ What was looked at and did not matter:
 - Split lock: the host has `kernel.split_lock_mitigate` = 0, so a split lock in the guest only logs a warning and is not throttled; `split_lock_detect=off` would not change the speed. No reboot of the host was done.
 - `hv_apicv` alone (K), `hv_stimer_direct` alone (L), and `hv_evmcs,hv_emsr_bitmap,hv_tlbflush_direct` (I, the flags documented for nested Hyper-V) are not enough; the gain needs the full list of H. Which of the remaining four (`hv_runtime`, `hv_tlbflush_ext`, `hv_xmm_input`, `hv_reenlightenment`) or which combination does it was not narrowed down.
 
-Full run with H (run 4, same guest, 32 GB, 12 vCPUs pinned; 15:42 to 17:39, `go test` 6909 s = 1 h 55 min instead of 4 h 49 min): 209 PASS, 1 SKIP (CAT-03), failing leaves: 28 image rows of SRV-23/SRV-24, SRV-02 and SRV-11 all with `the server needs 4096 MB RAM; 2400 MB are free beyond the reserve` (the faster run keeps more servers alive at once and the 32 GB guest runs out of memory; hlab's own check, no crash), FAULT-11 restored from WSL (three leaves, as in run 3) and UI-19 (as in run 3). CLI-01/servers, which failed twice before, passed. Rerun of exactly the failed rows alone under H (`-run "^TestE2E$/^(FAULT-11|SRV-02|SRV-11|UI-19|SRV-23|SRV-24)$"`, 36 min): 61 PASS, 0 FAIL, including fedora-44 and the rescue password of SRV-11, which had failed alone under A. So the remaining failures of a full run are load: guest memory (more than 32 GB needed; 48 GB is the next size to try, not tried) and two rows that are sensitive while many servers run (FAULT-11 from WSL2, UI-19's 30 s wait for the console page).
+Full run with H (run 4, same guest, 32 GB, 12 vCPUs pinned; 15:42 to 17:39, `go test` 6909 s = 1 h 55 min instead of 4 h 49 min): 209 PASS, 1 SKIP (CAT-03), failing leaves: 28 image rows of SRV-23/SRV-24, SRV-02 and SRV-11 all with `the server needs 4096 MB RAM; 2400 MB are free beyond the reserve` (the faster run keeps more servers alive at once and the 32 GB guest runs out of memory; hlab's own check, no crash), FAULT-11 restored from WSL (three leaves, as in run 3) and UI-19 (as in run 3). CLI-01/servers, which failed twice before, passed. Rerun of exactly the failed rows alone under H (`-run "^TestE2E$/^(FAULT-11|SRV-02|SRV-11|UI-19|SRV-23|SRV-24)$"`, 36 min): 61 PASS, 0 FAIL, including fedora-44 and the rescue password of SRV-11, which had failed alone under A. So the remaining failures of a full run are guest memory (more than 32 GB needed; 48 GB is the next size to try, not tried), a product defect (FAULT-11 from WSL2, E167) and a test defect (UI-19, E170).
 
 Consequence: the CPU line for a Windows guest with Hyper-V is H, written out explicitly rather than `hv_passthrough` (passthrough copies whatever the host kernel offers, the same risk as MBEC in E164):
 ```
@@ -3985,3 +3985,80 @@ Pitfalls:
 - In PowerShell, a `foreach ($n ...)` loop variable and a `[int]$N` script parameter are the same variable (names are case-insensitive): the loop fails with a conversion error.
 - Run measurements right after the guest's boot settled (here 60 s after SSH answers) and with the cloud stopped before, so every sample includes the same `hlab cloud start`.
 
+
+## E167 WSL2 cannot reach the servers when WSL starts for the first time after a Windows boot and the cloud is already running
+
+- Result: confirmed as a product defect (breaks HOST-03 and makes FAULT-11 `restored/*/wsl` fail); an idle stop or `wsl --shutdown` is not the trigger
+- Checked on: 2026-12-20, test machine, guest of E163 to E166 with 48 GB and the CPU line of E166, Windows 11 Pro 26300.9457, WSL 3.0.5.0 (NAT), product code at 9624feb
+- By: experiment
+- Status: valid
+
+Method: `Get-NetIPInterface -AddressFamily IPv4` for `vEthernet (WSL*`, then TCP port 22 of a server from WSL2.
+
+| Case | WSL adapter | Forwarding | WSL2 to server:22 |
+|---|---|---|---|
+| WSL first started after the cloud | created now | Disabled | timeout |
+| then forwarding enabled by hand | same | Enabled | works at once |
+| adapter exists at cloud start (WSL VM running or stopped) | same | Enabled by the start | works |
+| `wsl --shutdown`, idle stop or `Restart-Service WSLService`, then restart | same index, GUID, subnet | stays Enabled | works |
+| WSL's HNS network removed, then WSL started | new GUID, same index and subnet | Disabled | timeout |
+
+Cause: `upScript` (`internal/hostnet/windows/scripts.go`) enables forwarding only on adapters that exist while the cloud starts, and `WatchWSL` (`internal/hostnet/windows/hostnet.go`) is an empty stub that nothing calls. After a real guest reboot FAULT-11 failed in exactly the three `restored/*/wsl` leaves; with the watcher of E168 and the adapter removed beforehand the unmodified test passed all 18.
+
+Repeat without a reboot (elevated, cloud running): `wsl --shutdown; Get-HnsNetwork | ? Name -like 'WSL*' | Remove-HnsNetwork`, then start WSL and connect to a server.
+
+Not tested: whether sleep, hibernation, a WSL update or an HNS restart recreates the adapter.
+
+Pitfalls: `wsl -- bash -c '...$x...'` expands `$` twice (use `wsl -e` or a script file); `hlab cloud stop` returns before the stop is finished, wait for `state: stopped`.
+
+## E168 `NotifyIpInterfaceChange` shows a SYSTEM process the new WSL adapter in time for the first connection
+
+- Result: confirmed
+- Checked on: as E167, Go 1.27.5, `golang.org/x/sys` v0.50.0
+- By: experiment (Go program run as SYSTEM through a scheduled task, not as a real service)
+- Status: valid
+
+```go
+// callback: func(ctx uintptr, row *windows.MibIpInterfaceRow, typ uint32) uintptr; typ 0 param, 1 add, 2 delete, 3 initial
+windows.NotifyIpInterfaceChange(windows.AF_INET, windows.NewCallback(cb), nil, true, &h)
+// on a channel reader, outside the callback:
+row := windows.MibIpInterfaceRow{Family: windows.AF_INET, InterfaceLuid: luid}
+windows.GetIpInterfaceEntry(&row)
+row.ForwardingEnabled = 1; row.SitePrefixLength = 0
+// iphlpapi.dll SetIpInterfaceEntry(&row): not in x/sys, load it with NewLazySystemDLL
+// alias: iphlpapi.dll ConvertInterfaceLuidToAlias, prefix "vEthernet (WSL"
+```
+
+Observed: the `add` event comes 1.6 to 1.7 s after `wsl` is called, with the final alias; the repair took 4 ms and no later event reset it; WSL's first command runs 4.7 to 8.4 s after the event. A connection made as WSL's very first command worked in 3 of 3 rounds with the repair and timed out without it. Forwarding enabled 4 s and 9 s late gave connection times of 1.1 s and 11.2 s.
+
+Consequence: use the event, not a 30 s poll (the ssh checks give up after 10 s).
+
+Not tested: leaving out `SitePrefixLength = 0`, the latency of `Set-NetIPInterface` through PowerShell.
+
+Pitfall: an adapter that appeared after `Up` is not in `hostnet-restore.json`, so it stayed `Enabled` after `hlab cloud stop`; its previous value must be recorded before forwarding is enabled.
+
+## E169 FAULT-11 `blocked/*/wsl` passes for the wrong reason when WSL2 has no forwarding
+
+- Result: confirmed
+- Checked on: as E167, after a real guest reboot
+- By: experiment (each access tried once just before the fault was set)
+- Status: valid
+
+Before the fault sftp, smb and webdav worked from server and host, and failed from WSL2 (after 10, 5 and 30 s); all `blocked/*/wsl` leaves then passed. `testFAULT11` (`test/e2e/fault_net_test.go`) sets the fault without first checking that the accesses work; requiring every `works()` to succeed once before it makes the row fail with the real cause.
+
+## E170 UI-19 fails when the page fixture picks the console window UI-15 left open
+
+- Result: confirmed as a test defect; the tray works
+- Checked on: as E167, Wails v3.1.0
+- By: experiment (UI-15 and UI-19 repeated 8 times with a fresh tray each)
+- Status: valid
+
+UI-15 ends with Playwright's `win.close()` (`ui/frontend/tests/e2e/serverconsole.spec.ts`), which does not close the Wails window (10 s limit, error swallowed). UI-19 connects anew, and the `page` fixture (`ui/frontend/tests/e2e/fixtures.ts`) takes the first page on the tray's origin, in varying order. If that is the console window, the fixture navigates it to the project list, "Console" only focuses the same window, and no page has the console route. Original fixture: 4 of 8 rounds had the console page first, and those 4 failed. Fixture skipping `#/server-console/`: 8 of 8 pass.
+
+```ts
+context.pages().find((p) => p.url().startsWith(appOrigin) && !p.url().includes("#/server-console/"))
+```
+
+The `waitForEvent` predicate below it needs the same filter (not tested). `WM_CLOSE` (the X button) closed window, tray entry and page in 8 of 8 rounds.
+
+Repeat: `task e2e -- -v -run "^TestE2E$/^(UI-15|UI-19)$"`, several times.
