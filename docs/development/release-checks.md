@@ -19,6 +19,14 @@ runs in which.
 | User test VM | the manual checks a user goes through: installing with the setup program, the tray console, shutting down, uninstalling | the developer, by hand, as a user would |
 | Linux test VM | the manual checks of the Arch package on CachyOS with KDE Plasma: installing, the tray, window and console, shutting down, removing ([Linux test VM](#linux-test-vm)) | the developer, by hand, as a user would |
 | Debian-family test VMs | the manual checks of the `.deb` on Ubuntu with GNOME, Kubuntu, Linux Mint with Cinnamon and Debian with Xfce: installing, the tray, window, console and notice, the names of hlab, removing ([Debian-family test VMs](#debian-family-test-vms)) | the developer, by hand, as a user would |
+| Test machine (Linux) | the full `task tm:windows:e2e` run in a Windows VM ([Windows run on the test machine](build-and-test.md#windows-run-on-the-test-machine)) | the developer, before a release |
+
+Before a release, the full Windows run happens on the Linux test machine
+with `task -x tm:windows:e2e`, in the Windows VM that
+[Developer setup](setup.md#the-windows-vm-on-a-linux-test-machine) builds;
+its report names every test that passed, failed or was skipped. The
+Windows machine keeps only the elevated installer suite (development test
+VM) and the manual checks in the user test VM.
 
 The development test VM comes first: its suite installs, updates and
 uninstalls the release automatically, so the user test VM only sees setup

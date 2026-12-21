@@ -446,6 +446,49 @@ release in a development test VM rather than on the development machine;
 [Release checks](release-checks.md#development-test-vm) says how to set
 one up.
 
+## Windows run on the test machine
+
+On a Linux test machine with the Windows VM from
+[Developer setup](setup.md#the-windows-vm-on-a-linux-test-machine),
+`task tm:windows:e2e` runs the whole end-to-end suite in that VM:
+
+```
+task -x tm:windows:e2e
+task -x tm:windows:e2e -- -run 'TestE2E/SRV-01'
+```
+
+Flags after `--` go to `task e2e` in the guest (always with `-json` and
+`-timeout 240m`). The command takes `HEAD` of your checkout, pushed or not,
+starts the VM (it must be the only VM running), runs the tests, shuts the VM
+down and writes the report. A full run takes about 1.5 to 2 hours; the
+command waits at most 6 hours.
+
+Use `task -x`. Without it `task` replaces the command's exit code with 201
+on any failure. With it you get the real one:
+
+| Code | Meaning |
+|---|---|
+| 0 | all tests passed |
+| 1 | at least one test failed |
+| 2 | refused, nothing started (no VM, another QEMU VM or `hlabd-dev` runs, port 2222 in use) |
+| 3 | aborted: deadline, guest restart, no exit code, or a step before the run failed (the message names it) |
+
+The report is `~/vm/reports/windows-<commit>.txt` (set `HLAB_TM_REPORTS`
+for another folder) with the full test log beside it as
+`windows-<commit>.log`; the last line on the screen is `report: <path>`.
+It is plain text: a header with the system, commit, result, exit code and
+log path, the counts of passed, failed, skipped and unfinished tests, then
+the lists `failed:`, `skipped:` (each with its reason) and `passed:`.
+`CAT-03` is skipped unless the hcloud context `HLab` exists (see
+[Developer setup](setup.md#optional-access-to-the-real-hetzner-api)); every
+other test must pass.
+
+`task tm:test` tests these commands themselves: it needs `HLAB_WINDOWS_ISO`, builds a Windows VM
+of its own in `~/vm/windows11-test`, runs a short test in it and checks the
+refusals and the report. It takes hours, deletes that folder when it is
+done, and is only needed after you change `scripts/testmachine/`. It does
+not touch `~/vm/windows11`.
+
 ## Catalogs
 
 ```
