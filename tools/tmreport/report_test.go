@@ -107,6 +107,7 @@ func TestReport(t *testing.T) {
 					l.passes(pkg, "TestA")
 					l.ev("run", pkg, "TestS")
 					l.out(pkg, "TestS", "=== RUN   TestS\n")
+					l.out(pkg, "TestS", "    s_test.go:5: TestS start 2026-12-21T10:00:00Z\n")
 					l.out(pkg, "TestS", "    s_test.go:12: needs a second NIC\n")
 					l.out(pkg, "TestS", "        details on a second line\n")
 					l.out(pkg, "TestS", "--- SKIP: TestS (0.00s)\n")
