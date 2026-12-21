@@ -7014,3 +7014,11 @@ in ARCHITECTURE.md or the plan.
 - What: In the full Windows run a test that only misses its own deadline because the VM is slow is recorded with its evidence, not given a longer wait, and a deadline inside the product goes to Open decisions.
 - Why: Tests are never weakened to pass.
 - Cost of change: low
+
+## 2026-12-21 The Windows VM script writes its vm.env on first start
+
+- Type: decision
+- Phase: phase 44
+- What: `scripts/testmachine/windows/vm.sh start` writes `vm.env` (CPU line of SPEC.md, 12 vCPUs pinned to 0-11, 48G, TPM CRB) when the VM folder has none, and later starts read it.
+- Why: one place holds the VM's settings, and the create command needs no own step for it.
+- Cost of change: low
