@@ -350,7 +350,7 @@ Inside `hlabd` (Go packages under `internal/`):
       SetZones(ctx, zones []string) error   // exactly one NRPT rule per zone, idempotent
       Down(ctx) error                        // removes everything Up and SetZones added
       DNSServers(ctx) ([]netip.Addr, error) // host DNS servers for the agent's Upstream
-      WatchWSL(ctx, onChange func(WSLInfo)) // re-applies forwarding when WSL restarts
+      WatchWSL(ctx, onChange func(WSLInfo)) // re-applies forwarding when WSL creates its adapter
       TrustCA(ctx, pem []byte, on bool) error // Windows store and WSL2 distros
   }
 
