@@ -146,10 +146,13 @@ tasks:
     cmds:
       - go run ./tools/screenshots
 
+  # -parallel 24 must stay above the sum of the groups of rows that start together before they take server slots (startGate and
+  # startImageRow in test/e2e): load balancer 5-6, network 5, snapshot 2, images 2, 15 at most. go test's default (GOMAXPROCS, 12 in the
+  # Windows VM) is below it; 256 started all storage box rows at once and overloaded the VM.
   e2e:
     desc: "Run the end-to-end tests against real Hyper-V and clients; filter with -- -run <regexp>"
     cmds:
-      - go test -tags e2e -count=1 -timeout 120m -p 1 ./test/e2e/... ./test/archpkg/... ./test/debpkg/... {{.CLI_ARGS}}
+      - go test -tags e2e -count=1 -timeout 120m -p 1 -parallel 24 ./test/e2e/... ./test/archpkg/... ./test/debpkg/... {{.CLI_ARGS}}
 
   e2e:package:
     desc: "Run the Arch and Debian package tests in VMs (Linux); filter with -- -run <regexp>"

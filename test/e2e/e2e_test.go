@@ -2,7 +2,11 @@
 
 package e2e
 
-import "testing"
+import (
+	"sync"
+	"testing"
+	"time"
+)
 
 // TestE2E is the one end-to-end group; every subtest is named with its
 // requirement ID only, so `-run 'TestE2E/SRV-01'` selects it and still gets
@@ -103,12 +107,12 @@ func TestE2E(t *testing.T) {
 	row(t, "SRV-02", parallel(testSRV02))
 	row(t, "SRV-07", parallel(testSRV07))
 	row(t, "SRV-08", parallel(testSRV08))
-	row(t, "SRV-08/own_snapshot", parallel(testSRV08OwnSnapshot))
+	row(t, "SRV-08/own_snapshot", snapshotGate.row(testSRV08OwnSnapshot))
 	row(t, "SRV-09", parallel(testSRV09))
 	row(t, "SRV-10", parallel(testSRV10))
 	row(t, "SRV-21", parallel(testSRV21))
 	row(t, "SRV-11", parallel(testSRV11))
-	row(t, "SRV-12", parallel(testSRV12))
+	row(t, "SRV-12", snapshotGate.row(testSRV12))
 	row(t, "SRV-15", parallel(testSRV15))
 	// SRV-23 and SRV-24 share one server per system image; imageRow runs
 	// them with parallel and records that the filter selected them.
@@ -120,12 +124,12 @@ func TestE2E(t *testing.T) {
 	row(t, "VOL-02", parallel(testVOL02))
 	row(t, "VOL-03", parallel(testVOL03))
 	row(t, "VOL-04", parallel(testVOL04))
-	row(t, "NET-02", parallel(testNET02))
-	row(t, "NET-03", parallel(testNET03))
-	row(t, "NET-04", parallel(testNET04))
-	row(t, "HOST-01", parallel(testHOST01))
+	row(t, "NET-02", netGate.row(testNET02))
+	row(t, "NET-03", netGate.row(testNET03))
+	row(t, "NET-04", netGate.row(testNET04))
+	row(t, "HOST-01", netGate.row(testHOST01))
 	row(t, "PIP-02", parallel(testPIP02))
-	row(t, "FIP-02", parallel(testFIP02))
+	row(t, "FIP-02", netGate.row(testFIP02))
 	row(t, "FW-02", parallel(testFW02))
 	row(t, "FW-03", parallel(testFW03))
 	row(t, "DNS-02", parallel(testDNS02))
@@ -134,11 +138,11 @@ func TestE2E(t *testing.T) {
 	row(t, "META-01", parallel(testMETA01))
 	row(t, "HOST-03", parallel(testHOST03))
 	row(t, "CAT-03", parallel(testCAT03))
-	row(t, "LB-02", parallel(testLB02))
-	row(t, "LB-03", parallel(testLB03))
-	row(t, "LB-04", parallel(testLB04))
-	row(t, "LB-05", parallel(testLB05))
-	row(t, "CERT-04", parallel(testCERT04))
+	row(t, "LB-02", lbGate.row(testLB02))
+	row(t, "LB-03", lbGate.row(testLB03))
+	row(t, "LB-04", lbGate.row(testLB04))
+	row(t, "LB-05", lbGate.row(testLB05))
+	row(t, "CERT-04", lbGate.row(testCERT04))
 	row(t, "MCP-05", parallel(testMCP05))
 	row(t, "SBOX-03", parallel(testSBOX03))
 	row(t, "SBOX-04", parallel(testSBOX04))
@@ -185,5 +189,60 @@ func parallel(f func(t *testing.T)) func(t *testing.T) {
 	return func(t *testing.T) {
 		t.Parallel()
 		logged(f)(t)
+	}
+}
+
+// A fixture shared by several rows takes its server slots when its first row
+// runs and gives them back when its last row ends. Rows that wait for slots
+// hold go test's parallel positions, so a row of the fixture that has not
+// started would never get one. The gate of a fixture makes each of its rows
+// wait, before it takes any slot, until all its selected rows have started;
+// go test's -parallel (Taskfile.yml) is larger than the sum of the gated
+// groups, so they can all start.
+var (
+	lbGate       = &startGate{} // LB-02 to LB-05, CERT-04 (Windows) or LDNS-04 (Linux)
+	netGate      = &startGate{} // NET-02, NET-03, NET-04, FIP-02, HOST-01 (Windows)
+	snapshotGate = &startGate{} // SRV-12, SRV-08/own_snapshot
+)
+
+type startGate struct {
+	mu       sync.Mutex
+	selected map[string]bool
+	started  map[string]bool
+}
+
+// row registers the row as selected (this runs in the test's body, before
+// the parallel rows start) and runs it in parallel after the wait.
+func (g *startGate) row(f func(t *testing.T)) func(t *testing.T) {
+	return func(t *testing.T) {
+		g.mu.Lock()
+		if g.selected == nil {
+			g.selected, g.started = map[string]bool{}, map[string]bool{}
+		}
+		g.selected[t.Name()] = true
+		g.mu.Unlock()
+		parallel(func(t *testing.T) {
+			g.start(t)
+			f(t)
+		})(t)
+	}
+}
+
+func (g *startGate) start(t *testing.T) {
+	t.Helper()
+	g.mu.Lock()
+	g.started[t.Name()] = true
+	g.mu.Unlock()
+	if err := waitFor(60*time.Minute, 5*time.Second, func() (bool, error) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		for s := range g.selected {
+			if !g.started[s] {
+				return false, nil
+			}
+		}
+		return true, nil
+	}); err != nil {
+		t.Fatalf("the other rows of the shared fixture did not start: %v", err)
 	}
 }
