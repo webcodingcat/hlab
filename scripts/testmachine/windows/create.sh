@@ -30,14 +30,18 @@ t0=$(date +%s); last=$t0; exec > >(tee -a stages.log) 2>&1
 stage() { local n; n=$(date +%s); log "STAGE $1: $((n-last)) s"; last=$n; }
 # try <times> <name> <command...>
 try() { local n=$1 name=$2 i; shift 2; for i in $(seq "$n"); do "$@" && return 0; log "$name: attempt $i failed"; sleep 10; done; return 1; }
-trap 'log "FAILED at line $LINENO"' ERR
+cur=start
+trap 'rc=$?; log "FAILED in stage \"$cur\" (line $LINENO, code $rc)"; exit 1' ERR
 
-"$here/make-media.sh" "$V" >/dev/null 2>&1
+cur="media and boot"
+"$here/make-media.sh" "$V"
 "$here/vm.sh" start install
 for _ in $(seq 30); do "$here/vm.sh" sendkey spc; sleep 0.5; done   # "Press any key to boot from CD"
 stage "media and boot"
+cur="Windows install"
 up 3600 || { log "no SSH after 60 min"; exit 1; }
 stage "Windows install done, SSH answers"
+cur="Hyper-V"
 # the first-logon script enables the features and restarts; done when the hypervisor runs
 end=$(( $(date +%s)+1500 ))
 until G '(Get-CimInstance Win32_DeviceGuard -Namespace root\Microsoft\Windows\DeviceGuard).VirtualizationBasedSecurityStatus; (Get-Service vmms).Status' 2>/dev/null | tr -d '\r' | paste -sd' ' | grep -q '^2 Running'; do
@@ -46,18 +50,20 @@ desktop 300
 stage "Hyper-V runs, desktop logged on"
 G 'attrib -R C:\hlabsetup\*.*' >/dev/null; put "$here"/guest/*.ps1
 tools() { ps1 tools.ps1 > tools.log 2>&1 && G 'foreach ($c in "go","node","task","golangci-lint","hcloud","tofu","git","dotnet","wix") { if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { "missing $c"; exit 1 } }'; }
-try 3 tools tools; stage "tools"
+cur="tools"; try 3 tools tools; stage "tools"
 wsl() { ps1 wsl.ps1 > wsl.log 2>&1; GT=300 G 'wsl -d Ubuntu-24.04 -- bash -lc "ansible --version >/dev/null && ansible-galaxy collection list hetzner.hcloud >/dev/null && which rsync borg smbclient lftp curl >/dev/null && echo wsl-ok"' | grep -q wsl-ok; }
-try 3 WSL2 wsl; stage "WSL2"
+cur="WSL2"; try 3 WSL2 wsl; stage "WSL2"
 # restart: the limited token and the desktop session then carry the PATH and the group
-b=$(boot_id); G 'Restart-Computer -Force' >/dev/null 2>&1 || true; newboot "$b" 600; desktop 300; stage "restart"
+cur="restart"; b=$(boot_id); G 'Restart-Computer -Force' >/dev/null 2>&1 || true; newboot "$b" 600; desktop 300; stage "restart"
 GT=300 G 'wsl -d Ubuntu-24.04 -- bash -lc "ansible --version | grep -q core && echo wsl-ok"' | grep -q wsl-ok || { log "WSL2 files lost in the restart"; exit 1; }
-handover build; stage "checkout and task build"
+cur="checkout and task build"; handover build; stage "checkout and task build"
+cur="dev service"
 GT=300 G 'cd C:\Users\hlab\hlab; powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev-setup.ps1; exit $LASTEXITCODE'
 stage "dev service registered"
+cur="first cloud start and stop"
 put "$here/guest/cloudcheck.ps1"
 inter cloudcheck 2400 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\hlabsetup\cloudcheck.ps1' || { rc=$?; cat cloudcheck.log; log "cloud check failed ($rc)"; exit 1; }
 cat cloudcheck.log; stage "first cloud start and stop"
-"$here/vm.sh" stop; stage "shutdown"
+cur="shutdown"; "$here/vm.sh" stop; stage "shutdown"
 log "READY"
 echo "ready: $V"
