@@ -88,6 +88,11 @@ tasks:
     cmds:
       - scripts/testmachine/windows/create.sh
 
+  tm:windows:e2e:
+    desc: "Test machine: run the end-to-end tests in the Windows VM and write the report (flags after --; about 3 h)"
+    cmds:
+      - scripts/testmachine/windows/e2e.sh {{.CLI_ARGS}}
+
   tm:test:
     desc: "Test machine: tests of the test machine's own commands (builds the Windows VM; hours)"
     cmds:
