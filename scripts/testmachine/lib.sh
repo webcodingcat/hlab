@@ -34,3 +34,16 @@ inter() {
     sleep 5
   done
 }
+# handover [build]: HEAD of the checkout $R (need not be pushed) into C:\Users\hlab\hlab, then
+# `task build` there when "build" is given. Needs V and R.
+handover() {
+  local sha here rc; here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  sha=$(git -C "$R" rev-parse HEAD)
+  git -C "$R" bundle create -q "$V/commit.bundle" HEAD
+  put "$V/commit.bundle" "$here/windows/guest/checkout.ps1"
+  inter checkout 900 "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\hlabsetup\\checkout.ps1 -Sha $sha" || { rc=$?; cat "$V/checkout.log"; log "checkout failed ($rc)"; return 1; }
+  tail -4 "$V/checkout.log"; log "checked out $sha"
+  [ "${1:-}" = build ] || return 0
+  inter build 2400 'task build' 'C:\Users\hlab\hlab' || { rc=$?; tail -30 "$V/build.log"; log "task build failed ($rc)"; return 1; }
+  log "built"
+}
