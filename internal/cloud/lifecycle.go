@@ -121,6 +121,7 @@ func incompatibleMessage(ie *store.IncompatibleError) string {
 // state file; it returns the new, empty state.
 func (c *Cloud) discardState(ctx context.Context, path string) (*store.Store, error) {
 	slog.Warn("discarding the state", "path", path)
+	c.stopWSLWatch()
 	if err := c.net.Down(ctx); err != nil {
 		return nil, err
 	}

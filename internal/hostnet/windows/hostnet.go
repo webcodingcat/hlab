@@ -54,6 +54,8 @@ type Options struct {
 	// RunAsUser runs commands such as wsl.exe in the interactive user's
 	// context; default: CreateProcessAsUser with the WTS session token.
 	RunAsUser UserRunner
+	// Interfaces is the IP helper API; default: iphlpapi through x/sys/windows.
+	Interfaces IPInterfaces
 }
 
 // HostNet configures the Windows host network for one cloud.
@@ -63,6 +65,8 @@ type HostNet struct {
 
 	mu  sync.Mutex
 	cfg hostnet.Config // of the last successful Up
+
+	fileMu sync.Mutex // the restore file: Up, Restore and WatchWSL
 
 	wslMu       sync.Mutex
 	wslPending  *wslTrust // CA switch the WSL distros have not received
@@ -214,7 +218,10 @@ func (h *HostNet) Up(ctx context.Context, cfg hostnet.Config) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(h.restorePath(), data, 0o600); err != nil {
+	h.fileMu.Lock()
+	err = os.WriteFile(h.restorePath(), data, 0o600)
+	h.fileMu.Unlock()
+	if err != nil {
 		return fmt.Errorf("hostnet: write restore file: %w", err)
 	}
 	if err := h.run(ctx, upScript(cfg, h.tag, h.opts.Program), nil); err != nil {
@@ -260,10 +267,6 @@ func (h *HostNet) Down(ctx context.Context) error {
 	return nil
 }
 
-// WatchWSL is a stub: re-applying forwarding after a WSL restart is built
-// in a later phase.
-func (h *HostNet) WatchWSL(context.Context, func(hostnet.WSLInfo)) {}
-
 // DNSServers returns the IPv4 DNS servers of the interfaces with a default
 // route, without the hlab, WSL and loopback adapters.
 func (h *HostNet) DNSServers(ctx context.Context) ([]netip.Addr, error) {
@@ -291,6 +294,8 @@ func (h *HostNet) restorePath() string {
 // Restore sets the forwarding values recorded in the restore file and
 // deletes it; without the file it does nothing.
 func (h *HostNet) Restore(ctx context.Context) error {
+	h.fileMu.Lock()
+	defer h.fileMu.Unlock()
 	data, err := os.ReadFile(h.restorePath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
