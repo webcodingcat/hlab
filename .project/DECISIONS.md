@@ -7022,3 +7022,11 @@ in ARCHITECTURE.md or the plan.
 - What: `scripts/testmachine/windows/vm.sh start` writes `vm.env` (CPU line of SPEC.md, 12 vCPUs pinned to 0-11, 48G, TPM CRB) when the VM folder has none, and later starts read it.
 - Why: one place holds the VM's settings, and the create command needs no own step for it.
 - Cost of change: low
+
+## 2026-12-21 tm:windows:e2e exits 3 when a step before the run fails
+
+- Type: decision
+- Phase: phase 44
+- What: when starting the VM, reaching it over SSH, the desktop session or the commit handover fails, `tm:windows:e2e` names the step, writes no report and exits 3 (aborted).
+- Why: no test ran, so there is nothing to report as failed, and the caller must tell it from a failed test.
+- Cost of change: low
