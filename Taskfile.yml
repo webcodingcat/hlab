@@ -83,7 +83,7 @@ tasks:
       - go run ./tools/package -format deb {{if eq .VERSION "dev"}}0.0.0{{else}}{{.VERSION}}{{end}}
 
   tm:windows:create:
-    desc: "Test machine: build the Windows 11 VM from the ISO named by HLAB_WINDOWS_ISO (about 45 min)"
+    desc: "Test machine: build the Windows 11 VM from the ISO named by HLAB_WINDOWS_ISO (about 55 min)"
     dotenv: ['.env']
     cmds:
       - scripts/testmachine/windows/create.sh

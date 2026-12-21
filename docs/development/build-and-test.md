@@ -485,9 +485,9 @@ other test must pass.
 
 `task tm:test` tests these commands themselves: it needs `HLAB_WINDOWS_ISO`, builds a Windows VM
 of its own in `~/vm/windows11-test`, runs a short test in it and checks the
-refusals and the report. It takes hours, deletes that folder when it is
-done, and is only needed after you change `scripts/testmachine/`. It does
-not touch `~/vm/windows11`.
+refusals and the report. It takes hours, deletes and rebuilds that folder
+at its start (the VM stays afterwards, shut down), and is only needed after
+you change `scripts/testmachine/`. It does not touch `~/vm/windows11`.
 
 ## Catalogs
 
