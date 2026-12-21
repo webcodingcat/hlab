@@ -146,6 +146,12 @@ func (iphlpapi) Watch(ctx context.Context, added func(luid uint64)) error {
 		sink = nil
 		sinkMu.Unlock()
 	}()
+	// The initial notification of the system carries no interface, so the
+	// existing ones are read from the table (after the registration, so no
+	// interface is missed; one reported twice is harmless).
+	for _, luid := range existingInterfaces() {
+		added(luid)
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -154,6 +160,22 @@ func (iphlpapi) Watch(ctx context.Context, added func(luid uint64)) error {
 			added(luid)
 		}
 	}
+}
+
+// existingInterfaces returns the LUIDs of the IPv4 interfaces now present.
+func existingInterfaces() []uint64 {
+	var t *windows.MibIpInterfaceTable
+	if err := windows.GetIpInterfaceTable(windows.AF_INET, &t); err != nil {
+		slog.Error("hostnet: list IP interfaces", "err", err)
+		return nil
+	}
+	defer windows.FreeMibTable(unsafe.Pointer(t))
+	rows := unsafe.Slice(&t.Table[0], t.NumEntries)
+	luids := make([]uint64, 0, len(rows))
+	for _, r := range rows {
+		luids = append(luids, r.InterfaceLuid)
+	}
+	return luids
 }
 
 func (iphlpapi) Alias(luid uint64) (string, error) {
