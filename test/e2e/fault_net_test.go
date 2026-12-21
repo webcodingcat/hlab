@@ -683,6 +683,21 @@ func testFAULT11(t *testing.T) {
 	f, n := sharedFaultNet(t)
 	accesses := n.faultBoxAccesses(t)
 
+	// Every access must work before the fault, or a "blocked" leaf passes
+	// for the wrong reason (E169).
+	if !t.Run("before", func(t *testing.T) {
+		for _, a := range accesses {
+			t.Run(a.name, func(t *testing.T) {
+				t.Parallel()
+				if err := a.works(); err != nil {
+					t.Errorf("%s before storage_box_unavailable: %v", a.name, err)
+				}
+			})
+		}
+	}) {
+		t.Fatal("not every access works before the fault; the blocked checks would prove nothing")
+	}
+
 	hostSMBReset(t, n)
 
 	id := f.netFault(t, "storage_box_unavailable", "--storage-box", strconv.FormatInt(n.box.ID, 10))

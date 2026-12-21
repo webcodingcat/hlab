@@ -48,11 +48,15 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   page: async ({ cdp }, use) => {
     const context = onServer ? await cdp.newContext() : cdp.contexts()[0];
     if (!context) throw new Error("the tray WebView exposes no browser context");
-    let page = context.pages().find((p) => p.url().startsWith(appOrigin));
+    // A console window an earlier test left open is never the tray window
+    // (E170): navigating it away leaves no page on the console route.
+    const trayWindow = (p: Page) =>
+      p.url().startsWith(appOrigin) && !p.url().includes("#/server-console/");
+    let page = context.pages().find(trayWindow);
     if (onServer) page ??= await context.newPage();
     if (!page) {
       page = await context.waitForEvent("page", {
-        predicate: (p) => p.url().startsWith(appOrigin),
+        predicate: trayWindow,
         timeout: 60_000,
       });
     }
