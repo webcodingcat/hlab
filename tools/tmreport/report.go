@@ -55,6 +55,10 @@ type key struct{ pkg, test string }
 // skipLine matches the "file.go:12: " prefix of a t.Log line.
 var skipLine = regexp.MustCompile(`^\S+\.go:\d+: `)
 
+// logLine matches the start and end lines the e2e suite's logged helper
+// writes for every row; they are not part of a skip message.
+var logLine = regexp.MustCompile(`^\S+ (start \S+|end \S+ after \S+)$`)
+
 // Parse reads the output of `go test -json` (through task, with non-JSON lines mixed in).
 func Parse(r io.Reader, exitCode *int) (Report, error) {
 	rep := Report{ExitCode: exitCode}
@@ -166,14 +170,18 @@ func Parse(r io.Reader, exitCode *int) (Report, error) {
 }
 
 // skipReason is the first line of the skip message: the first output line that
-// is not go's own "=== " or "--- " line.
+// is not go's own "=== " or "--- " line or a start/end line of the suite.
 func skipReason(lines []string) string {
 	for _, l := range strings.Split(strings.Join(lines, ""), "\n") {
 		l = strings.TrimSpace(l)
 		if l == "" || strings.HasPrefix(l, "=== ") || strings.HasPrefix(l, "--- ") {
 			continue
 		}
-		return skipLine.ReplaceAllString(l, "")
+		l = skipLine.ReplaceAllString(l, "")
+		if logLine.MatchString(l) {
+			continue
+		}
+		return l
 	}
 	return ""
 }
