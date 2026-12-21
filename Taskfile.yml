@@ -146,11 +146,13 @@ tasks:
     cmds:
       - go run ./tools/screenshots
 
-  # -parallel 256: rows waiting for a server slot occupy a parallel position; with fewer positions than rows (GOMAXPROCS, 12 in the Windows VM) the rows that would free a fixture's slots never start and the run deadlocks.
+  # -parallel 24: rows waiting for a server slot occupy a parallel position; with the default of GOMAXPROCS (12 in the Windows VM)
+  # all positions can be taken by waiting rows while the rows that would free a fixture's slots never start. 256 started all
+  # storage box rows at once and overloaded the VM.
   e2e:
     desc: "Run the end-to-end tests against real Hyper-V and clients; filter with -- -run <regexp>"
     cmds:
-      - go test -tags e2e -count=1 -timeout 120m -p 1 -parallel 256 ./test/e2e/... ./test/archpkg/... ./test/debpkg/... {{.CLI_ARGS}}
+      - go test -tags e2e -count=1 -timeout 120m -p 1 -parallel 24 ./test/e2e/... ./test/archpkg/... ./test/debpkg/... {{.CLI_ARGS}}
 
   e2e:package:
     desc: "Run the Arch and Debian package tests in VMs (Linux); filter with -- -run <regexp>"
