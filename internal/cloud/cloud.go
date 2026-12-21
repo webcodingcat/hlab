@@ -119,6 +119,7 @@ type Cloud struct {
 	netCfg   hostnet.Config
 	problems []hostnet.Problem // non-fatal problems of Check
 	netUp    bool
+	stopWSL  func() // cancels the WSL watcher and waits for it; nil when none runs
 
 	st     *store.Store
 	plat   platform.Platform
@@ -395,6 +396,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if err := c.net.Up(ctx, c.netCfg); err != nil {
 		return err
 	}
+	c.startWSLWatch()
 
 	c.step("starting the API")
 	if err := c.openCA(ctx); err != nil {
@@ -836,6 +838,7 @@ func (c *Cloud) teardown(ctx context.Context, reason sysint.StopReason) error {
 	}
 	c.applianceOn = false
 
+	c.stopWSLWatch()
 	if c.netUp {
 		if err := c.net.Down(ctx); err != nil {
 			errs = append(errs, err)
@@ -913,4 +916,28 @@ func (c *Cloud) applyKVM(ctx context.Context) error {
 	slog.Warn("host problem", "code", problemKVMMissing, "message", msg)
 	c.problems = append(c.problems, hostnet.Problem{Code: problemKVMMissing, Message: msg})
 	return nil
+}
+
+// startWSLWatch lets the host network enable forwarding on a WSL adapter
+// that appears while the cloud runs.
+func (c *Cloud) startWSLWatch() {
+	c.stopWSLWatch()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.net.WatchWSL(ctx, nil)
+	}()
+	c.stopWSL = func() {
+		cancel()
+		<-done
+	}
+}
+
+// stopWSLWatch ends the watcher; it must run before every hostnet Down.
+func (c *Cloud) stopWSLWatch() {
+	if c.stopWSL != nil {
+		c.stopWSL()
+		c.stopWSL = nil
+	}
 }
