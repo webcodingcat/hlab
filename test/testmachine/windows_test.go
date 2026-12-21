@@ -352,10 +352,11 @@ func parseReport(text string) report {
 }
 
 // findName returns the entry naming test (the name, then " - reason" for
-// a skip).
+// a skip). The report lists leaf tests, so a test with subtests is named
+// by its subtests: "test/...".
 func findName(entries []string, test string) (string, bool) {
 	for _, entry := range entries {
-		if entry == test || strings.HasPrefix(entry, test+" ") {
+		if entry == test || strings.HasPrefix(entry, test+" ") || strings.HasPrefix(entry, test+"/") {
 			return entry, true
 		}
 	}
