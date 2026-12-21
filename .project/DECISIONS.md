@@ -7030,3 +7030,27 @@ in ARCHITECTURE.md or the plan.
 - What: when starting the VM, reaching it over SSH, the desktop session or the commit handover fails, `tm:windows:e2e` names the step, writes no report and exits 3 (aborted).
 - Why: no test ran, so there is nothing to report as failed, and the caller must tell it from a failed test.
 - Cost of change: low
+
+## 2026-12-22 Rows of a shared fixture start together before any takes a server slot
+
+- Type: decision
+- Phase: phase 44
+- What: the users of the shared load balancer, network and snapshot fixtures wait through one helper `startGate` (as image rows do with `startImageRow`) until every selected row of their group has started before any takes a server slot, and `task e2e` passes `-parallel 24`, which must stay above the sum of the gated groups (at most 15).
+- Why: with go test's default parallelism (GOMAXPROCS, 12 in the Windows VM) rows waiting for a slot held every parallel position while the fixtures' last users never started, and the full run hung until its time limit; with the gates it also ends in 1 h 29 min instead of 2 h 38 min.
+- Cost of change: low
+
+## 2026-12-22 The storage agent lists qgroups again when another deletion races it
+
+- Type: decision
+- Phase: phase 44
+- What: `qgroups()` in the storage agent repeats `btrfs qgroup show --sync` up to 5 times 200 ms apart, only on "cannot find the qgroup".
+- Why: a Storage Box deletion removing its qgroup during the listing made a change of another box fail (SBOX-14 in a full Windows run).
+- Cost of change: low
+
+## 2026-12-22 A Storage Box test that misses its client deadline under load is recorded, not lengthened
+
+- Type: decision
+- Phase: phase 44
+- What: SBOX-06's `change_type` request missed the test's 2-minute client deadline once in a full Windows run and passed alone and in all later full runs; the deadline stays.
+- Why: tests are never weakened to pass; the evidence points at load in the nested VM.
+- Cost of change: low
