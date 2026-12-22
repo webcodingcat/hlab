@@ -62,3 +62,39 @@ aptwait() {
       i=\$(stat -c %i \$f 2>/dev/null) || continue; grep -q \":\$i \" /proc/locks && busy=1; done
     [ \$busy = 0 ] && exit 0; [ \$(date +%s) -lt \$end ] || exit 1; sleep 2; done"
 }
+# ser <seconds> <cmd>: runs <cmd> in the root debug shell on the serial console (installer boots with
+# systemd.debug_shell=ttyS0), prints its output, returns its exit code, 124 at the deadline
+ser() {
+  local m="__END_$RANDOM$RANDOM" start out end rc
+  start=$(stat -c %s "$V/serial.log")
+  printf '%s; echo %s=$?\n' "$2" "$m" | socat - UNIX-CONNECT:"$V/serial.sock" >/dev/null || return 125
+  end=$(( $(date +%s)+$1 ))
+  while :; do
+    out=$(tail -c +$((start+1)) "$V/serial.log" | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g')
+    if grep -qaE "^$m=[0-9]+" <<<"$out"; then
+      sed -n "1,/^$m=/p" <<<"$out" | sed '1d;$d'
+      rc=$(grep -aE "^$m=[0-9]+" <<<"$out" | head -1 | cut -d= -f2); return "$rc"
+    fi
+    [ "$(date +%s)" -lt "$end" ] || return 124
+    sleep 1
+  done
+}
+# serwait <seconds>: the serial debug shell answers
+serwait() { local end=$(( $(date +%s)+$1 )); until ser 5 true >/dev/null 2>&1; do [ "$(date +%s)" -lt "$end" ] || return 1; sleep 3; done; }
+# serput <local file> <path in the live system> [mode]: copies a file through the serial shell
+serput() {
+  local b c; b=$(base64 -w0 "$1")
+  ser 20 ": > $2.b64" >/dev/null
+  while [ -n "$b" ]; do c=${b:0:600}; b=${b:600}; ser 20 "printf %s '$c' >> $2.b64" >/dev/null; done
+  ser 20 "base64 -d $2.b64 > $2 && rm $2.b64 && chmod ${3:-644} $2" >/dev/null
+}
+# ssh_access <command prefix to enter the installed system> <home dir below it> <user>: SSH key and sudoers
+# for the user (KEY from install.sh); the system is mounted at /mnt of the live system
+ssh_access() {
+  ser 60 "install -d -m 700 /mnt$2/.ssh && printf '%s\n' '$KEY' > /mnt$2/.ssh/authorized_keys && chmod 600 /mnt$2/.ssh/authorized_keys && $1 chown -R $3:$3 $2/.ssh && echo '$3 ALL=(ALL) NOPASSWD:ALL' > /mnt/etc/sudoers.d/90-$3 && chmod 440 /mnt/etc/sudoers.d/90-$3" >/dev/null
+}
+# finish_install: unmounts, syncs and ends QEMU (poweroff from the debug shell can hang on busy mounts)
+finish_install() {
+  ser 120 'umount -R /mnt; sync' >/dev/null || true
+  "$here/vm.sh" "$SYS" qmp '{"execute":"quit"}' >/dev/null || true
+}

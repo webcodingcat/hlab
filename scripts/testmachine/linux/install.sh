@@ -30,4 +30,5 @@ log "installed; first boot"
 up 900 || { log "no SSH after the first boot"; exit 1; }
 session "$SYS" 600 || { log "no desktop session"; exit 1; }
 G 'sudo -n true' || { log "sudo needs a password"; exit 1; }
+[ "$(type -t post_boot)" != function ] || post_boot
 log "$SYS is installed and in its autologin session"

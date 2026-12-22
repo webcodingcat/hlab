@@ -75,14 +75,16 @@ key() {
 }
 
 click() {
-  local ax=$(( $1*32767/1280 )) ay=$(( $2*32767/800 )) n=1 i cmds=()
+  local ax=$(( $1*32767/1280 )) ay=$(( $2*32767/800 )) n=1 i
   [ "${3:-}" = double ] && n=2
-  cmds+=("{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"abs\",\"data\":{\"axis\":\"x\",\"value\":$ax}},{\"type\":\"abs\",\"data\":{\"axis\":\"y\",\"value\":$ay}}]}}")
+  # one connection per click: a double click sent in one batch is not taken as one
+  qmp_send "{\"execute\":\"input-send-event\",\"arguments\":{\"events\":[{\"type\":\"abs\",\"data\":{\"axis\":\"x\",\"value\":$ax}},{\"type\":\"abs\",\"data\":{\"axis\":\"y\",\"value\":$ay}}]}}" >/dev/null
+  sleep 0.5   # the pointer arrives before the button
   for i in $(seq "$n"); do
-    cmds+=('{"execute":"input-send-event","arguments":{"events":[{"type":"btn","data":{"down":true,"button":"left"}}]}}'
-           '{"execute":"input-send-event","arguments":{"events":[{"type":"btn","data":{"down":false,"button":"left"}}]}}')
+    qmp_send '{"execute":"input-send-event","arguments":{"events":[{"type":"btn","data":{"down":true,"button":"left"}}]}}' \
+      '{"execute":"input-send-event","arguments":{"events":[{"type":"btn","data":{"down":false,"button":"left"}}]}}' >/dev/null
+    [ "$i" = "$n" ] || sleep 0.2
   done
-  qmp_send "${cmds[@]}" >/dev/null
 }
 
 case ${1:-} in
