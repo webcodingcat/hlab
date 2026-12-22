@@ -612,8 +612,13 @@ func (e *env) waitReady(s *server) error {
 		return fmt.Errorf("ssh root@%s: %w\n%s", s.IPv4, err, last)
 	}
 	// sshd restarts while cloud-init runs, so a refused connection here is retried
+	ciDeadline := time.Now().Add(15 * time.Minute)
 	if err := waitFor(15*time.Minute, 5*time.Second, func() (bool, error) {
-		r, err := e.ssh(s, 15*time.Minute, "", "cloud-init status --wait >/dev/null; true")
+		left := time.Until(ciDeadline)
+		if left < time.Second {
+			left = time.Second
+		}
+		r, err := e.ssh(s, left, "", "cloud-init status --wait >/dev/null; true")
 		last = r
 		return err == nil && r.ExitCode == 0, nil
 	}); err != nil {
