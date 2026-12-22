@@ -29,6 +29,22 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-23 LDNS-01/running skips where systemd-resolved is not active
+
+- Type: decision
+- Phase: phase 42
+- What: the row LDNS-01/running skips with "systemd-resolved is not active on this host" on hosts without it, such as Debian 13 on NetworkManager alone.
+- Why: LDNS-01 promises name resolution with systemd-resolved; installing it in the Debian VM would contradict TM-05 and DUI-04, which expect Debian on NetworkManager.
+- Cost of change: low
+
+## 2026-12-23 Guest environment fixes: Debian VM uses a public DNS server, CachyOS VM gets a UTF-8 locale
+
+- Type: decision
+- Phase: phase 42
+- What: the Debian test VM sets 1.1.1.1 in NetworkManager after its install, and the CachyOS post-install script generates `en_US.UTF-8` for the system and the Plasma session.
+- Why: the nested user-network DNS 10.0.2.3 is also the appliance's slirp DNS and loops once hlab takes over resolv.conf; the CachyOS installer leaves an ISO-8859-1 locale that Ansible refuses. Neither is a product fix: a real host has neither condition.
+- Cost of change: low
+
 ## 2026-12-22 `tm:linux:create` runs the guide's blocks as setup and build, rebuilds the seed on each create
 
 - Type: decision
