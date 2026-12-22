@@ -7054,3 +7054,19 @@ in ARCHITECTURE.md or the plan.
 - What: SBOX-06's `change_type` request missed the test's 2-minute client deadline once in a full Windows run and passed alone and in all later full runs; the deadline stays.
 - Why: tests are never weakened to pass; the evidence points at load in the nested VM.
 - Cost of change: low
+
+## 2026-12-22 No extra full end-to-end run on the user's Windows PC before the release (Q35)
+
+- Type: decision
+- Phase: milestone 2, between phases 44 and 42
+- What: after the change to the shared end-to-end harness in phase 44 (start gates, `-parallel 24`) no additional full `task e2e` runs on the user's own Windows PC; the release checks with the installer suite (`task e2e:elevated`) remain the only run there.
+- Why: the user chose it; the change was already part of the green full run in the Windows VM of the test machine (1a2bc1c) and of the green full Linux run.
+- Cost of change: low
+
+## 2026-12-22 The experiment VMs of phase 44 are kept
+
+- Type: decision
+- Phase: milestone 2, between phases 44 and 42
+- What: `~/vm/win11-experiment`, `~/vm/win11-clean` and `~/vm/win11-phase44` stay on the test machine until the user says otherwise.
+- Why: the user chose to keep them; deleting cannot be undone.
+- Cost of change: low
