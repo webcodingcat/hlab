@@ -12,3 +12,6 @@ arch-chroot "$R" chown -R tester:tester /home/tester/.ssh
 echo "tester ALL=(ALL) NOPASSWD:ALL" > "$R/etc/sudoers.d/90-tester"
 chmod 440 "$R/etc/sudoers.d/90-tester"
 printf '[Autologin]\nUser=tester\nSession=plasma\n' > "$R/etc/plasmalogin.conf"
+sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' "$R/etc/locale.gen"
+arch-chroot "$R" locale-gen
+echo "LANG=en_US.UTF-8" > "$R/etc/locale.conf"
