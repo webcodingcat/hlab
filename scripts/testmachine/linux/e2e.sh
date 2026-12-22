@@ -31,6 +31,7 @@ done
 sha=$(git -C "$R" rev-parse HEAD)
 mkdir -p "$reports"
 work=$(mktemp -d)
+(cd "$R" && go build -o "$work/tmreport" ./tools/tmreport) || refuse "tmreport does not build"
 flags=; for a in "$@"; do flags="$flags $(printf '%q' "$a")"; done
 
 # one_system <system>: everything for one system; exit 0 passed, 1 failed, 3 aborted
@@ -55,7 +56,7 @@ one_system() {
   code=$rc; case $rc in 124|125|202|203) code=none;; esac
   "$here/vm.sh" "$1" stop || log "VM did not stop"
   trap - EXIT
-  (cd "$R" && go run ./tools/tmreport -system "$1" -commit "$sha" -code "$code" -log "$reports/$1-$sha.log" -out "$txt")
+  "$work/tmreport" -system "$1" -commit "$sha" -code "$code" -log "$reports/$1-$sha.log" -out "$txt"
 }
 
 stopall() { for s in $systems; do sys_setup "$s"; [ -f "$V/qemu.pid" ] && "$here/vm.sh" "$s" stop >/dev/null 2>&1; done; rm -rf "$work"; }
@@ -81,6 +82,6 @@ for s in $systems; do
   args+=("$s=$reports/$s-$sha.txt")
 done
 combined="$reports/linux-$sha.txt"
-(cd "$R" && go run ./tools/tmreport -combine -commit "$sha" -out "$combined" "${args[@]}") >/dev/null
+"$work/tmreport" -combine -commit "$sha" -out "$combined" "${args[@]}" >/dev/null
 echo "report: $combined"
 exit "$worst"
