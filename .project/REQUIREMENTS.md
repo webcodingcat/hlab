@@ -716,6 +716,6 @@ What the target vision in IDEA.md will need, not built yet.
 | TM-03 | 43 | |
 | TM-04 | 43 | |
 | TM-05 | 43 | |
-| TM-06 | 44 | |
-| TM-07 | 44 | |
-| TM-08 | 44 | |
+| TM-06 | 44 | x |
+| TM-07 | 44 | x |
+| TM-08 | 44 | x |
