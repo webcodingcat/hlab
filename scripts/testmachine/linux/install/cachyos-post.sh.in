@@ -15,3 +15,6 @@ printf '[Autologin]\nUser=tester\nSession=plasma\n' > "$R/etc/plasmalogin.conf"
 sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' "$R/etc/locale.gen"
 arch-chroot "$R" locale-gen
 echo "LANG=en_US.UTF-8" > "$R/etc/locale.conf"
+install -d "$R/home/tester/.config"
+printf '[Formats]\nLANG=en_US.UTF-8\n' > "$R/home/tester/.config/plasma-localerc"
+arch-chroot "$R" chown -R tester:tester /home/tester/.config
