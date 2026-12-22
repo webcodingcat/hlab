@@ -113,8 +113,8 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 42
-- What: `task tm:test` gets `-timeout 900m`, and TM-01 creates two VMs at a time.
-- Why: the DEB-10 full run on five systems takes about 6 to 7 hours.
+- What: `task tm:test` gets `-timeout 900m`, TM-01 creates two VMs at a time, and the Linux rows run one at a time with `-run` (all of `TestTestMachineLinux` together exceeds the limit).
+- Why: the DEB-10 full run on five systems takes about 6 to 7 hours, the longest single row.
 - Cost of change: low
 
 ## 2026-12-19 Linux: systemd sets no limit on the start of the cloud
