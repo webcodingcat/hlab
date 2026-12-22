@@ -1,0 +1,39 @@
+d-i debian-installer/locale string en_US.UTF-8
+d-i keyboard-configuration/xkb-keymap select us
+d-i keyboard-configuration/layoutcode string us
+d-i keyboard-configuration/variant select English (US)
+d-i keyboard-configuration/model select Generic 105-key PC
+d-i console-setup/ask_detect boolean false
+d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string debian
+d-i netcfg/get_domain string
+d-i netcfg/hostname string debian
+d-i hw-detect/load_firmware boolean false
+d-i mirror/country string manual
+d-i mirror/http/hostname string deb.debian.org
+d-i mirror/http/directory string /debian
+d-i mirror/http/proxy string
+d-i passwd/root-login boolean false
+d-i passwd/user-fullname string Tester
+d-i passwd/username string tester
+d-i passwd/user-password-crypted password @HASH@
+d-i clock-setup/utc boolean true
+d-i time/zone string UTC
+d-i clock-setup/ntp boolean false
+d-i partman-auto/disk string /dev/vda
+d-i partman-auto/method string regular
+d-i partman-auto/choose_recipe select atomic
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+d-i apt-setup/cdrom/set-first boolean false
+d-i apt-setup/non-free-firmware boolean true
+tasksel tasksel/first multiselect standard, desktop, xfce-desktop, ssh-server
+d-i pkgsel/include string curl
+popularity-contest popularity-contest/participate boolean false
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/bootdev string /dev/vda
+d-i preseed/late_command string in-target sh -c 'mkdir -p -m 700 /home/tester/.ssh && echo "@KEY@" > /home/tester/.ssh/authorized_keys && chown -R tester:tester /home/tester/.ssh && chmod 600 /home/tester/.ssh/authorized_keys && echo "tester ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-tester && chmod 440 /etc/sudoers.d/90-tester && mkdir -p /etc/lightdm/lightdm.conf.d && echo "[Seat:*]" > /etc/lightdm/lightdm.conf.d/90-autologin.conf && echo "autologin-user=tester" >> /etc/lightdm/lightdm.conf.d/90-autologin.conf'
+d-i finish-install/reboot_in_progress note
+d-i debian-installer/exit/poweroff boolean true
