@@ -20,7 +20,7 @@ trap 'rc=$?; log "install of $SYS failed (line $LINENO, code $rc)"; exit 1' ERR
 log "installing $SYS from $MEDIA"
 "install_$FAMILY"
 # the installer powers the VM off; QEMU ends with it
-end=$(( $(date +%s)+${HLAB_TM_INSTALL_DEADLINE:-5400} ))
+end=$(( $(date +%s)+5400 ))
 while [ -f qemu.pid ] && kill -0 "$(cat qemu.pid)" 2>/dev/null; do
   [ "$(date +%s)" -lt "$end" ] || { "$here/vm.sh" "$SYS" qmp '{"execute":"quit"}' >/dev/null || true; log "installer did not finish in time"; exit 1; }
   sleep 10
