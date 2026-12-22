@@ -239,6 +239,49 @@ that your account is in the group the script made. The full `task e2e` run
 is for the person who owns the machine; it needs the dev setup and a usable
 `/dev/kvm`.
 
+## The Windows VM on a Linux test machine
+
+A Linux machine with KVM can run the Windows end-to-end tests in a
+Windows 11 VM of its own. `task tm:windows:create` builds that VM from
+nothing, without anyone at the keyboard:
+
+```
+HLAB_WINDOWS_ISO=/path/to/Win11_x64.iso task tm:windows:create
+```
+
+Instead of the variable you can put `HLAB_WINDOWS_ISO=/path/to/Win11_x64.iso`
+into `.env` (the line is listed in `.env.example`). The task reads `.env`;
+the environment wins.
+
+What it needs:
+
+- A Windows 11 ISO that contains Pro. The licence and the activation are
+  yours; the setup does not activate Windows.
+- The host packages `qemu-system-x86`, `swtpm`, `edk2-ovmf`,
+  `virt-firmware` (for `virt-fw-vars`), `xorriso`, `socat`, `openssh` and
+  `git`. The command refuses, and writes nothing, when one is missing, when
+  the ISO is not a file, when the VM folder already has a disk, when
+  another QEMU VM or `hlabd-dev` runs on the host, or when port 2222 is
+  in use.
+- 48 GB of free memory for the guest, 12 host threads (6 cores with 2
+  threads, pinned) and room on the disk: the VM grows to roughly 110 GB.
+
+The VM lives in `~/vm/windows11` (set `HLAB_TM_WINDOWS_VM` for another
+folder). The command installs Windows unattended, enables Hyper-V,
+installs the tools and WSL2 with Ubuntu 24.04, restarts, checks out the
+repository's `HEAD` and builds it, registers the dev service, starts and
+stops the cloud once, and shuts the VM down. It takes about 50 to 56
+minutes. The time of each stage goes to `stages.log` in the VM folder; the
+last line of a good run is `ready: <folder>`. Exit codes: 0 ready, 1 a
+stage failed, 2 refused.
+
+The guest user is `hlab`. Its password is generated and kept in
+`password.txt` in the VM folder, next to the SSH key `id_ed25519` the
+host uses (the guest listens on `127.0.0.1:2222`, its screen on VNC
+`127.0.0.1:5901`). Do not copy the folder anywhere else.
+
+Next, run the tests in it: [Windows run on the test machine](build-and-test.md#windows-run-on-the-test-machine).
+
 ## Build
 
 Clone the repository and build, in a normal terminal in its root:

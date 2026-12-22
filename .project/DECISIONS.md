@@ -6934,3 +6934,123 @@ in ARCHITECTURE.md or the plan.
 - What: the commands of the test machine are Task targets with the prefix `tm:` (`tm:windows:create`, `tm:windows:e2e`) over scripts in `scripts/testmachine/`, the VMs live below `~/vm/` outside the repository, the Windows ISO is named by `HLAB_WINDOWS_ISO`, the commit under test is handed to the guest over SSH from the checkout instead of being cloned from GitHub, and every system's run ends in one text report in the same form. The Windows VM runs alone on the machine. The elevated installer suite and the hand-made Windows release-check VMs stay as they are.
 - Why: phases test commits before they are pushed; one form of command and report serves phase 44 and phases 42 and 43; a 48 GB guest leaves no room for other VMs on a 64 GB machine; Q34 was about `task e2e` only.
 - Cost of change: low
+
+## 2026-12-21 Test machine: run reports are Go tool tmreport, one text file per commit
+
+- Type: decision
+- Phase: phase 44
+- What: The report of a test-machine run is written by the Go tool `tools/tmreport` to `~/vm/reports/<system>-<full sha>.txt` with the raw log beside it; it names leaf tests only, is "passed" only with exit code 0 and no failed, unfinished or broken test, "aborted" without an exit code, and a rerun of the same commit overwrites it.
+- Why: It fits the stack, is unit-tested, and phase 42 reuses it for the Linux systems (E175).
+- Cost of change: low
+
+## 2026-12-21 Test machine: exit codes 0 passed, 1 failed, 2 refused, 3 aborted
+
+- Type: decision
+- Phase: phase 44
+- What: `tm:windows:create` and `tm:windows:e2e` exit 0 when ready or passed, 1 when failed, 2 when refused, 3 when aborted by a deadline or a guest restart.
+- Why: The caller of a long run needs to tell a refusal and an abort from a failed test.
+- Cost of change: low
+
+## 2026-12-21 Test machine: the Windows VM lives in ~/vm/windows11, its tests use their own VM
+
+- Type: decision
+- Phase: phase 44
+- What: The default VM folder is `~/vm/windows11` (`HLAB_TM_WINDOWS_VM` overrides it), the tests of the commands use `~/vm/windows11-test`, which the TM-06 row deletes and rebuilds, and SSH is fixed at 127.0.0.1:2222.
+- Why: Tests must not destroy the VM the phases use.
+- Cost of change: low
+
+## 2026-12-21 Test machine: only the tm: targets load .env
+
+- Type: decision
+- Phase: phase 44
+- What: The `tm:` Task targets load `.env` with a task-level `dotenv`, and the scripts read `HLAB_WINDOWS_ISO` from the environment and stop with a message when it is missing.
+- Why: Task gives a real variable precedence only in commands, ignores a missing file silently, and would pass every `.env` variable to every task (E177).
+- Cost of change: low
+
+## 2026-12-21 Test machine: the Windows commands refuse while the machine is busy
+
+- Type: decision
+- Phase: phase 44
+- What: Both Windows commands refuse (exit 2) while the host's dev service runs, another QEMU VM runs or port 2222 is in use.
+- Why: SPEC.md gives the 48 GB Windows VM the machine to itself.
+- Cost of change: low
+
+## 2026-12-21 Test machine: tm:windows:e2e hands over HEAD and does not warm up WSL
+
+- Type: decision
+- Phase: phase 44
+- What: `tm:windows:e2e` hands HEAD of the checkout to the guest as a git bundle without its own build, does not start WSL2 before the run and does not run `dev-setup.ps1` again; the create command and the run command both shut the VM down at the end.
+- Why: The harness builds anyway, the run itself proves the WSL fix, and E178 showed dev-setup is not needed (a commit changing the service registration needs it again).
+- Cost of change: low
+
+## 2026-12-21 Test machine: its own tests run with task tm:test
+
+- Type: decision
+- Phase: phase 44
+- What: The tests of the test-machine commands carry the build tag `testmachine && linux` and run with a new Task target `tm:test`, apart from `task e2e`.
+- Why: A Linux `task e2e` must not build and run the Windows VM.
+- Cost of change: low
+
+## 2026-12-21 WatchWSL re-applies forwarding when WSL creates its adapter
+
+- Type: decision
+- Phase: phase 44
+- What: `HostNet.WatchWSL` on Windows watches `NotifyIpInterfaceChange`, records a new `vEthernet (WSL*` adapter in the restore file with "Disabled" and enables its forwarding; it keeps its signature, is started after the host network is up and cancelled before it is taken down.
+- Why: WSL2 reached no server when WSL first started after the cloud (E167); a poll is too slow for the first connection (E168).
+- Cost of change: low
+
+## 2026-12-21 The Windows answer file stays de-DE
+
+- Type: decision
+- Phase: phase 44
+- What: The answer file of the Windows VM uses de-DE, the only ISO language checked.
+- Why: Other languages are not checked, as SPEC.md says.
+- Cost of change: low
+
+## 2026-12-21 Slow-VM deadlines are recorded, not lengthened
+
+- Type: decision
+- Phase: phase 44
+- What: In the full Windows run a test that only misses its own deadline because the VM is slow is recorded with its evidence, not given a longer wait, and a deadline inside the product goes to Open decisions.
+- Why: Tests are never weakened to pass.
+- Cost of change: low
+
+## 2026-12-21 The Windows VM script writes its vm.env on first start
+
+- Type: decision
+- Phase: phase 44
+- What: `scripts/testmachine/windows/vm.sh start` writes `vm.env` (CPU line of SPEC.md, 12 vCPUs pinned to 0-11, 48G, TPM CRB) when the VM folder has none, and later starts read it.
+- Why: one place holds the VM's settings, and the create command needs no own step for it.
+- Cost of change: low
+
+## 2026-12-21 tm:windows:e2e exits 3 when a step before the run fails
+
+- Type: decision
+- Phase: phase 44
+- What: when starting the VM, reaching it over SSH, the desktop session or the commit handover fails, `tm:windows:e2e` names the step, writes no report and exits 3 (aborted).
+- Why: no test ran, so there is nothing to report as failed, and the caller must tell it from a failed test.
+- Cost of change: low
+
+## 2026-12-22 Rows of a shared fixture start together before any takes a server slot
+
+- Type: decision
+- Phase: phase 44
+- What: the users of the shared load balancer, network and snapshot fixtures wait through one helper `startGate` (as image rows do with `startImageRow`) until every selected row of their group has started before any takes a server slot, and `task e2e` passes `-parallel 24`, which must stay above the sum of the gated groups (at most 15).
+- Why: with go test's default parallelism (GOMAXPROCS, 12 in the Windows VM) rows waiting for a slot held every parallel position while the fixtures' last users never started, and the full run hung until its time limit; with the gates it also ends in 1 h 29 min instead of 2 h 38 min.
+- Cost of change: low
+
+## 2026-12-22 The storage agent lists qgroups again when another deletion races it
+
+- Type: decision
+- Phase: phase 44
+- What: `qgroups()` in the storage agent repeats `btrfs qgroup show --sync` up to 5 times 200 ms apart, only on "cannot find the qgroup".
+- Why: a Storage Box deletion removing its qgroup during the listing made a change of another box fail (SBOX-14 in a full Windows run).
+- Cost of change: low
+
+## 2026-12-22 A Storage Box test that misses its client deadline under load is recorded, not lengthened
+
+- Type: decision
+- Phase: phase 44
+- What: SBOX-06's `change_type` request missed the test's 2-minute client deadline once in a full Windows run and passed alone and in all later full runs; the deadline stays.
+- Why: tests are never weakened to pass; the evidence points at load in the nested VM.
+- Cost of change: low

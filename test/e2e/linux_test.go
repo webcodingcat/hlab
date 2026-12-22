@@ -75,7 +75,7 @@ func linuxParallelRows(t *testing.T) {
 	t.Run("LDNS-01/running", parallel(testLDNS01Running))
 	// LDNS-04 uses the shared load balancer of LB-02 to LB-05 in place of
 	// CERT-04, which stays Windows-only.
-	t.Run("LDNS-04", parallel(testLDNS04))
+	t.Run("LDNS-04", lbGate.row(testLDNS04))
 	// LHOST-11 uses the per-image servers SRV-23 and SRV-24 share.
 	t.Run("LHOST-11", imageRow(testLHOST11))
 	t.Run("LHOST-10", parallel(testLHOST10))

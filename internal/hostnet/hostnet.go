@@ -18,7 +18,7 @@ type HostNet interface {
 	SetZones(ctx context.Context, zones []string) error
 	// Down removes everything Up and SetZones added.
 	Down(ctx context.Context) error
-	// WatchWSL re-applies forwarding when WSL restarts.
+	// WatchWSL re-applies forwarding when WSL creates its adapter.
 	WatchWSL(ctx context.Context, onChange func(WSLInfo))
 	// TrustCA adds (on) or removes the CA in the host's trust store: the
 	// Windows store and WSL2 distros, or the Linux system store.

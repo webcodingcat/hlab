@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -727,7 +728,22 @@ type qgroup struct{ rfer, excl int64 }
 // qgroups returns the bytes of every qgroup by its ID ("0/256",
 // "1/100000") from btrfs qgroup show --raw.
 func (a *Agent) qgroups(ctx context.Context) (map[string]qgroup, error) {
-	out, err := run(ctx, "btrfs", "qgroup", "show", "--raw", "--sync", a.o.Root)
+	// A subvolume deleted for another box while the list is made takes
+	// its qgroup away under the listing ("cannot find the qgroup"); the
+	// next listing is complete.
+	var out string
+	var err error
+	for range 5 {
+		out, err = run(ctx, "btrfs", "qgroup", "show", "--raw", "--sync", a.o.Root)
+		if err == nil || !strings.Contains(out, "cannot find the qgroup") {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

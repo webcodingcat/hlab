@@ -350,7 +350,7 @@ Inside `hlabd` (Go packages under `internal/`):
       SetZones(ctx, zones []string) error   // exactly one NRPT rule per zone, idempotent
       Down(ctx) error                        // removes everything Up and SetZones added
       DNSServers(ctx) ([]netip.Addr, error) // host DNS servers for the agent's Upstream
-      WatchWSL(ctx, onChange func(WSLInfo)) // re-applies forwarding when WSL restarts
+      WatchWSL(ctx, onChange func(WSLInfo)) // re-applies forwarding when WSL creates its adapter
       TrustCA(ctx, pem []byte, on bool) error // Windows store and WSL2 distros
   }
 
@@ -2013,7 +2013,7 @@ and keep their VMs outside the repository, below `~/vm/`. `tm:windows:create`
 builds the Windows VM from the ISO named by `HLAB_WINDOWS_ISO`;
 `tm:windows:e2e` starts it, brings the commit of the checkout into the
 guest over SSH (not from GitHub, so a commit that is not pushed can be
-tested), builds there, runs `task e2e` in the guest's desktop session,
+tested), runs `task e2e` (whose harness builds) in the guest's desktop session,
 shuts the VM down and writes the report. The report is one text file
 per system and commit with the counts and the names of the tests that
 passed, failed and were skipped, next to the full log; phase 42 uses the

@@ -385,7 +385,13 @@ Other folders:
   `btrfs` is missing).
 - [tools/](../../tools): `openapi`, `catalog`, `icons`, `screenshots` and
   `installer`, run by `task openapi`, `task catalog`, `task icons`,
-  `task docs:screenshots` and `task installer`.
+  `task docs:screenshots` and `task installer`; `tmreport` turns the
+  `go test -json` log of a test-machine run into its report.
+- [scripts/testmachine/](../../scripts/testmachine): the test machine's
+  commands (`lib.sh` with the SSH helpers, `windows/` with `vm.sh`,
+  `create.sh`, `e2e.sh`, the install media and the guest scripts), run by
+  `task tm:windows:create` and `task tm:windows:e2e`; see
+  [Setting up](setup.md) and [Build and test](build-and-test.md).
 - [installer/](../../installer): WiX sources of the per-machine MSI
   (`Package.wxs`: files, `PATH`, shortcuts and the custom actions that
   run hlabd) and the setup bundle (`Bundle.wxs` with the theme
@@ -406,6 +412,8 @@ Other folders:
   [test/docs](../../test/docs): end-to-end tests, the elevated installer
   suite (build tag `e2einstall`) and documentation tests. [test/traylaunch](../../test/traylaunch) starts and stops the e2e build of
   the tray program for the UI end-to-end tests and the README screenshots
-  and reports its CDP port.
+  and reports its CDP port. [test/testmachine](../../test/testmachine)
+  tests the test machine's commands (build tags `testmachine && linux`,
+  run by `task tm:test`).
 
 To add an API resource, see [Adding a resource](adding-a-resource.md).
