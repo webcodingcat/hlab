@@ -278,6 +278,41 @@ Then log in again so that your account is in the group the script made.
 The full `task e2e` run is for the person who owns the machine; it needs
 the dev setup and a usable `/dev/kvm`.
 
+## The Linux VMs on a Linux test machine
+
+`task tm:linux:create` builds the development VM of one Linux system from
+nothing, without anyone at the keyboard, and `task tm:linux:e2e` runs the
+end-to-end suite in them ([Build and test](build-and-test.md#linux-run-on-the-test-machine)).
+The systems are `cachyos`, `kubuntu-26.04`, `ubuntu-26.04`, `debian-13` and
+`mint-27`:
+
+```
+task tm:linux:create -- debian-13
+```
+
+The VM installs the system unattended from its ISO (the command downloads
+it into `~/vm/media` and checks its sum; Debian boots its netboot
+installer), runs the blocks of the sections above that are marked for the
+system (the lines `<!-- tm: ... -->`), checks out the repository's `HEAD`
+and builds it, fills the image cache from the host's dev service data
+where it can, starts the dev service and the cloud once, and shuts the VM
+down. A system took 15 to 35 minutes. The VM lives in `~/vm/linux/<system>`
+(`HLAB_TM_LINUX_VMS` for another folder); `stages.log` there has the time of
+each stage and ends with `ready: <folder>`. Exit codes: 0 ready, 1 a stage
+failed, 2 refused.
+
+What it needs: the host packages `qemu-system-x86`, `qemu-img`, `xorriso`,
+`socat`, `openssh`, `git` and `go`, a usable `/dev/kvm`, internet access,
+and per VM 24 GB of memory and 8 threads (`tm:linux:e2e` runs two at a
+time; the disk is a sparse 1 TB file that grows as it is used). A
+test machine of your own is a CachyOS PC with these packages and
+`sudo` without a password, which the seeding of the image cache uses. It
+refuses, writing nothing, when a host tool is missing, when the VM folder
+already has a disk, when `hlabd-dev` or the Windows VM runs on the host, or
+when the SSH port of the system (2241 to 2245, in the order above) is in
+use. The guest user and its key are kept in the VM folder; do not copy it
+elsewhere.
+
 ## The Windows VM on a Linux test machine
 
 A Linux machine with KVM can run the Windows end-to-end tests in a

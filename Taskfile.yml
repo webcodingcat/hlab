@@ -94,7 +94,7 @@ tasks:
       - scripts/testmachine/windows/e2e.sh {{.CLI_ARGS}}
 
   tm:linux:create:
-    desc: "Test machine: build the development VM of one Linux system (cachyos, kubuntu-26.04, ubuntu-26.04, debian-13, mint-27; flag after --; about 2 h)"
+    desc: "Test machine: build the development VM of one Linux system (cachyos, kubuntu-26.04, ubuntu-26.04, debian-13, mint-27; flag after --; 15 to 35 min)"
     cmds:
       - scripts/testmachine/linux/create.sh {{.CLI_ARGS}}
 
