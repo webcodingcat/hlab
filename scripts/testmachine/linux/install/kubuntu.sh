@@ -18,11 +18,11 @@ install_kubuntu() {
   end=$(( $(date +%s)+300 ))
   while ser 10 'pgrep -f kubuntu-installer-prompt' >/dev/null 2>&1; do
     [ "$(date +%s)" -lt "$end" ] || { log "the installer prompt stays"; return 1; }
-    "$here/vm.sh" "$SYS" click 350 638; sleep 15
+    ser 10 'pkill -f "[k]ubuntu-installer-prompt"' >/dev/null 2>&1; sleep 10
   done
   # the desktop is up when the Welcome Center runs; close it
   end=$(( $(date +%s)+600 ))
-  until ser 10 'pkill -f plasma-welcome' >/dev/null 2>&1; do [ "$(date +%s)" -lt "$end" ] || { log "no Welcome Center"; return 1; }; sleep 5; done
+  until ser 10 'pkill -f "[p]lasma-welcome"' >/dev/null 2>&1; do [ "$(date +%s)" -lt "$end" ] || { log "no Welcome Center"; return 1; }; sleep 5; done
   # the installer icon on the desktop
   end=$(( $(date +%s)+300 ))
   until ser 10 'pgrep -f bin/calamares' >/dev/null 2>&1; do
