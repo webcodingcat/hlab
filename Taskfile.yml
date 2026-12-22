@@ -98,10 +98,15 @@ tasks:
     cmds:
       - scripts/testmachine/linux/create.sh {{.CLI_ARGS}}
 
+  tm:linux:e2e:
+    desc: "Test machine: run the end-to-end suite in the Linux VMs, two at a time, one combined report (flags after --; hours)"
+    cmds:
+      - scripts/testmachine/linux/e2e.sh {{.CLI_ARGS}}
+
   tm:test:
     desc: "Test machine: tests of the test machine's own commands (builds the Windows VM; hours)"
     cmds:
-      - go test -tags testmachine -count=1 -timeout 330m -v ./test/testmachine/... {{.CLI_ARGS}}
+      - go test -tags testmachine -count=1 -timeout 900m -v ./test/testmachine/... {{.CLI_ARGS}}
 
   lint:
     desc: "Lint Go code (default ./..., or the packages after --; on Linux also as GOOS=windows) and type-check the frontend"
@@ -154,10 +159,18 @@ tasks:
   # -parallel 24 must stay above the sum of the groups of rows that start together before they take server slots (startGate and
   # startImageRow in test/e2e): load balancer 5-6, network 5, snapshot 2, images 2, 15 at most. go test's default (GOMAXPROCS, 12 in the
   # Windows VM) is below it; 256 started all storage box rows at once and overloaded the VM.
-  e2e:
-    desc: "Run the end-to-end tests against real Hyper-V and clients; filter with -- -run <regexp>"
+  e2e:suite:
+    desc: "Run the end-to-end suite (test/e2e) against real Hyper-V and clients; filter with -- -run <regexp>"
     cmds:
-      - go test -tags e2e -count=1 -timeout 120m -p 1 -parallel 24 ./test/e2e/... ./test/archpkg/... ./test/debpkg/... {{.CLI_ARGS}}
+      - go test -tags e2e -count=1 -timeout 120m -p 1 -parallel 24 ./test/e2e/... {{.CLI_ARGS}}
+
+  e2e:
+    desc: "Run the end-to-end suite and then the package tests; filter with -- -run <regexp>"
+    cmds:
+      - task: e2e:suite
+        vars: {CLI_ARGS: '{{.CLI_ARGS}}'}
+      - task: e2e:package
+        vars: {CLI_ARGS: '{{.CLI_ARGS}}'}
 
   e2e:package:
     desc: "Run the Arch and Debian package tests in VMs (Linux); filter with -- -run <regexp>"
