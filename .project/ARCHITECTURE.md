@@ -2025,6 +2025,17 @@ passed, failed and were skipped, next to the full log; phase 42 uses the
 same form for the Linux systems (TM-02). The exit code is 0 only when
 no test failed.
 
+For Linux, `tm:linux:create -- <system>` builds one development VM in
+`~/vm/linux/<system>` and runs in it the command blocks of
+`docs/development/setup.md` marked `<!-- tm: <systems> -->`, which
+`go run ./tools/tmguide <system> [guide.md]` prints in order (a marker
+applies to the next fenced block only; exit 2 for an unknown system).
+`tm:linux:e2e` runs the suite in the VMs and writes one report per
+system plus a combined one with `tmreport -combine -commit <sha> -out
+<file> <system>=<report>...`; an empty or missing system report counts
+as aborted, and the exit code is 0 when all passed, 3 when one aborted,
+otherwise 1.
+
 ## Extension to the target vision
 
 - Linux hosts of other distribution families: another package format
