@@ -73,7 +73,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: phase 42
-- What: a new `task e2e:suite` runs only `test/e2e`, `task e2e` calls it and then the package tests, and the package tests run once as `task e2e:package` on the test machine itself, not in the guests.
+- What: a new `task e2e:suite` runs only `test/e2e`, `task e2e` calls it and then the package tests, and the package tests run once as `task e2e:package` on the test machine itself, not in the guests; the Arch and Debian package tests have their own limits of 35 and 90 minutes.
 - Why: the package tests build their own VMs and need not run five times nested.
 - Cost of change: low
 

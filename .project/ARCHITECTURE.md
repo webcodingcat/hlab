@@ -1985,7 +1985,8 @@ Windows and a Linux implementation (QMP and `vm.json`, netlink, the
 resolver mode). Tests of requirements that exist on one platform only
 carry that platform's build tag. Ansible runs natively. The dev service
 is `hlabd-dev.service`; the tests run as a member of `hlab-dev` without
-root rights. On Linux `task e2e` then runs the package tests in
+root rights. On Linux `task e2e` runs the suite (`task e2e:suite`, `test/e2e`
+only) and then the package tests in
 `test/archpkg` and, from phase 39, `test/debpkg` (tags `e2e && linux`,
 also alone as `task e2e:package`) one after the other with `-p 1`, so a
 test VM never runs beside the dev cloud's tests. `scripts/dev-setup.sh`
@@ -1996,7 +1997,7 @@ Debian family, so the Arch package is built in its container there.
 
 From phase 42 the full run happens on the test machine (SPEC.md "Machine
 prerequisites"): a command creates one development VM per checked system
-and runs `task e2e` without the package tests inside each (TM-01, TM-02,
+and runs `task e2e:suite` inside each (TM-01, TM-02,
 DEB-10); the package tests run once on the test machine itself. The tray
 test of LUI-01 drives KWin and runs only where the desktop is KDE
 Plasma; the other desktops are covered by the desktop VMs of phase 43,
