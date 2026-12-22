@@ -372,9 +372,54 @@ appear here, only names.
     languages and builds are not checked. Not shown before phase 44: a
     full green run, a fresh installation under this CPU line, and the
     whole chain from the ISO to the dev service in one go.
-  - How the Linux VMs are created, operated and photographed is settled
-    by the second feasibility experiment on the test machine before
-    phase 42 is planned.
+  - How the Linux VMs are created, operated and photographed, from
+    the second feasibility experiment (EXPERIMENTS.md E179 to E187):
+    - every Linux VM is installed from the distribution's own
+      installation medium, downloaded from the distribution's site or
+      an official mirror, checked against the published SHA-256 sum
+      and cached below `~/vm/`. The live system or installer boots
+      with its own kernel and initrd under OVMF without Secure Boot;
+      where it has no answer file, a root shell on a serial socket
+      (`systemd.debug_shell=ttyS0`) takes the scripts. Per system:
+      Ubuntu 26.04 by autoinstall from a seed medium; Debian 13 with
+      Xfce by preseed (never a backslash in `late_command`); Kubuntu
+      26.04 by its installer Calamares with a preset configuration,
+      driven by key presses through QEMU's control socket (QMP);
+      Linux Mint 27 by the engine of its live installer, run from a
+      script without its window (12 GB RAM during the installation);
+      CachyOS by its own command-line installer in headless mode with
+      ext4 (its btrfs choice is broken in 0.13.1), plus SSH through
+      `ufw` and autologin for `plasmalogin` written by a script;
+    - every installation ends in the desktop's default session with
+      autologin (Plasma and GNOME on Wayland, Cinnamon and Xfce on
+      X11) and gets SSH with a key generated per VM and `sudo` without
+      a password. The guest account is `tester`, never `hlab`: an
+      account of that name owns the group `hlab` and would never see
+      the notice for a user outside it;
+    - a development VM is that installation plus the steps of
+      `docs/development/setup.md`: `-cpu host` (the CPU line of the
+      Windows VM is not needed), 24 GB RAM, 8 vCPUs, a sparse disk of
+      1 TiB; two of them run at a time. The appliance and server
+      images are cached on the test machine, so a fresh VM does not
+      download them again. Estimate: about 110 minutes per system, 4
+      to 6 hours for all five;
+    - a desktop VM has 8 GB RAM, 4 vCPUs, a 60 GB disk, the standard
+      VGA device at 1280×800, a USB tablet and a USB keyboard. The
+      package is installed over SSH; the screen is read with QMP
+      `screendump` and operated with QMP pointer and key events, the
+      same on Wayland and X11 and with nothing installed in the guest
+      for it. The tray icon is found in the panel by its colour, with
+      the window closed; the menu opens by a left click on GNOME and a
+      right click elsewhere;
+    - the test machine needs no packages beyond those of the Windows
+      VM.
+    Not shown before phase 42: a green full run in a nested Linux
+    guest (the one tried hung in the test harness after 107 tests,
+    E185), the developer guide's setup inside a Debian-family or
+    CachyOS desktop guest, LUI-01 in a Plasma development VM, two
+    VMs side by side. Not shown before phase 43: the console window,
+    the notice on KDE Plasma, GNOME and Cinnamon, and TM-05 in a VM
+    created this way.
 - Windows machine with Hyper-V (as above): the user ran the Windows
   end-to-end tests of milestone 2 there after phase 31 and in phase 38.
   From phase 44 they run in the Windows VM of the test machine, and

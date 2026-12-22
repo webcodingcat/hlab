@@ -4197,3 +4197,168 @@ Consequence: scripts read the environment variable, not the template; the value 
 - Status: valid
 
 `dev-setup.ps1` ran once. After the handover from 5ca43b5 to another commit (E172), the unelevated checkout, `task build` and a cloud start in the desktop session worked: service path `C:\Users\hlab\hlab\bin\hlabd.exe`, the new `vcs.revision`, API answered 401 after 94 s. The service uses `bin\hlabd.exe` of the checkout, so every rebuild takes effect at the next service start. A commit that changes the registration would need `dev-setup.ps1` elevated over SSH again (4 s).
+
+## E179 Kubuntu 26.04.1 installs without a person through its own Calamares, driven over QMP with a preset configuration
+
+- Result: confirmed with limits (one click and seven key presses on the installer's screens; layout-dependent)
+- Checked on: 2026-12-22, test machine (CachyOS, kernel 7.3.9, i7-1370P, 62 GB), QEMU 11.1.4, edk2-ovmf (OVMF_CODE.4m.fd, no Secure Boot), `kubuntu-26.04.1-desktop-amd64.iso` (from cdimage.ubuntu.com, checked against the published SHA-256 sum), Calamares with `calamares-settings-kubuntu`
+- By: experiment
+- Status: valid
+
+Boot: `-kernel /casper/vmlinuz -initrd /casper/initrd -append "systemd.debug_shell=ttyS0 --- quiet splash"`, extracted with `xorriso -osirrox on -indev <iso> -extract …`, with the ISO on `ide-cd`, a virtio disk, `-device VGA -device qemu-xhci -device usb-tablet -device usb-kbd`, `-chardev socket,id=s0,path=serial.sock,server=on,wait=off,logfile=serial.log -serial chardev:s0`, `-qmp unix:qmp.sock,server,nowait` and `-no-reboot`. On ttyS0 a root shell (debug-shell.service) waits without a login.
+
+Before Calamares starts, over the serial shell:
+- in `/etc/calamares/modules/users.conf`: `sed -i 's/^doAutologin: false/doAutologin: true/'`, and append `presets: {fullName: {value: X, editable: false}, loginName: {value: X, editable: false}}` and `hostname: {location: EtcFile, writeHostsFile: true, template: "<name>"}`;
+- append `initialPartitioningChoice: erase` to `partition.conf`.
+
+Then, through QMP: close the Welcome Center, double-click "Install Kubuntu 26.04" on the desktop, `alt-n` five times (Welcome, Location, Keyboard, Customize, Partitions; erase is preselected), click the password field, type the password, `tab`, type it again, `alt-n`, `alt-i` (Install), `ret` (Install Now). Calamares ran about 6 minutes and shows "All done." (`/root/.cache/calamares/session.log`). Then over the serial shell: `mount /dev/vda2 /mnt`, rbind dev/proc/sys/run, and in a chroot `apt-get install -y openssh-server`, the key and a sudoers file. `/etc/sddm.conf` had `[Autologin] User=… Session=plasma`. The installed system boots to Plasma (Wayland, autologin) with NetworkManager, systemd-resolved and the stub `resolv.conf`.
+
+Pitfalls:
+- Calamares reads its configuration at start: edit first. A duplicate YAML key breaks it.
+- The window is fullscreen at first and changes size later. Use `alt-n` and `alt-i`, not fixed coordinates, for Next and Install.
+- `poweroff` from the debug shell can hang on busy mounts: sync, then QMP `quit`.
+- The live session starts the Welcome Center and the installer prompt. `pkill -f plasma-welcome` on the installed system.
+
+Not shown: Calamares driven by Tab only, without the one click.
+
+## E180 Linux Mint 27 installs without a person through its own live-installer engine, run from a script without its window
+
+- Result: confirmed (second run; the first failed, see pitfalls)
+- Checked on: 2026-12-22, as E179, `linuxmint-27-cinnamon-64bit.iso` (released 2026-12-18; from ftp5.gwdg.de, checked against Mint's `sha256sum.txt`), `live-installer` 2026.12.14.1
+- By: experiment
+- Status: valid
+
+Mint 27 replaced Ubiquity with LMDE's live-installer, which has no answer file. Its engine (`/usr/lib/live-installer/installer.py`, classes `InstallerEngine` and `Setup`) is separate from the window. Boot: `/casper/vmlinuz` and `/casper/initrd.lz`, `boot=casper uuid=<from grub.cfg> username=mint hostname=mint quiet splash systemd.debug_shell=ttyS0 --`, 12 GB RAM. Script, run as root with `python3 -O` (the engine skips work when `__debug__` is set):
+
+```
+sys.path.insert(0,"/usr/lib/live-installer"); os.chdir(same); gettext.install("live-installer","/usr/share/locale")
+import partitioning; from installer import InstallerEngine, Setup
+s=Setup(); s.is_mint=True; s.oem_config=False; s.language="en_US"; s.timezone="UTC"
+s.keyboard_model,s.keyboard_layout,s.keyboard_variant="pc105","us",""
+s.real_name=s.username="tester"; s.hostname="mint-vm"; s.password1=s.password2=<from file>
+s.autologin=True; s.automated=True; s.disk,s.diskname,s.grub_device="/dev/vda","vda","/dev/vda"
+s.gptonefi=partitioning.is_efi_supported(); h=type("H",(),{})(); h.setup=s; partitioning.installer=h
+e=InstallerEngine(s); e.set_progress_hook(print); e.set_error_hook(<collect>); e.start_installation(); e.finish_installation()
+```
+
+Output: GPT with a 513 MiB ESP, ext4 root, swapfile, a GRUB "Ubuntu" boot entry, "All done". `autologin-user=<user>` was written into `/etc/lightdm/lightdm.conf`, and `70-linuxmint.conf` sets `user-session=cinnamon`. The installed system starts Cinnamon on X11 (`Type=x11`; a Wayland session is installed but not the default) with autologin, NetworkManager and systemd-resolved. SSH is added by chroot as in E179. About 18 minutes.
+
+Pitfalls:
+- With 8 GB the live overlay `/cow` (half the RAM) filled during the copy, and rsync ended with code 11 ("system files could not be copied"). With 12 GB it stayed at 39 MB. The cause was not traced.
+- debconf falls back to its Readline frontend, and a background job reading the serial tty stops (SIGTTIN). Run with `DEBIAN_FRONTEND=noninteractive`, stdin from `/dev/null`, under `setsid`.
+- Without `s.oem_config` the engine logs "Failed to write the installation choices" (harmless).
+- The engine is internal to Mint; check its fields after each Mint release.
+
+## E181 Ubuntu 26.04.1 Desktop installs without a person with autoinstall from a NoCloud seed
+
+- Result: confirmed
+- Checked on: 2026-12-22, as E179, `ubuntu-26.04.1-desktop-amd64.iso` (from ftp.halifax.rwth-aachen.de because releases.ubuntu.com was slow, checked against the official SHA256SUMS)
+- By: experiment
+- Status: valid
+
+Kernel `/casper/vmlinuz` and `/casper/initrd`, `autoinstall systemd.debug_shell=ttyS0 --- quiet splash`, plus a second CD `xorriso -as mkisofs -V CIDATA -J -R seed/` with `meta-data` and this `user-data`:
+
+```
+#cloud-config
+autoinstall:
+  version: 1
+  identity: {realname: tester, username: tester, hostname: ubuntu-vm, password: "<openssl passwd -6>"}
+  ssh: {install-server: true, allow-pw: false, authorized-keys: ["<key>"]}
+  storage: {layout: {name: direct}}
+  timezone: UTC
+  late-commands:
+    - "printf '[daemon]\\nAutomaticLoginEnable=true\\nAutomaticLogin=tester\\n' > /target/etc/gdm3/custom.conf"
+    - "echo 'tester ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-tester"
+  shutdown: poweroff
+```
+
+No prompt appeared. Progress is in `/var/log/installer/subiquity-server-debug.log`; QEMU ends at the poweroff. The run took under 23 minutes, including about 6 minutes of security updates that autoinstall always runs. Installed: GNOME on Wayland with autologin, the `ubuntu-appindicators@ubuntu.com` extension enabled, NetworkManager and systemd-resolved. `gnome-initial-setup` opens at first login: `touch ~/.config/gnome-initial-setup-done; pkill -f gnome-initial-setup`.
+
+## E182 CachyOS installs without a person with its own command-line installer in headless mode, after three repairs
+
+- Result: confirmed with repairs (ext4 instead of btrfs; SSH through ufw; autologin for plasmalogin written by hand)
+- Checked on: 2026-12-22, as E179, `cachyos-desktop-linux-261123.iso` (from cdn77.cachyos.org because iso.cachyos.org was slow, checked against the published SHA-256 sum), `cachyos-cli-installer-new` 0.13.1 (already on the ISO, binary `cachyos-installer`)
+- By: experiment
+- Status: valid
+
+Boot: `/arch/boot/x86_64/vmlinuz-linux-cachyos` and `initramfs-linux-cachyos.img`, `archisobasedir=arch archisosearchuuid=2026-11-23-00-22-34-00 cow_spacesize=10G copytoram=n systemd.debug_shell=ttyS0`. Then `cachyos-installer --config /root/settings.json` (mode 600, in the live system only) with `{"install_type":"simple","headless_mode":true,"allow_auto_partition":true,"device":"/dev/vda","fs_name":"ext4","hostname":…,"locale":"en_US","xkbmap":"us","timezone":"UTC","user_name":…,"user_pass":…,"root_pass":…,"user_shell":"/bin/bash","kernel":"linux-cachyos","desktop":"kde","bootloader":"systemd-boot","autologin":true,"post_install":"/root/post.sh"}`. `post.sh <mountpoint>` runs on the live system after the install: `arch-chroot $1 pacman -S --noconfirm openssh`, `systemctl enable sshd`, key and sudoers. It is an online net install of about 12 minutes; the field list is in `docs/config.md` of the installer.
+
+Pitfalls:
+- With `fs_name: btrfs` pacstrap fails: `error: target not found: btrfs-assistant-git` (the 0.13.1 package list is out of date). ext4 works, but the default of the graphical installer is btrfs.
+- CachyOS enables `ufw` (the test machine has it active too). SSH answers "Connection timed out during banner exchange" until `ufw allow 22/tcp` runs in `post.sh`.
+- The display manager is `plasmalogin` (Plasma Login Manager 6.8.4, also on the test machine). The installer's autologin step does not configure it; write `/etc/plasmalogin.conf` with `[Autologin]`, `User=<user>`, `Session=plasma`.
+- Result: Plasma on Wayland with autologin; NetworkManager and systemd-resolved both active, but `/etc/resolv.conf` is a regular 75-byte file (not resolved's stub link), as on the test machine.
+
+## E183 Debian 13 Xfce by preseed (E158) also installs under UEFI; a backslash in `late_command` breaks the finish step
+
+- Result: confirmed after a manual repair (the preseed's late command failed)
+- Checked on: 2026-12-22, netboot `linux` and `initrd.gz` of trixie (checked against SHA256SUMS), OVMF, 4 GB, preseed of E158 with `passwd/user-password-crypted`
+- By: experiment
+- Status: valid
+
+`printf "[Seat:*]\\nautologin-user=…"` inside `preseed/late_command` became a line break in the debconf value. Finish-install failed ("07preseed returned error code 2", "Illegal number") and the installer fell back to its main menu at priority critical; none of the late command had run. Write that file with two `echo` commands, never backslashes. After the repair the system starts Xfce on X11 with autologin (`/etc/lightdm/lightdm.conf.d/90-autologin.conf`), NetworkManager active, systemd-resolved inactive, and `/etc/resolv.conf` "# Generated by NetworkManager". About 19 minutes. Name resolution of hlab's names (TM-05) was not checked again.
+
+## E184 The dev cloud runs one level deep in a Linux guest with plain `-cpu host`; SRV-01 passes
+
+- Result: confirmed for one row
+- Checked on: 2026-12-22, guest from the Arch cloud image (kernel 7.3.9-arch1), host `kvm_intel` nested=Y, mbec=Y, cet=Y, `-machine q35,accel=kvm -cpu host -smp 8 -m 24G`, 1 TiB qcow2 overlay, user networking, repository HEAD 92b23c7 brought in as a git bundle
+- By: experiment
+- Status: valid
+
+In the guest `/dev/kvm` exists and `vmx` is shown. Setup steps: the CachyOS package list of `docs/development/setup.md` (`pacman -Syu`, about 6 minutes, two mirror retries); the `task` link and the Ansible collection; `task build` (143 s); `sudo scripts/dev-setup.sh`, then a new SSH login for the group.
+
+`task e2e -- -run 'TestE2E/SRV-01$' -v`: SRV-01 PASS after 3 min 11 s, the package 698 s in all, including the first `hlab cloud start` with the 3 GB appliance download. `debpkg` fails at once: "podman is needed on the host". Run again with the cloud running (`go test -tags e2e ./test/e2e/... -run …`): SRV-01 17 s, package 37 s. The same on the test machine: SRV-01 12 s, package 30 s (about 1.4 times slower in the guest). The server VMs inside the guest run with `-cpu host` and KVM. No `-vmx-mbec` was needed; E164 concerns the Windows hypervisor loader.
+
+Not shown: the developer guide's setup inside a Debian-family guest or a real CachyOS desktop guest; LUI-01 in a Plasma development VM.
+
+## E185 The full Linux suite in the nested guest hangs after 107 rows; memory and disk of the part that ran
+
+- Result: unclear; the run hung (test harness); capacity measured on the part that ran
+- Checked on: as E184, `go test -tags e2e -count=1 -timeout 240m -p 1 -parallel 24 -json ./test/e2e/...`
+- By: experiment
+- Status: valid
+
+107 rows passed. 15 failed for reasons of the headless guest, not of nesting: the UI and LUI-03 rows because Playwright's Chromium lacks `libnspr4.so` (the cloud image has no desktop), and LUI-01 because there is no Plasma session. 13 were skipped.
+
+After 26 minutes no test made progress and hlabd got no API call for 17 minutes, with 3 idle server VMs alive. SIGQUIT stacks:
+- 53 goroutines in `runImageCases` (SRV-23, SRV-24 and LHOST-11 across the image keys, `images_test.go:433/436`);
+- 15 in `slotPool.acquire` (`server_test.go:205`; LHOST-04/isolation, SRV-07 and others);
+- `sharedLB` stuck in a `sync.Once` (`lb_test.go:79`, from LDNS-04 through `startGate.row`).
+
+All three server slots looked held by image fixtures while the rows that would release them waited. This looks like a harness deadlock, possibly linked to the start gates of phase 44, possibly triggered by the rows that failed early. Not traced further, and not tried directly on the test machine (the full run there on 8a703a0 was green).
+
+Resources, sampled every 20 s over 40 minutes: at most 6842 MB used, at least 17180 MB available, 12 GB written to disk, load below 3 on 8 vCPUs. hlab refuses a server when available memory minus `reserve_ram_mb` (4096) is below the server's RAM, so a guest needs room for 4 GB plus 4 GB above the peak: 20 to 24 GB RAM, 8 vCPUs, a 1 TiB sparse disk; 2 such VMs at a time on 62 GB (3 at 18 GB not shown; several VMs in parallel not shown at all). Estimate: about 110 minutes per system plus 15 to 30 minutes of first downloads in a fresh VM (about 3 GB appliance plus one image per server image the tests use), 4 to 6 hours for all five.
+
+## E186 QMP screenshots and QMP input operate the tray on Plasma Wayland, GNOME Wayland, Cinnamon X11 and Xfce X11; the icon is found by its colour
+
+- Result: confirmed on four desktops (Kubuntu, Ubuntu, Mint 27, Debian 13); the KDE result stands for CachyOS (CachyOS VM not exercised)
+- Checked on: 2026-12-22, VMs of E179 to E183, `-device VGA` (all desktops 1280×800), `usb-tablet`, `usb-kbd`, `hlab_0.0.0-1_amd64.deb` built from 92b23c7 with `task package:deb`
+- By: experiment (Go helper with the standard library only: QMP over a unix socket, image/png)
+- Status: valid
+
+Commands:
+- screenshot: `{"execute":"screendump","arguments":{"filename":"/abs/x.png","format":"png"}}`;
+- pointer: `input-send-event` with `abs` x and y scaled to 0..32767 from the screenshot size, then `btn` down and up;
+- keys: `send-key` with US qcodes.
+
+The package was installed with `sudo apt-get install -y ./hlab_0.0.0-1_amd64.deb` over SSH, and the tray started with `systemd-run --user --unit=hlabtray /usr/bin/hlab-tray`. Every desktop's user manager had DISPLAY or WAYLAND_DISPLAY. The window opens at the first start on all four.
+
+Finding the icon: close the window (`alt-f4`), then look for blobs of pixels within 60 (sum over R, G and B) of the icon blue `#2f6fdf` in the top and bottom 60-pixel strips. Each desktop gave one square blob:
+
+| Desktop | Panel | Icon blob | Click | Result |
+|---|---|---|---|---|
+| Kubuntu, Plasma on Wayland | bottom, y 745-800 | 22×22 at (996,772) | right click | menu "Cloud stopped / Open HLab / Start cloud / Quit" |
+| Ubuntu, GNOME on Wayland | top, y 0-32 | 16×16 at (1157,15) | left click | menu |
+| Mint 27, Cinnamon on X11 | bottom, y 755-800 | 24×24 at (1097,779) | right click | menu |
+| Debian 13, Xfce on X11 | top, y 0-40 | 22×22 at (1141,12) | right click | menu "Your user is not in the group hlab / Open HLab / Start cloud (disabled) / Quit" |
+
+With the window open, the task-bar button and the pager also show blue blobs, so close the window first. A screenshot diff before and after starting the tray also finds the icon, but neighbouring tray icons shift and Plasma's translucent panel changes completely when a window opens. The notice ("Your user is not in the group hlab. Run this command, then log in again. `sudo usermod -aG hlab tester`") was shown and photographed on Xfce only. Not shown: the console window; the notice on KDE, GNOME and Cinnamon. `virtio-vga` needs the extra package `qemu-hw-display-virtio-vga`; std VGA is enough.
+
+## E187 A guest account named `hlab` is already in the group `hlab`, so the notice never shows
+
+- Result: confirmed
+- Checked on: Ubuntu VM of E181 with user `hlab`
+- By: experiment
+- Status: valid
+
+The installer creates the user's private group `hlab` (GID 1000). The `.deb` then finds the group `hlab` already there (`getent group hlab` → `hlab:x:1000:`). The tray treated the user as a member, and "Start cloud" started the cloud. The VMs of TM-03 must use another account name (`tester` in the experiment).

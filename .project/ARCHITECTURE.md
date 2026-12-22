@@ -2001,9 +2001,14 @@ DEB-10); the package tests run once on the test machine itself. The tray
 test of LUI-01 drives KWin and runs only where the desktop is KDE
 Plasma; the other desktops are covered by the desktop VMs of phase 43,
 which are operated and photographed from the test machine (TM-03 to
-TM-05). What creates the Linux VMs and how a guest's screen is read and
-operated is added here after the second feasibility experiment on the
-test machine.
+TM-05). The Linux VMs are started by QEMU directly from scripts, as the
+Windows VM is, each with a QMP socket and a serial socket in its folder
+below `~/vm/`; SPEC.md "Machine prerequisites" has the way each system
+is installed and the sizes. A development VM gets the commit as the
+Windows VM does and runs the end-to-end tests of `test/e2e` without the
+package tests. A guest's screen is read and operated through QMP only
+(`screendump`, `input-send-event`, `send-key`) by a helper on the test
+machine, never by tools inside the guest.
 
 From phase 44 the Windows run happens there too (TM-06 to TM-08; SPEC.md
 "Machine prerequisites" has the conditions of the guest). The commands

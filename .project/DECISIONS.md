@@ -7070,3 +7070,20 @@ in ARCHITECTURE.md or the plan.
 - What: `~/vm/win11-experiment`, `~/vm/win11-clean` and `~/vm/win11-phase44` stay on the test machine until the user says otherwise.
 - Why: the user chose to keep them; deleting cannot be undone.
 - Cost of change: low
+
+## 2026-12-22 Each checked Linux system is installed on the test machine in the way the second experiment showed
+
+- Type: decision
+- Phase: milestone 2, before phase 42
+- What: Ubuntu 26.04 by autoinstall, Debian 13 by preseed, Kubuntu 26.04 by its installer Calamares driven by key presses through QMP, Linux Mint 27 by the engine of its live installer run from a script, CachyOS by its command-line installer in headless mode with ext4 and a post-install script (EXPERIMENTS.md E179 to E183).
+- Why: these are the ways that were shown to work without a person and use the distribution's own medium and installer, as TM-01 asks; the user asked to go on to phases 42 and 43 unless the experiment changes something fundamental, and it met the requirements as written. Rejected: a cloud image plus desktop packages (not what a user gets); driving the graphical installer of CachyOS or Mint (more fragile than what was shown). Known risks: Kubuntu's steps break when the installer's screens change; Mint's engine is an internal interface; the CachyOS VM has ext4 where the graphical installer defaults to btrfs.
+- Cost of change: low (one creation script per system)
+
+## 2026-12-22 Guest screens are read and operated through QMP; guest accounts are named `tester`
+
+- Type: decision
+- Phase: milestone 2, before phase 42
+- What: screenshots, clicks and keys of the Linux VMs go through QEMU's control socket only; the tray icon is found by its colour in the panel. The account in every Linux VM is `tester`.
+- Why: it is the one mechanism that worked the same on Wayland and X11 with nothing installed in the guest (E186); an account named `hlab` owns the group `hlab` and never sees the notice for users outside it (E187).
+- Cost of change: low
+
