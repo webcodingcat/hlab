@@ -198,14 +198,14 @@ func testLinuxUnknownSystem(t *testing.T) {
 }
 
 // testLinuxTM02: a filtered run over all five systems ends with exit 0
-// and one combined report with API-01 passed and CAT-03 skipped with a
+// and one combined report with LHOST-01 passed and CAT-03 skipped with a
 // reason per system, the system reports and logs beside it, two systems
 // at a time and every VM stopped afterwards.
 func testLinuxTM02(t *testing.T) {
 	e := linuxShared
 	e.ensureVMs(t)
 	head := env{root: e.root}.head(t)
-	r, header, systems := e.runE2E(t, tm02Timeout, head, "-run", "^TestE2E$/^(API-01|CAT-03)$")
+	r, header, systems := e.runE2E(t, tm02Timeout, head, "-run", "^TestE2E$/^(LHOST-01|CAT-03)$")
 	if r.code != 0 {
 		t.Errorf("task tm:linux:e2e exit %d, want 0\n%s", r.code, r)
 	}
@@ -224,8 +224,8 @@ func testLinuxTM02(t *testing.T) {
 			t.Errorf("combined report has no report of %s", s.name)
 			continue
 		}
-		if !containsName(rep.sections["passed"], "TestE2E/API-01") {
-			t.Errorf("%s: API-01 is not among the passed:\n%s", s.name, rep.text)
+		if !containsName(rep.sections["passed"], "TestE2E/LHOST-01") {
+			t.Errorf("%s: LHOST-01 is not among the passed:\n%s", s.name, rep.text)
 		}
 		skip, ok := findName(rep.sections["skipped"], "TestE2E/CAT-03")
 		if !ok || skipReason(skip) == "" {
@@ -428,14 +428,10 @@ func splitCombined(text string) (report, map[string]report) {
 	const title = "hlab end-to-end report"
 	var chunks []string
 	var cur strings.Builder
-	started := false
 	for _, line := range strings.Split(text, "\n") {
 		if strings.TrimSpace(line) == title {
-			if started {
-				chunks = append(chunks, cur.String())
-			}
+			chunks = append(chunks, cur.String())
 			cur.Reset()
-			started = true
 		}
 		cur.WriteString(line + "\n")
 	}
