@@ -14,7 +14,7 @@ sys_setup "${1:-}" || refuse "unknown system '${1:-}'; the systems are: $TM_SYST
 for c in qemu-system-x86_64 qemu-img xorriso socat ssh scp git flock go; do command -v "$c" >/dev/null || refuse "missing host tool $c"; done
 [ ! -e "$V/disk.qcow2" ] || refuse "$V already has a disk; not overwritten"
 ! systemctl is-active --quiet hlabd-dev || refuse "hlabd-dev runs on the host"
-! pgrep -f -- '-name hlab-windows' >/dev/null || refuse "the Windows VM runs"
+! pgrep -f '^qemu-system.* -name hlab-windows' >/dev/null || refuse "the Windows VM runs"
 if (exec 3<>/dev/tcp/127.0.0.1/"$PORT") 2>/dev/null; then refuse "port $PORT is in use"; fi
 
 mkdir -p "$V"; cd "$V"
@@ -39,7 +39,7 @@ mkdir -p blocks; rm -f blocks/*
 (cd "$R" && go run ./tools/tmguide "$SYS") | awk -v d=blocks 'BEGIN{RS="";n=0} {n++; f=sprintf("%s/%02d.sh",d,n); print > f; close(f)}'
 blocks=(blocks/*.sh); nb=${#blocks[@]}
 [ "$nb" -ge 2 ] || { log "the guide has $nb marked blocks for $SYS"; exit 1; }
-runblock() { { echo 'set -eo pipefail'; cat "$1"; } | GT=2400 G 'bash -l -s' >> setup.log 2>&1; }
+runblock() { { echo 'set -eo pipefail; export LANG=C.UTF-8 LC_ALL=C.UTF-8'; cat "$1"; } | GT=2400 G 'bash -l -s' >> setup.log 2>&1; }
 for b in "${blocks[@]:0:nb-1}"; do
   grep -q apt "$b" && aptwait 900
   try 2 "setup block $b" runblock "$b" || { tail -30 setup.log; log "setup block $b failed"; exit 1; }
@@ -50,7 +50,7 @@ cur="checkout and build"
 R=$R handover
 last_block=${blocks[nb-1]}
 grep -q apt "$last_block" && aptwait 900
-srun build 2400 "$(cat "$last_block")" || { rc=$?; tail -30 build.log; log "build block failed ($rc)"; exit 1; }
+srun build 2400 "export LC_ALL=C.UTF-8; $(cat "$last_block")" || { rc=$?; tail -30 build.log; log "build block failed ($rc)"; exit 1; }
 stage "checkout and build"
 
 cur="seed"
@@ -74,7 +74,7 @@ fi
 stage "seed"
 
 cur="dev service and first cloud start"
-srun cloud 2400 'set -e
+srun cloud 2400 'set -e; export LC_ALL=C.UTF-8
 h=bin/hlab
 $h cloud start
 end=$(( $(date +%s)+1200 ))
