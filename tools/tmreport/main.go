@@ -17,7 +17,15 @@ func run() int {
 	code := flag.String("code", "none", "exit code of the run, or none")
 	log := flag.String("log", "", "log file of the run")
 	out := flag.String("out", "", "report file to write")
+	combined := flag.Bool("combine", false, "combine system reports given as name=file arguments")
 	flag.Parse()
+	if *combined {
+		if *out == "" || flag.NArg() == 0 {
+			fmt.Fprintln(os.Stderr, "usage: tmreport -combine -commit <sha> -out <file> <system>=<report>...")
+			return 2
+		}
+		return combine(*commit, *out, flag.Args())
+	}
 	if *log == "" || *out == "" {
 		fmt.Fprintln(os.Stderr, "usage: tmreport -system windows -commit <sha> -code <n|none> -log <file> -out <file>")
 		return 2
