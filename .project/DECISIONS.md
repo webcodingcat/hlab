@@ -29,6 +29,94 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-22 Linux test-machine commands: `tm:linux:create -- <system>` and `tm:linux:e2e`
+
+- Type: decision
+- Phase: phase 42
+- What: `task tm:linux:create -- <system>` builds one development VM, `task tm:linux:e2e` runs the full suite in all five (fewer with `HLAB_TM_LINUX_SYSTEMS`), refuses with exit 2 and the create command when a VM is missing, and ends like the Windows commands (`stages.log`, `ready:`/`report:` as the last line).
+- Why: it follows the phase-44 pattern, so one set of rules covers both test-machine families.
+- Cost of change: low
+
+## 2026-12-22 Linux VM names, ports and folders
+
+- Type: decision
+- Phase: phase 42
+- What: the systems are `cachyos`, `kubuntu-26.04`, `ubuntu-26.04`, `debian-13`, `mint-27` with SSH ports 2241 to 2245; VMs live in `~/vm/linux/<system>`, the tests' VMs in `~/vm/linux-test/<system>`.
+- Why: fixed ports let two VMs run side by side, separate test VMs keep the phases' VMs intact, as with Windows.
+- Cost of change: low
+
+## 2026-12-22 The developer guide's marked command blocks are the setup the create command runs
+
+- Type: decision
+- Phase: phase 42
+- What: command blocks in `docs/development/setup.md` marked `<!-- tm: <systems> -->` are run in order in the VM by `tools/tmguide`, with the clone step replaced by handing over the local HEAD.
+- Why: the guide and the test machine cannot drift apart when one is the source of the other.
+- Cost of change: low
+
+## 2026-12-22 Linux run reports: one per system plus a combined report
+
+- Type: decision
+- Phase: phase 42
+- What: tmreport writes one report per system and a combined `linux-<sha>.txt` holding all of them; it is passed only if every system passed, aborted if any aborted, else failed (exit 0, 3, 1).
+- Why: one file answers "is this commit green on Linux", the single reports stay for details.
+- Cost of change: low
+
+## 2026-12-22 Package tests stay on the test machine; the guests run `e2e:suite`
+
+- Type: decision
+- Phase: phase 42
+- What: a new `task e2e:suite` runs only `test/e2e`, `task e2e` calls it and then the package tests, and the package tests run once as `task e2e:package` on the test machine itself, not in the guests.
+- Why: the package tests build their own VMs and need not run five times nested.
+- Cost of change: low
+
+## 2026-12-22 Guest runs: two VMs at a time, started in the desktop session with `systemd-run --user`
+
+- Type: decision
+- Phase: phase 42
+- What: at most two development VMs (24 GB, 8 vCPUs) run at once; the suite in a guest starts over SSH with `systemd-run --user` (E192), `-json -timeout 240m`, with a 5 h deadline per system.
+- Why: two fit the 62 GB of the test machine (E185), and only the session's environment lets the tray rows reach the desktop.
+- Cost of change: low
+
+## 2026-12-22 A fresh Linux VM is seeded with the test machine's downloaded images
+
+- Type: decision
+- Phase: phase 42
+- What: the create command packs `images/`, `isos/` and `cache/debs/` of `/var/lib/hlab-dev/data` with `sudo -n` into a tar attached read-only once (E193), skipped with a note without the folder or `sudo -n`; the same reboot gives the session the group `hlab-dev`.
+- Why: it saves 15 to 30 minutes of downloads per VM and is the fastest way measured.
+- Cost of change: low
+
+## 2026-12-22 Linux installation media: pinned by name, CachyOS by SHA-256, Debian netboot from `current`
+
+- Type: decision
+- Phase: phase 42
+- What: Ubuntu, Kubuntu and Mint are pinned by file name with a fallback host, CachyOS by name and SHA-256 with a stop naming the pin when it is gone, Debian netboot is taken from `current` and checked against its sums at run time; media are cached in `~/vm/media` (E188).
+- Why: CachyOS and Debian prune their old files, the others keep them.
+- Cost of change: low
+
+## 2026-12-22 LUI-01 skips outside KDE Plasma
+
+- Type: decision
+- Phase: phase 42
+- What: LUI-01 skips with a reason when the session's desktop is not KDE Plasma and still fails when there is no desktop session.
+- Why: DEB-10 runs the tray test only on Plasma; a failure on the other desktops says nothing.
+- Cost of change: low
+
+## 2026-12-22 Linux guest setup details: no ufw change, wait for apt locks
+
+- Type: decision
+- Phase: phase 42
+- What: the CachyOS guest keeps its ufw rules (E191), the setup waits for free apt/dpkg locks and retries `apt-get update` with a deadline (E190), Mint's update manager stays unconfirmed.
+- Why: these are the smallest steps the experiments showed are needed.
+- Cost of change: low
+
+## 2026-12-22 `tm:test` runs with a 900-minute limit
+
+- Type: decision
+- Phase: phase 42
+- What: `task tm:test` gets `-timeout 900m`, and TM-01 creates two VMs at a time.
+- Why: the DEB-10 full run on five systems takes about 6 to 7 hours.
+- Cost of change: low
+
 ## 2026-12-19 Linux: systemd sets no limit on the start of the cloud
 
 - Type: decision
