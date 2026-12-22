@@ -1,0 +1,17 @@
+#cloud-config
+autoinstall:
+  version: 1
+  identity: {realname: tester, username: tester, hostname: ubuntu-vm, password: "@HASH@"}
+  ssh: {install-server: true, allow-pw: false, authorized-keys: ["@KEY@"]}
+  storage: {layout: {name: direct}}
+  timezone: UTC
+  late-commands:
+    - "echo '[daemon]' > /target/etc/gdm3/custom.conf"
+    - "echo 'AutomaticLoginEnable=true' >> /target/etc/gdm3/custom.conf"
+    - "echo 'AutomaticLogin=tester' >> /target/etc/gdm3/custom.conf"
+    - "echo 'tester ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-tester"
+    - "chmod 440 /target/etc/sudoers.d/90-tester"
+    - "mkdir -p /target/home/tester/.config"
+    - "touch /target/home/tester/.config/gnome-initial-setup-done"
+    - "chown -R 1000:1000 /target/home/tester/.config"
+  shutdown: poweroff
