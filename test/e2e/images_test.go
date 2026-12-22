@@ -70,6 +70,7 @@ type imageSet struct {
 	selected map[string]bool
 	started  map[string]bool
 	finished map[string]bool
+	uses     map[string]map[string]bool // keys a row declared it runs; none declared: all
 
 	netOnce    sync.Once
 	netA, netB int64
@@ -86,6 +87,7 @@ var imageFixtures = imageSet{
 	selected: map[string]bool{},
 	started:  map[string]bool{},
 	finished: map[string]bool{},
+	uses:     map[string]map[string]bool{},
 }
 
 // imageRow registers a row sharing the image fixtures as selected (this
@@ -166,6 +168,9 @@ func fixtureFor(key string) *imageFix {
 // unusedLocked reports whether every selected row is done with f.
 func (r *imageSet) unusedLocked(f *imageFix) bool {
 	for row := range r.selected {
+		if u, ok := r.uses[row]; ok && !u[f.key] {
+			continue
+		}
 		if !f.by[row] {
 			return false
 		}
@@ -421,12 +426,37 @@ func imageCases(t *testing.T, e *env) []string {
 	return append(keys, extraCase)
 }
 
+// declareImageKeys records the keys a row runs, so a fixture no other row
+// needs is released at once instead of holding its slot until a row that
+// never uses it has ended (that row may wait for a slot itself).
+func declareImageKeys(t *testing.T, row string, keys []string) {
+	t.Helper()
+	r := &imageFixtures
+	u := map[string]bool{}
+	for _, k := range keys {
+		u[k] = true
+	}
+	r.mu.Lock()
+	r.uses[row] = u
+	var free []*imageFix
+	for _, f := range r.fixes {
+		if r.unusedLocked(f) {
+			free = append(free, f)
+		}
+	}
+	r.mu.Unlock()
+	for _, f := range free {
+		releaseImageFix(t, f)
+	}
+}
+
 // runImageCases runs one subtest per key at once; each waits for its
 // fixture's slot. The row is done with a key's fixture when its subtest
 // ends, or at once if the filter left the subtest out.
 func runImageCases(t *testing.T, keys []string, f func(t *testing.T, key string)) {
 	t.Helper()
 	row := path.Base(t.Name())
+	declareImageKeys(t, row, keys)
 	var wg sync.WaitGroup
 	for _, key := range keys {
 		wg.Add(1)
