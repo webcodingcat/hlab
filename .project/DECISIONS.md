@@ -29,6 +29,14 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-22 `tm:linux:create` runs the guide's blocks as setup and build, rebuilds the seed on each create
+
+- Type: decision
+- Phase: phase 42
+- What: `create.sh` splits `tmguide`'s output at blank lines, runs every block but the last as setup (each tried twice, with `LANG`/`LC_ALL=C.UTF-8`) and the last as the build, and rebuilds the seed tar into `~/vm/cache/seed.tar` on every create under `flock`.
+- Why: the guide stays the single source; a fresh seed carries what the test machine downloaded since, at about one minute's cost; Ansible refuses a non-UTF-8 locale over SSH on CachyOS.
+- Cost of change: low
+
 ## 2026-12-22 Linux test-machine commands: `tm:linux:create -- <system>` and `tm:linux:e2e`
 
 - Type: decision
