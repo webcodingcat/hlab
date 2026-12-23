@@ -93,6 +93,18 @@ serput() {
 ssh_access() {
   ser 60 "install -d -m 700 /mnt$2/.ssh && printf '%s\n' '$KEY' > /mnt$2/.ssh/authorized_keys && chmod 600 /mnt$2/.ssh/authorized_keys && $1 chown -R $3:$3 $2/.ssh && echo '$3 ALL=(ALL) NOPASSWD:ALL' > /mnt/etc/sudoers.d/90-$3 && chmod 440 /mnt/etc/sudoers.d/90-$3" >/dev/null
 }
+# quit_qemu: ends the QEMU of the folder $V over QMP, without shutting the guest down (SIGTERM after 30 s); the
+# folder and its logs stay
+quit_qemu() {
+  local p end
+  p=$(cat "$V/qemu.pid" 2>/dev/null) && kill -0 "$p" 2>/dev/null || return 0
+  HLAB_TM_LINUX_VMS=$(dirname "$V") "$here/vm.sh" "$SYS" qmp '{"execute":"quit"}' >/dev/null 2>&1 || true
+  end=$(( $(date +%s)+30 ))
+  while kill -0 "$p" 2>/dev/null; do
+    [ "$(date +%s)" -lt "$end" ] || { kill "$p" 2>/dev/null || true; return 0; }
+    sleep 1
+  done
+}
 # finish_install: unmounts, syncs and ends QEMU (poweroff from the debug shell can hang on busy mounts)
 finish_install() {
   ser 120 'umount -R /mnt; sync' >/dev/null || true

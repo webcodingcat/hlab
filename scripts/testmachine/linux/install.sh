@@ -17,6 +17,8 @@ t0=$(date +%s)
 MEDIA=$("$here/media.sh" "$SYS")
 . "$here/install/$FAMILY.sh"
 trap 'rc=$?; log "install of $SYS failed (line $LINENO, code $rc)"; exit 1' ERR
+# a failed install leaves no QEMU running (its port would refuse the next runs)
+trap 'rc=$?; [ $rc = 0 ] || { log "stopping the VM after the failure"; quit_qemu; }; exit $rc' EXIT
 log "installing $SYS from $MEDIA"
 "install_$FAMILY"
 # the installer powers the VM off; QEMU ends with it

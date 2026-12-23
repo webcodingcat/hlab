@@ -17,6 +17,7 @@ type tray struct {
 	desktop string
 	out     string
 	last    image.Image // the last screenshot taken
+	before  image.Image // the screen before the menu opened
 }
 
 // wait polls until ok is true within d and keeps the last screenshot.
@@ -103,6 +104,7 @@ func (t *tray) menu() (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
+	t.before = before
 	r, err := screen.FindIcon(before)
 	if err != nil {
 		return nil, err
@@ -120,11 +122,31 @@ func (t *tray) menu() (image.Image, error) {
 	})
 }
 
+// window opens the main window by activating the icon, not by the menu: the item a menu highlights when it
+// opens is not stable (GNOME once highlighted "Stop cloud", so down and return chose "Quit"). The menu is closed
+// first; then a click on the icon (a double click on GNOME, where a single click opens the menu) asks the tray
+// to show its window, and neither "Stop cloud" nor "Quit" can be reached.
 func (t *tray) window() (image.Image, error) {
-	if err := t.q.key("down"); err != nil {
+	if err := t.q.key("esc"); err != nil {
 		return nil, err
 	}
-	if err := t.q.key("ret"); err != nil {
+	closed, err := t.wait(10*time.Second, "menu closed", func(img image.Image) bool {
+		return screen.Changed(t.before, img) < 3000
+	})
+	if err != nil {
+		return closed, err
+	}
+	r, err := screen.FindIcon(closed)
+	if err != nil {
+		return closed, err
+	}
+	x, y := r.Center()
+	if t.desktop == "gnome" {
+		err = t.q.doubleClick(x, y)
+	} else {
+		err = t.q.click(x, y, "left")
+	}
+	if err != nil {
 		return nil, err
 	}
 	return t.wait(30*time.Second, "main window", func(img image.Image) bool {
