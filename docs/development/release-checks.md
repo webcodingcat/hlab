@@ -1,14 +1,13 @@
 # Release checks
 
-Before a milestone is released, HLab is checked on Windows machines that
-look like a user's: a fresh Windows 11 Pro without the history of the
-development machine, and a fresh CachyOS for the Linux package. Seven
-Hyper-V VMs on the Windows machine serve for this: two with Windows, one
-with CachyOS and four with Debian-family desktops. Each has nested
-virtualization on, so HLab can run its own VMs inside it. This guide says
-how to set up the two Windows VMs with the repository's scripts, how to
-set up the Linux VM and the four Debian-family VMs by hand, and what
-runs in which.
+Before a milestone is released, HLab is checked on machines that look like a
+user's: a fresh Windows 11 Pro without the history of the development
+machine, and fresh installations of the Linux desktops. Two Hyper-V VMs on
+the Windows machine serve for the Windows checks; each has nested
+virtualization on, so HLab can run its own VMs inside it. The Linux checks
+run on the Linux test machine. This guide says how to set up the two
+Windows VMs with the repository's scripts, how the Linux checks run, and
+what runs in which.
 
 ## What runs where
 
@@ -17,8 +16,7 @@ runs in which.
 | Development machine | `task e2e` in full against the dev service ([Build and test](build-and-test.md#end-to-end-tests)) | the developer, in a normal terminal |
 | Development test VM | `task e2e:elevated`, the [elevated installer suite](build-and-test.md#elevated-installer-suite) (INST-01, INST-04, INST-05, INST-06) | the developer, in an administrator terminal in the VM |
 | User test VM | the manual checks a user goes through: installing with the setup program, the tray console, shutting down, uninstalling | the developer, by hand, as a user would |
-| Linux test VM | the manual checks of the Arch package on CachyOS with KDE Plasma: installing, the tray, window and console, shutting down, removing ([Linux test VM](#linux-test-vm)) | the developer, by hand, as a user would |
-| Debian-family test VMs | the manual checks of the `.deb` on Ubuntu with GNOME, Kubuntu, Linux Mint with Cinnamon and Debian with Xfce: installing, the tray, window, console and notice, the names of hlab, removing ([Debian-family test VMs](#debian-family-test-vms)) | the developer, by hand, as a user would |
+| Test machine (Linux) | `task -x tm:linux:tray`: the tray check on the five desktops with one screenshot sheet, then the hand checks of shutdown and removal in the run VMs ([Linux checks on the test machine](#linux-checks-on-the-test-machine)) | the developer, before a release |
 | Test machine (Linux) | `task tm:linux:create` builds the five Linux development VMs, `task -x tm:linux:e2e` runs the full end-to-end suite in them and writes one combined report ([Linux run on the test machine](build-and-test.md#linux-run-on-the-test-machine)) | the developer, before a release |
 | Test machine (Linux) | the full `task tm:windows:e2e` run in a Windows VM ([Windows run on the test machine](build-and-test.md#windows-run-on-the-test-machine)) | the developer, before a release |
 
@@ -682,11 +680,12 @@ data disk, so the drive gets the space back.
   Manager shows no VM `hlab-appliance`, `hlab-storage` or `hlab-server-<n>`,
   and no switch `hlab`.
 
-## Linux development VMs on the test machine
+## Linux checks on the test machine
 
-The full end-to-end run on Linux needs no Hyper-V VM and no manual
-install. On the Linux test machine, once and again after a system or the
-setup guide changes:
+The Linux checks of a release run on the Linux test machine in QEMU VMs;
+no Hyper-V VM and no hand-made VM is needed. The VMs are built once and
+again after a system or the setup guide changes
+([Developer setup](setup.md#the-linux-vms-on-a-linux-test-machine)):
 
 ```
 task tm:linux:create -- cachyos
@@ -696,443 +695,146 @@ task tm:linux:create -- debian-13
 task tm:linux:create -- mint-27
 ```
 
-Each takes 15 to 35 minutes and builds its VM in `~/vm/linux/<system>`
-([Developer setup](setup.md#the-linux-vms-on-a-linux-test-machine)). Then,
-before a release:
+Each takes 15 to 35 minutes and builds its VM in `~/vm/linux/<system>`.
+Then, before a release:
 
 ```
 task -x tm:linux:e2e
 task e2e:package
+task -x tm:linux:tray
 ```
 
 The first runs the suite in the five VMs, two at a time (2 h 47 min), and
 leaves `~/vm/reports/linux-<commit>.txt`, which names every test that
 passed, failed or was skipped for each system; the second runs the package
-tests (22 min). What the VMs cannot check is the manual checks below, in
-the Hyper-V VMs.
+tests (22 min). The third is the tray check below. What these cannot
+check is the hand checks at the end of this section.
 
-## Linux test VM
+### The tray check (LUI-04, DUI-01 to DUI-04)
 
-The Linux test VM is a third Hyper-V VM on the Windows machine with a
-fresh CachyOS and KDE Plasma. It runs the manual checks of the Arch
-package that no script can do: the tray icon, the window and the console
-on a real desktop, and shutting the machine down. There is no script for
-it; create it by hand once and keep its checkpoint `fresh`. Nothing of
-the Windows VMs is needed, except a Linux development machine (a
-CachyOS or Arch machine with the repository, where `task package:arch` runs;
-a VM on the same Hyper-V host will do) to build the package.
+`task -x tm:linux:tray` checks the package as a user meets it, on the
+five desktops: CachyOS and Kubuntu with KDE Plasma, Ubuntu with GNOME,
+Linux Mint with Cinnamon and Debian with Xfce. For `HEAD` of your
+checkout (pushed or not) it builds the packages with `task package`, and
+then, per desktop, two at a time:
 
-### Create the VM
+1. boots a new VM on the desktop's installed base (a fresh system with no
+   development tools, see [Developer setup](setup.md#the-desktop-vms-for-the-tray-check));
+2. installs the `.deb` with `apt-get` or the Arch package with `pacman -U`,
+   as a user would;
+3. starts the tray program and photographs the notice for a user outside
+   the group `hlab`;
+4. adds the user to the group, restarts the VM, starts the cloud, creates
+   a project, a token and a server `web1`;
+5. starts the tray program again and photographs the icon with the state
+   of the cloud, the menu, the window and the console window (the console
+   shows the server's screen; a failed first connection counts as a
+   failed step);
+6. on Debian only: checks the names of hlab (below).
 
-Download the desktop ISO from <https://mirror.cachyos.org/ISO/desktop/>
-(the newest folder), together with its `.iso.sha256` file, and compare:
+The screen shows `start <system>` and `end <system> passed`, `failed` or
+`aborted`, and the last line is `sheet: <path>`. All five took about 450 s
+once the bases existed. Exit codes: 0 all passed, 1 a step failed,
+2 refused (nothing started: a tool is missing on the host, `hlabd-dev`
+or another QEMU VM runs, or an SSH port 2251 to 2255 is in use), 3 a
+system aborted (the package, the boot or SSH failed). Use `task -x` for
+the real exit code. A first run also builds
+`~/vm/cache/tray-seed.tar`, a small copy of the images of the dev service
+data, so that the cloud in the VMs starts without downloads; it needs the
+dev service's data folder to exist on the host.
 
-```powershell
-certUtil -hashfile .\cachyos-desktop-linux-<date>.iso SHA256
-Get-Content .\cachyos-desktop-linux-<date>.iso.sha256
-```
+The files are in `~/vm/reports` (`HLAB_TM_REPORTS` for another folder):
+`tray-<sha>.html` is the sheet, and `tray-<sha>/<system>/` has the pictures
+(`notice.png`, `icon.png`, `menu.png`, `window.png`, `console.png`), `steps.txt`
+with the result of each step, `package.txt`, `run.log` and, on Debian,
+`names.txt`. `HLAB_TM_LINUX_SYSTEMS` limits the run to some systems.
 
-The two hashes must be the same; if not, download the ISO again. Then, in
-an administrator PowerShell on the Windows host, with your own paths in
-`$Root` and `$Iso`:
+#### Look at the sheet
 
-```powershell
-$Name     = 'release-check-linux'
-$Root     = 'C:\path\to\VMs'
-$Iso      = 'C:\path\to\cachyos-desktop-linux-<date>.iso'
-$RAM      = 16GB
-$DiskSize = 150GB
+Open `~/vm/reports/tray-<sha>.html` in a browser. It is one file with the
+pictures embedded; each picture is labelled with its desktop and step and
+the result of the step. Its title names the commit and says "with local
+changes" when the working tree was not clean. This look is the manual
+check of LUI-04 and DUI-01 to DUI-04. For each desktop:
 
-New-VM -Name $Name -Generation 2 -MemoryStartupBytes $RAM `
-       -Path $Root `
-       -NewVHDPath "$Root\$Name\Virtual Hard Disks\$Name.vhdx" -NewVHDSizeBytes $DiskSize `
-       -SwitchName 'Default Switch'
-Set-VM -Name $Name -StaticMemory -AutomaticCheckpointsEnabled $false
-Set-VMProcessor -VMName $Name -Count 4 -ExposeVirtualizationExtensions $true
-Set-VMFirmware -VMName $Name -EnableSecureBoot Off
-$dvd = Add-VMDvdDrive -VMName $Name -Path $Iso -Passthru
-Set-VMFirmware -VMName $Name -FirstBootDevice $dvd
+- Notice: names the group `hlab` and the command
+  `sudo usermod -aG hlab <user>` with the advice to log in again; it is
+  readable and not cut off.
+- Icon: the HLab icon is sharp and shows the state of the cloud (running).
+- Menu: the status line, "Open HLab", "Stop cloud" and "Quit".
+- Window: opens with the HLab icon in its title bar and the project's
+  views.
+- Console: shows the server's screen, not an error or an empty frame.
 
-Start-VM $Name
-vmconnect localhost $Name
-```
+Any desktop that shows no icon is a result to note, not to hide.
 
-The desktop, the appliance (1 GB) and the servers of the cloud share the
-16 GB. HLab keeps 50 GB of the disk free (`reserve_disk_gb`), so a smaller
-disk leaves no room for servers; the file only grows as it is used. Static memory is a precaution, as for the Windows VMs. `ExposeVirtualizationExtensions` only
-takes effect while the VM is off. On an AMD host the nested virtualization
-needs the VM configuration version 9.3 or higher; if
-`(Get-VM $Name).Version` is lower, turn the VM off and run
-`Update-VMVersion -Name $Name` (this cannot be undone).
+#### Names of hlab on Debian with Xfce (DUI-04)
 
-In the installer choose KDE Plasma as the one desktop and keep the
-default bootloader. The VM needs internet access during the installation.
-When it is done, restart, remove the ISO (`Remove-VMDvdDrive`) and sign in.
+On Debian the run adds a zone `lab.test` with the record `web` that points
+at the server (hlab gives servers no name of their own, so
+`<server>.<project>.hlab.test` does not exist), and the sheet shows
+`names.txt` as text: `api.hetzner.internal`, `web.lab.test` and
+`debian.org` each resolve while the cloud runs, NetworkManager is active
+and systemd-resolved is not. The check passes when the sheet says
+`names passed`.
 
-### First boot checks
+#### Linux Mint 27 while it is not released
 
-Check each point before the first check run. A fresh CachyOS has the
-firewall on without a rule for SSH and the SSH server off, so the commands
-of these two rows are needed; leave the firewall on, as a user would have
-it. In a terminal in the VM:
+Linux Mint 27 is based on Ubuntu 26.04 and was announced for the end of
+2026. As long as `task tm:linux:create -- mint-27` cannot get an
+installer ISO, do not use Linux Mint 22 as a stand-in. Run the other four
+with `HLAB_TM_LINUX_SYSTEMS` and write in the result of the release that
+Linux Mint 27 was not available.
 
-| Check | Command | Expected | Otherwise |
-|---|---|---|---|
-| Session type | `echo $XDG_SESSION_TYPE` | `wayland` | The tray, window and console check cannot be done; note it in the result and skip it. |
-| KVM | `ls -l /dev/kvm` and `lscpu \| grep -i virtualization` | the device exists; `lscpu` names `VT-x` or `AMD-V` | The VM settings are wrong: shut down, check `ExposeVirtualizationExtensions` and the configuration version, start again. |
-| Firewall | `sudo ufw status` | `inactive`, or a rule that allows `22/tcp` | `sudo ufw allow ssh` |
-| SSH server | `systemctl status sshd` | `active (running)` | `sudo systemctl enable --now sshd` |
-| Reach | `ip -4 a` in the test VM; `ping <address>` from the development machine | replies | The two VMs are not on one switch or the firewall blocks them; fix before going on. |
+### Hand checks in a run VM
 
-`Copy-VMFile` is not used for this VM: the guest has no service for it
-without extra work. The package goes over `scp` from the development
-machine instead (see below).
-
-Shut the VM down (`Stop-VM`, never `Save-VM`) and take the checkpoint:
-
-```powershell
-Checkpoint-VM -Name 'release-check-linux' -SnapshotName 'fresh'
-```
-
-To start a run again, shut the VM down and
-`Restore-VMCheckpoint -VMName 'release-check-linux' -Name 'fresh' -Confirm:$false`.
-
-### Copy the package in
-
-On the Linux development machine, in the repository:
+Two checks need a person: shutting the machine down while the cloud runs,
+and removing the package. They run in the VM of the last tray run: the run
+VMs stay, shut down, in `~/vm/linux-desktop/run/<system>` until the next
+run, with the package installed, the user in the group `hlab` and a
+project with one server. The VMs run headless; start one and work over
+SSH (the user is `tester`, with `sudo` without a password):
 
 ```
-task package:arch
+export HLAB_TM_LINUX_PORT_OFFSET=10 HLAB_TM_QEMU_PREFIX=hlab-desktop
+export HLAB_TM_LINUX_VMS=~/vm/linux-desktop/run
+scripts/testmachine/linux/vm.sh debian-13 start
+ssh -i ~/vm/linux-desktop/run/debian-13/id_ed25519 -p 2254 tester@127.0.0.1
 ```
 
-The last line, `built <path>`, names `bin/hlab-0.0.0-1-x86_64.pkg.tar.zst`.
-One version is enough: the update has its own test. Start the test VM,
-find its address with `ip -4 a` and copy the package:
+The ports are 2251 (`cachyos`), 2252 (`kubuntu-26.04`), 2253
+(`ubuntu-26.04`), 2254 (`debian-13`) and 2255 (`mint-27`). Stop the VM
+with `scripts/testmachine/linux/vm.sh debian-13 stop`. The next tray run
+replaces the run VMs.
 
-```
-scp bin/hlab-0.0.0-1-x86_64.pkg.tar.zst <user>@<address>:
-```
+#### Shutdown with a running cloud (LLIFE-05)
 
-### The Linux checks in order
-
-Each check says where it starts, what it needs, its steps and what you
-should see. Run them in this order.
-
-1. [Install](#install-the-package-linux)
-2. [Tray, window and console](#tray-window-and-console-on-plasma-lui-04)
-3. [Shutdown with a running cloud](#shutdown-with-a-running-cloud-llife-05)
-4. [Remove](#remove-the-package-linux)
-
-### Install the package (Linux)
-
-- Start: a terminal in the Plasma session of the Linux test VM, in the
-  folder with the package.
-- Setup: no HLab installed (a fresh VM).
-- Steps:
-  1. `sudo pacman -U hlab-0.0.0-1-x86_64.pkg.tar.zst`
-  2. Read the text pacman prints at the end.
-  3. `hlab cloud start`
-  4. `sudo usermod -aG hlab $USER`, then restart the VM.
-  5. `id` and `hlab cloud status`
-- Expected: pacman prints "Add your user to the group hlab and log in
-  again: sudo usermod -aG hlab $USER". Before step 4, `hlab` says
-  `hlab: you are not in the group hlab; run `sudo usermod -aG hlab <user>`
-  and log in again` and starts nothing (`hlab cloud status` works without
-  the group while the cloud is stopped). After the new login, `id` lists `hlab` and
-  `hlab cloud status` shows `state: stopped`.
-
-### Tray, window and console on Plasma (LUI-04)
-
-- Start: the application launcher of Plasma.
-- Setup: the group `hlab` joined and the new login done. Start the cloud
-  in a terminal with `hlab cloud start`; it shows its steps and ends with
-  `the cloud is running` (the first start takes several minutes).
-  Create a project with one server (`hlab` and the window both can; the
-  window is simpler).
-- Steps:
-  1. Type `HLab` into the launcher and open the menu entry "HLab".
-  2. Look at the tray icon in light and dark Plasma theme (System
-     Settings > Colors & Themes) and hover over it.
-  3. Open its menu: the status line, "Open HLab", "Stop cloud" or "Start
-     cloud", "Quit".
-  4. Choose "Stop cloud", watch icon and tooltip, then "Start cloud".
-  5. Click the icon: the window opens. Put another window over it and
-     click the icon again.
-  6. Look at the window's icon in the window title and in the task
-     manager.
-  7. Go through every view of the window.
-  8. In the project, choose "Console" in the server's actions menu; type
-     in the console and use the mouse. Copy the server's root password
-     from the window where you created the server and use "Paste text"
-     to type it at the login prompt.
-  9. Close the window, then choose "Quit" in the tray menu.
-- Expected: the entry "HLab" has the HLab icon and opens the tray. The tray
-  icon is sharp on both themes; tooltip and menu text follow the state of
-  the cloud. The window comes to the front on the second click. Its title
-  bar and the task manager show the HLab icon, not Plasma's generic one.
-  Every view works. The console shows the server's screen and takes keys
-  and mouse; "Paste text" types the root password and the login works. Plasma decides where windows open. After "Quit" the tray icon
-  is gone and `hlab cloud status` still says `running`.
-
-### Shutdown with a running cloud (LLIFE-05)
-
-- Start: a terminal in the Linux test VM.
+- Start: SSH into the run VM; start it with `vm.sh` as above.
 - Setup: `stop_behaviour = "save"` in `/etc/hlab/settings.toml` (the
-  default; the file may not mention it). A running cloud with one running
-  server, as left by the check above.
+  default; the file may not mention it). Run `hlab cloud start`; it ends
+  with `the cloud is running`. The run VM has the server `web1` of the
+  tray run; `hcloud server list` (with the context of the project) shows
+  it.
 - Steps:
-  1. Shut the machine down from the Plasma menu (or `systemctl poweroff`)
-     while the cloud runs.
-  2. Start the VM and sign in. Run `hlab cloud status`.
+  1. `sudo systemctl poweroff` while the cloud runs.
+  2. Start the VM again with `vm.sh start` and SSH in. Run `hlab cloud
+     status`.
   3. `tail -n 5 /var/log/hlab/hlabd.log`
   4. `hlab cloud start`, then `hcloud server list` (with the context of
      the project).
   5. Optional: set `stop_behaviour = "shutdown"` in the file with
      `sudoedit /etc/hlab/settings.toml` and repeat steps 1 to 4.
 - Expected: the shutdown waits for HLab and does not hang. The log ends
-  with `cloud stopped` and has no `cloud stopped with
-  errors`. After the restart `hlab cloud status` says `state: stopped`;
-  the cloud does not start by itself. With `save` the server runs again
-  after the start and keeps its state; with `shutdown` it is `off`.
+  with `cloud stopped` and has no `cloud stopped with errors`. After the
+  restart `hlab cloud status` says `state: stopped`; the cloud does not
+  start by itself. With `save` the server runs again after the start and
+  keeps its state; with `shutdown` it is `off`.
 
-### Remove the package (Linux)
+#### Remove the package
 
-- Start: a terminal in the Linux test VM.
+- Start: SSH into the run VM; start it with `vm.sh` as above.
 - Setup: HLab installed, the cloud running (start it if not).
-- Steps:
-  1. `sudo pacman -R hlab`
-  2. Read the text it prints at the end.
-  3. Run the printed `sudo rm -rf` command as your own user.
-  4. `sudo find / -xdev -iname '*hlab*' -not -path '/proc/*' 2>/dev/null`
-     and `getent group hlab`
-  5. `find ~ -iname '*hlab*'` and `ip -br a`
-- Expected: the removal stops the cloud and deletes its VMs and bridge
-  before it removes the files, and prints "To delete the kept settings,
-  state and logs of HLab, run:" with one `sudo rm -rf` command. After that
-  command the first `find` lists nothing, the one in the home folder only the
-  copied package file, no network interface of HLab is left, and only the
-  group `hlab` stays.
-
-## Debian-family test VMs
-
-Four more Hyper-V VMs on the Windows machine check the `.deb` the way a
-user meets it, each on the desktop its distribution installs by default:
-
-| VM | System | Desktop | Installer ISO from |
-|---|---|---|---|
-| `release-check-ubuntu` | Ubuntu 26.04 | GNOME | <https://releases.ubuntu.com/26.04/> (desktop) |
-| `release-check-kubuntu` | Kubuntu 26.04 | KDE Plasma | <https://cdimage.ubuntu.com/kubuntu/releases/26.04/release/> |
-| `release-check-mint` | Linux Mint 27 | Cinnamon | <https://linuxmint.com/download.php> (Cinnamon edition) |
-| `release-check-debian` | Debian 13 | Xfce | <https://www.debian.org/CD/netinst/> (netinst; choose Xfce in the installer) |
-
-Each is a fresh installation by hand with no development tools: only what
-the installer puts on, plus the `.deb`. There is no script for them. Create
-each once and keep its checkpoint `fresh`. They are the ones for the
-checks of DUI-01 to DUI-04; the Arch package is checked on the
-[Linux test VM](#linux-test-vm). The full end-to-end run has its own
-development machine and does not use these VMs.
-
-### Create the VMs
-
-For each ISO, compare its hash with the one on the download page (the
-`SHA256SUMS` file of the distribution):
-
-```powershell
-certUtil -hashfile .\<iso-file> SHA256
-```
-
-Then, in an administrator PowerShell on the Windows host, with your own
-paths in `$Root` and `$Iso`, and `$Name` one of the four names above:
-
-```powershell
-$Name     = 'release-check-ubuntu'
-$Root     = 'C:\path\to\VMs'
-$Iso      = 'C:\path\to\<iso-file>'
-$RAM      = 16GB
-$DiskSize = 150GB
-
-New-VM -Name $Name -Generation 2 -MemoryStartupBytes $RAM `
-       -Path $Root `
-       -NewVHDPath "$Root\$Name\Virtual Hard Disks\$Name.vhdx" -NewVHDSizeBytes $DiskSize `
-       -SwitchName 'Default Switch'
-Set-VM -Name $Name -StaticMemory -AutomaticCheckpointsEnabled $false
-Set-VMProcessor -VMName $Name -Count 4 -ExposeVirtualizationExtensions $true
-Set-VMFirmware -VMName $Name -EnableSecureBoot Off
-$dvd = Add-VMDvdDrive -VMName $Name -Path $Iso -Passthru
-Set-VMFirmware -VMName $Name -FirstBootDevice $dvd
-
-Start-VM $Name
-vmconnect localhost $Name
-```
-
-The memory, disk and nested virtualization are the same as for the
-[Linux test VM](#create-the-vm) (the same note on the VM configuration
-version applies). Secure Boot is off, as for the Linux test VM. Install with the installer's defaults: the desktop named above, the
-default bootloader, internet access during the installation, and a user
-of your choice (the first user may use `sudo`). Do not add `curl` or other
-tools on your own. When it is done, restart, remove the ISO
-(`Remove-VMDvdDrive`) and sign in to the session the desktop starts by
-default (on Ubuntu this is Wayland, on Kubuntu Plasma on Wayland, on Debian
-Xfce and Mint Cinnamon an X11 session). Do not change the session.
-
-### First boot checks
-
-In a terminal in the VM, for each of the four:
-
-| Check | Command | Expected | Otherwise |
-|---|---|---|---|
-| KVM | `ls -l /dev/kvm` and `lscpu \| grep -i virtualization` | the device exists; `lscpu` names `VT-x` or `AMD-V` | Shut down, check `ExposeVirtualizationExtensions` and the configuration version, start again. |
-| Reach | `ip -4 a` in the test VM; `ping <address>` from the development machine | replies | The VM is not on the switch of the development machine; fix before going on. |
-| SSH server | `systemctl status ssh` | `active (running)` | `sudo apt install openssh-server`, the one extra package, to copy the file in with `scp`; install it before the checkpoint. Without it, serve the folder on the development machine with `python3 -m http.server` and fetch the file with `wget`. |
-
-Shut the VM down (`Stop-VM`, never `Save-VM`) and take the checkpoint:
-
-```powershell
-Checkpoint-VM -Name $Name -SnapshotName 'fresh'
-```
-
-To start a run again, shut the VM down and
-`Restore-VMCheckpoint -VMName $Name -Name 'fresh' -Confirm:$false`.
-
-### Copy the package in
-
-On the Linux development machine, in the repository:
-
-```
-task package
-```
-
-The line `built <path>` for the `.deb` names `bin/hlab_0.0.0-1_amd64.deb`
-(the Arch package is built too and is not needed here). One version is
-enough: the update has its own test. Start the test VM, find its address
-with `ip -4 a` and copy the file:
-
-```
-scp bin/hlab_0.0.0-1_amd64.deb <user>@<address>:
-```
-
-### The checks in order
-
-Each VM goes through the same checks, in this order; the table after them
-says what differs per VM.
-
-1. [Install the `.deb`](#install-the-deb-on-the-debian-family-desktops)
-2. [Tray, window, console and notice](#tray-window-console-and-notice-dui-01-to-dui-04)
-3. [Names of hlab on Debian with Xfce](#names-of-hlab-on-debian-with-xfce-dui-04)
-4. [Remove](#remove-the-deb)
-
-| VM | Requirement | Left click on the tray icon | Notes |
-|---|---|---|---|
-| `release-check-ubuntu` | DUI-01 | opens the menu; a double click opens the window | GNOME shows the tray icon through its AppIndicator extension, which Ubuntu installs by default. |
-| `release-check-kubuntu` | DUI-02 | opens the window | The icon is in the system tray of the Plasma panel. |
-| `release-check-mint` | DUI-03 | opens the window | Linux Mint 27 may not be released yet; see below. |
-| `release-check-debian` | DUI-04 | opens the window with default panel settings | Also the check of the names of hlab below. |
-
-#### Linux Mint 27 while it is not released
-
-Linux Mint 27 is based on Ubuntu 26.04 and was announced for the end of
-2026. As long as no installer ISO exists on the download page, do not use
-Linux Mint 22 as a stand-in for the result: it is on Ubuntu 24.04 and not
-a checked system. Do the other three VMs, leave DUI-03 open and write in
-the result of the run that Linux Mint 27 was not available. Once its
-installer exists, create `release-check-mint` as above and do the checks
-for it alone; the other VMs need no repeat for it.
-
-### Install the `.deb` on the Debian-family desktops
-
-- Start: a terminal in the desktop session of the VM, in the folder with
-  the file.
-- Setup: no HLab installed (the checkpoint `fresh`).
-- Steps:
-  1. `sudo apt install ./hlab_0.0.0-1_amd64.deb` (with `./`, so apt takes
-     the file and also installs what it depends on).
-  2. Read the text it prints at the end.
-  3. `hlab cloud status`, then `hlab cloud start`.
-  4. `sudo usermod -aG hlab $USER`, then log out and in again (restart the
-     VM if the desktop keeps the old groups).
-  5. `id` and `hlab cloud status`
-- Expected: apt installs QEMU, the tray libraries and the other
-  dependencies without errors; the service `hlabd` is registered and the
-  cloud is stopped. Before step 4, `hlab` says `hlab: you are not in the
-  group hlab; run `sudo usermod -aG hlab <user>` and log in again` and
-  starts nothing. After the new login `id` lists `hlab` and `hlab cloud
-  status` shows `state: stopped`.
-
-### Tray, window, console and notice (DUI-01 to DUI-04)
-
-- Start: the application menu of the desktop.
-- Setup: for the notice, the checkpoint state after the install, with the
-  user not yet in the group `hlab` (do the first part before step 4 of the
-  install, or take the user out of the group with `sudo gpasswd -d $USER
-  hlab` and log in again). For the rest the group joined and the new login
-  done, and the cloud started with `hlab cloud start` (the first start
-  takes several minutes), with a project of one server (the window is the
-  simplest way).
-- Steps:
-  1. Notice: with the user outside the group, open "HLab" from the
-     application menu. Read the notice in the window.
-  2. Join the group and log in again. Open "HLab" again; the tray program
-     shows its icon.
-  3. Look at the tray icon in the light and the dark look of the desktop
-     and hover over it: the tooltip names the state of the cloud.
-  4. Open its menu (the click that opens it on this desktop, see the
-     table above): the status line, "Open HLab", "Stop cloud" or "Start
-     cloud", "Quit".
-  5. Choose "Stop cloud", watch icon and tooltip, then "Start cloud".
-  6. Open the window with the click of this desktop: on GNOME a single
-     click shows the menu, a double click opens the window, or choose
-     "Open HLab" in the menu. Put another window over it and open it
-     again.
-  7. Look at the window's icon in its title bar and in the task bar or
-     dock.
-  8. Go through every view of the window.
-  9. In the project choose "Console" in the server's actions menu; type
-     in the console and use the mouse. Copy the server's root password
-     from the window where you created the server and use "Paste text"
-     to type it at the login prompt.
-  10. Close the window, then choose "Quit" in the tray menu.
-- Expected: the notice names the group `hlab` and gives the command
-  `sudo usermod -aG hlab <user>` with the advice to log in again, and is
-  readable and not cut off. The entry "HLab" has the HLab icon. The tray
-  icon is sharp on both looks; tooltip and menu text follow the state of
-  the cloud. On GNOME the double click opens the window, on the other
-  three the single click does. The window comes to the front on the second
-  open. Its title bar and the task bar show the HLab icon, not a generic
-  one. Every view works. The console shows the server's screen and takes
-  keys and mouse; "Paste text" types the root password and the login
-  works. After "Quit" the tray icon is gone and `hlab cloud status` still
-  says `running`. If the icon is missing on a desktop (on Ubuntu, GNOME
-  without the extension), the window opens directly and names what is to
-  be installed; that is a different result from the one above and is to be
-  noted.
-
-### Names of hlab on Debian with Xfce (DUI-04)
-
-- Start: a terminal in the Xfce session of `release-check-debian`.
-- Setup: HLab installed, the group joined, the cloud running with a
-  project and one running server. A fresh Debian has neither `curl` nor
-  `dig`; use `getent` and `wget`, or install `curl` once with
-  `sudo apt install curl`.
-- Steps:
-  1. `getent hosts <server name>.<project name>.hlab.test` (the name the
-     window shows for the server).
-  2. `wget -qO- https://deb.debian.org/ | head -n 3` (or `curl -sI
-     https://deb.debian.org/`), to see that other names still resolve
-     while the cloud runs.
-  3. `cat /etc/resolv.conf` and `nmcli general status`.
-- Expected: step 1 prints the address of the server, step 2 an answer, so
-  the names of hlab resolve on the host through its NetworkManager. The
-  package reloads NetworkManager's configuration when it installs; if step
-  1 fails right after the install, restart the VM once and try again, and
-  report it. If the VM's nameserver is `10.0.2.3` (a QEMU or VirtualBox
-  network, not Hyper-V) names outside hlab can stop resolving while the
-  cloud runs; this is not a result of this check.
-
-### Remove the `.deb`
-
-- Start: a terminal in the VM.
-- Setup: HLab installed, the cloud running (start it if not).
-- Steps:
+- Steps on Debian-family systems:
   1. `sudo apt remove hlab`
   2. Read the text it prints at the end.
   3. `ls /etc/needrestart/conf.d/hlab.conf` and `ls /etc/hlab /var/lib/hlab`
@@ -1140,14 +842,21 @@ for it alone; the other VMs need no repeat for it.
   5. `sudo find / -xdev -iname '*hlab*' -not -path '/proc/*' 2>/dev/null`
      and `getent group hlab`
   6. `find ~ -iname '*hlab*'` and `ip -br a`
+- Steps on CachyOS:
+  1. `sudo pacman -R hlab`
+  2. Read the text it prints at the end, and run the printed `sudo rm -rf`
+     command as your own user.
+  3. The `find` and `getent` commands of steps 5 and 6 above.
 - Expected: the removal stops the cloud and deletes its VMs and bridge
-  before it removes the files, and the text says that `sudo apt purge
-  hlab` deletes the kept settings, state and logs. After `apt remove` the
-  configuration file `/etc/needrestart/conf.d/hlab.conf` and the kept
-  settings, state and logs are still there. After the purge the first
-  `find` lists nothing, the one in the home folder only the copied
-  `.deb`, no network interface of HLab is left, and only the group `hlab`
-  stays.
+  before it removes the files. On Debian-family systems the text says that
+  `sudo apt purge hlab` deletes the kept settings, state and logs; after
+  `apt remove` the configuration file
+  `/etc/needrestart/conf.d/hlab.conf` and the kept data are still there.
+  On CachyOS the text prints "To delete the kept settings, state and logs
+  of HLab, run:" with one `sudo rm -rf` command. After the purge (or that
+  command) the first `find` lists nothing, the one in the home folder only
+  the copied package file, no network interface of HLab is left, and only
+  the group `hlab` stays.
 
 ## Reading the documentation
 

@@ -528,6 +528,28 @@ The reports are in `~/vm/reports` (`HLAB_TM_REPORTS` for another folder):
 `<system>-<commit>.txt` (laid out like the Windows report above), `.log`
 (the test log) and `.out` (the steps of the run).
 
+## Tray run on the test machine
+
+`task tm:linux:tray` installs the package of `HEAD` in a fresh VM of each
+of the five desktops, operates the tray there and writes one sheet of
+screenshots. It builds the desktop bases on its first run
+([Developer setup](setup.md#the-desktop-vms-for-the-tray-check)).
+
+```
+task -x tm:linux:tray
+task -x tm:linux:tray -- --rebuild
+HLAB_TM_LINUX_SYSTEMS="debian-13 mint-27" task -x tm:linux:tray
+```
+
+`--rebuild` builds the bases anew. The last line is `sheet: <path>`, by
+default `~/vm/reports/tray-<commit>.html`. The exit codes, the files and
+how to read the sheet are in
+[Release checks](release-checks.md#the-tray-check-lui-04-dui-01-to-dui-04).
+
+`task tm:test -- -run TestTestMachineDesktop` tests the command itself; it
+is slow and is only needed after you change `scripts/testmachine/` or
+`tools/tmscreen/`.
+
 ## Catalogs
 
 ```
