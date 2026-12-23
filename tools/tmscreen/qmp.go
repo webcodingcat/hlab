@@ -109,6 +109,19 @@ func (q *qmp) click(x, y int, button string) error {
 	return q.btn(button, false)
 }
 
+// doubleClick moves the pointer to a pixel of the 1280x800 screen and clicks the left button twice.
+func (q *qmp) doubleClick(x, y int) error {
+	if err := q.click(x, y, "left"); err != nil {
+		return err
+	}
+	time.Sleep(60 * time.Millisecond)
+	if err := q.btn("left", true); err != nil {
+		return err
+	}
+	time.Sleep(60 * time.Millisecond)
+	return q.btn("left", false)
+}
+
 // key sends one key combination of US qcodes, e.g. "alt-f4".
 func (q *qmp) key(combo string) error {
 	var keys []any
