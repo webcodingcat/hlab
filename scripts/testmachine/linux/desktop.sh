@@ -6,12 +6,12 @@
 # Run it with HLAB_TM_LINUX_PORT_OFFSET=10 and HLAB_TM_QEMU_PREFIX=hlab-desktop. Exit: 0 | 1 failed | 2 refused.
 set -Eeuo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+D=${HLAB_TM_DESKTOP_VMS:-$HOME/vm/linux-desktop}
+export HLAB_TM_LINUX_VMS=$D
 . "$here/systems.sh"
 sys_setup "${1:-}" || { echo "usage: desktop.sh <system> [--rebuild] (one of: $TM_SYSTEMS)" >&2; exit 2; }
 rebuild=0; [ "${2:-}" = --rebuild ] && rebuild=1
-D=${HLAB_TM_DESKTOP_VMS:-$HOME/vm/linux-desktop}
 B=$D/$SYS; RUN=$D/run/$SYS
-export HLAB_TM_LINUX_VMS=$D
 . "$here/lib.sh"
 t0=$(date +%s)
 vmenv() { printf 'CPU=host\nSMP=4\nMEM=10G\n' > "$1/vm.env"; }
