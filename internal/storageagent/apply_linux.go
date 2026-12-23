@@ -627,8 +627,7 @@ func (a *Agent) removeBox(ctx context.Context, box string) error {
 			return err
 		}
 	}
-	_, err = run(ctx, "btrfs", "qgroup", "clear-stale", a.o.Root)
-	return err
+	return a.clearStale(ctx)
 }
 
 // killUser kills every process of UID n; pkill exits with 1 when no
@@ -760,6 +759,26 @@ func (a *Agent) qgroups(ctx context.Context) (map[string]qgroup, error) {
 		}
 	}
 	return qg, nil
+}
+
+// clearStale removes the stale qgroups. The cleaner may still take the
+// qgroup of a deleted subvolume away while they are listed ("cannot find
+// the qgroup", see qgroups); the next run is complete.
+func (a *Agent) clearStale(ctx context.Context) error {
+	var err error
+	for range 5 {
+		var out string
+		out, err = run(ctx, "btrfs", "qgroup", "clear-stale", a.o.Root)
+		if err == nil || !strings.Contains(out+err.Error(), "cannot find the qgroup") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return err
 }
 
 // ids returns name to ID (third field) of a passwd or group file.
