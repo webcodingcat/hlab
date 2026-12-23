@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One Linux VM of the test machine. VM folder: $HLAB_TM_LINUX_VMS/<system> (default $HOME/vm/linux/<system>).
+# One Linux VM of the test machine (QEMU name prefix $HLAB_TM_QEMU_PREFIX, default hlab-linux; disk size $DISK, default 1T). VM folder: $HLAB_TM_LINUX_VMS/<system> (default $HOME/vm/linux/<system>).
 #   vm.sh <system> start [install|seed]   QEMU headless and daemonized (SSH 127.0.0.1:<port>, QMP and serial sockets
 #                                         in the folder); "install" boots $INSTALL_KERNEL with $INSTALL_INITRD and
 #                                         $INSTALL_APPEND, with the files of $INSTALL_CDS attached as CDs;
@@ -29,7 +29,7 @@ start() {
   [ -f vm.env ] || printf 'CPU=host\nSMP=8\nMEM=24G\n' > vm.env
   while IFS== read -r k v; do [ -n "$k" ] && export "$k=$v"; done < <(grep -E '^[A-Z]+=' vm.env)
   [ -f vars.fd ] || cp /usr/share/edk2/x64/OVMF_VARS.4m.fd vars.fd
-  [ -f disk.qcow2 ] || qemu-img create -q -f qcow2 disk.qcow2 1T
+  [ -f disk.qcow2 ] || qemu-img create -q -f qcow2 disk.qcow2 "${DISK:-1T}"
   local extra=()
   if [ "$mode" = install ]; then
     extra+=(-kernel "${INSTALL_KERNEL:?INSTALL_KERNEL}" -initrd "${INSTALL_INITRD:?INSTALL_INITRD}" -append "${INSTALL_APPEND:?INSTALL_APPEND}" -no-reboot)
@@ -40,7 +40,7 @@ start() {
     extra+=(-drive "if=none,id=seed,file=${HLAB_TM_SEED_TAR:-$V/seed.tar},format=raw,readonly=on,cache=none,aio=native"
             -device virtio-blk-pci,drive=seed,serial=hlabseed)
   fi
-  qemu-system-x86_64 -name "hlab-linux-$SYS" -machine q35,accel=kvm -cpu "$CPU" -smp "$SMP" -m "$MEM" \
+  qemu-system-x86_64 -name "${HLAB_TM_QEMU_PREFIX:-hlab-linux}-$SYS" -machine q35,accel=kvm -cpu "$CPU" -smp "$SMP" -m "$MEM" \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
     -drive if=pflash,format=raw,file="$V/vars.fd" \
     -drive if=none,id=hd,file="$V/disk.qcow2",format=qcow2,cache=none,aio=native,discard=unmap \
