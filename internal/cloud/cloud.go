@@ -131,6 +131,12 @@ type Cloud struct {
 	// would otherwise miss a snapshot a job takes meanwhile.
 	storage   *agentclient.StorageClient
 	storageMu sync.Mutex
+	// storageAsked counts the calls of applyStorage (atomic); storageDone,
+	// under storageMu, is the count at the store read of the last
+	// successful apply, so a waiting call whose change that apply already
+	// read returns without an apply of its own.
+	storageAsked atomic.Uint64
+	storageDone  uint64
 	// stopStorage ends the start's background apply of the storage VM.
 	stopStorage func()
 	acts        *actions.Manager
