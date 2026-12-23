@@ -111,3 +111,16 @@ func ReadConsole(img image.Image) (ConsoleState, Rect) {
 	}
 	return ConsoleConnecting, canvas
 }
+
+// HasCreateButton reports whether the "Create server" button (a 90-140 x 28-36 px blob of #2f6fdf, dark
+// #5b8ff0) of the Servers list is shown.
+func HasCreateButton(img image.Image) bool {
+	b := img.Bounds()
+	set := []color.RGBA{iconBlue, {0x5b, 0x8f, 0xf0, 0xff}}
+	for _, c := range components(img, image.Rect(b.Min.X, b.Min.Y+30, b.Max.X, b.Max.Y), func(p color.RGBA) bool { return anyNear(p, set, tol) }) {
+		if c.W >= 90 && c.W <= 140 && c.H >= 28 && c.H <= 36 {
+			return true
+		}
+	}
+	return false
+}
