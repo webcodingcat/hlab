@@ -4272,7 +4272,7 @@ autoinstall:
   shutdown: poweroff
 ```
 
-No prompt appeared. Progress is in `/var/log/installer/subiquity-server-debug.log`; QEMU ends at the poweroff. The run took under 23 minutes, including about 6 minutes of security updates that autoinstall always runs. Installed: GNOME on Wayland with autologin, the `ubuntu-appindicators@ubuntu.com` extension enabled, NetworkManager and systemd-resolved. `gnome-initial-setup` opens at first login: `touch ~/.config/gnome-initial-setup-done; pkill -f gnome-initial-setup`.
+No prompt appeared. Progress is in `/var/log/installer/subiquity-server-debug.log`; QEMU ends at the poweroff. The run took under 23 minutes, including about 6 minutes of security updates that autoinstall always runs. Installed: GNOME on Wayland with autologin, the `ubuntu-appindicators@ubuntu.com` extension enabled, NetworkManager and systemd-resolved. `gnome-initial-setup` opens at first login: `touch ~/.config/gnome-initial-setup-done; pkill -f gnome-initial-setup`. (Not enough at later logins: see E203.)
 
 ## E182 CachyOS installs without a person with its own command-line installer in headless mode, after three repairs
 
@@ -4418,3 +4418,102 @@ With ufw active and `br_netfilter` not loaded, traffic the host starts and traff
 - Status: valid
 
 Host: the cache below `/var/lib/hlab-dev/data` is root-only (`images/`, `isos/`, `cache/`, `cache/debs/` `root:root 0750`, debs and ISO `0600`), so stage a copy with `sudo cp --reflink=always` (btrfs, instant) and `chown` it, then `tar -C <src> --owner=0 --group=0 -cf seed.tar images cache` and attach it with `-drive if=none,id=st,file=seed.tar,format=raw,readonly=on,cache=none,aio=native -device virtio-blk-pci,drive=st,serial=seedtar`. Guest: `sudo install -d -o root -g hlab-dev -m 0750 /var/lib/hlab-dev/data; sudo tar -C /var/lib/hlab-dev/data --no-same-permissions --same-owner -xf /dev/disk/by-id/virtio-seedtar; sudo chmod 0750 /var/lib/hlab-dev/data/{images,cache,cache/debs}`. Throughput on a 5.9 GB sample from cold caches: tar disk 1240 MB/s unpacked (4.8 s to build); ext4 image by `mkfs.ext4 -d` 1000 MB/s copy but about 100 MB/s to build; virtiofs 700 MB/s and needs a shared memory backend and a daemon; scp over user networking 320 MB/s. hlab checks only that the file exists by name (`os.Stat` in `images.Store.Ensure`, `EnsureISO`, `EnsureRescue`, `cloud.debFiles`), no checksum, owner or mode. The first `hlab cloud start` took 22.6 s with 1 KiB received; a `cpx11` server from `ubuntu-24.04` had `cloud-init status: done` 14 s after the create, 31 KiB received. `rescue-v3.qcow2` refers to `debian-13.qcow2` by the absolute path `/var/lib/hlab-dev/data/images/…`, so the guest keeps the dev data path and `debian-13` is always seeded with it. A server create needs `reserve_disk_gb` (50 GB) plus each server disk free: it failed on a 60 GB guest disk.
+
+## E194 A desktop VM with the installed package fits the cloud and one cpx11 only with a larger disk or lowered reserves
+
+- Result: changed (SPEC's 8 GB / 60 GB desktop VM does not fit a server with the default reserves)
+- Checked on: 2026-12-23, test machine (CachyOS, 62 GB, QEMU 11.1.4), Debian 13 Xfce and CachyOS Plasma VMs from `scripts/testmachine/linux/install.sh` at 0e5e876, release package of that commit
+- By: experiment
+- Status: valid
+
+hlab refuses a server when its RAM exceeds `MemAvailable - reserve_ram_mb` or when the new disk (40 GB for cpx11) exceeds free disk minus `reserve_disk_gb` (`internal/resources/servers/limits.go`); the cloud start checks neither. With defaults (4096 MB, 50 GB) a cpx11 needs 90 GiB free: refused at 89.5 GiB, created at 90.5 GiB (simulated with `fallocate` of a filler file, which does not grow the sparse qcow2). Smallest sparse disk about 113 GiB (CachyOS) / 112 GiB (Debian); 120 GiB proposed. RAM: Debian Xfce needs about 7.5 GB (8 GB passes, 7 GB refused), CachyOS Plasma about 8.1 GB (8 GB refused by 42 to 53 MB). Desktop alone uses 600 MB (Xfce) / 958 MB (Plasma); appliance QEMU 470 to 830 MB RSS, cpx11 about 600 MB, hlabd 31 MB. With `[resources] reserve_ram_mb = 2048` and `reserve_disk_gb = 0` in `/etc/hlab/settings.toml` (absent after install; `/etc/hlab` is `2775 root:hlab`; applies at the next `hlab cloud start`) a real 60 GB CachyOS disk had 40.15 GiB free and the cpx11 answered SSH in 15 s: fits exactly one server, fragile. On the host a desktop VM occupies its full `-m` once its page cache fills (8198 MB for 8 GB), KSM off: plan `-m` + 0.2 GB per VM plus about 5 GB for the host; five at 10 GB come to about 56 GB of 62. Five at once were not run. Plasma locks the screen and blanks after about 15 idle minutes; `screendump` then returns 640x480 "Guest has not initialized the display"; `loginctl unlock-session` over SSH helps.
+
+## E195 The seed tar of E193 works for the release profile after rebasing the rescue image
+
+- Result: confirmed with one repair
+- Checked on: 2026-12-23, as E194
+- By: experiment
+- Status: valid
+
+The release cache is `/var/lib/hlab/data/` (`images/` with `debian-13.qcow2` 1.1 GB and one file per server image, `ubuntu-24.04.qcow2` 1.85 GB; `cache/debs/` 14 MB). Host: reflink-copy `debian-13`, `ubuntu-24.04`, `rescue-v3` from `/var/lib/hlab-dev/data/images` and `cache/debs`, then `qemu-img rebase -u -F qcow2 -b /var/lib/hlab/data/images/debian-13.qcow2 rescue-v3.qcow2` on the copy, then `tar --owner=0 --group=0 -cf seed.tar images cache` (3.1 GB). Guest after the package: `sudo install -d -o root -g hlab -m 0750 /var/lib/hlab/data; sudo tar -C /var/lib/hlab/data --no-same-permissions --same-owner -xf /dev/disk/by-id/virtio-hlabseed; sudo chmod 0750 /var/lib/hlab/data/{images,cache,cache/debs}`. Unpacking 3 to 5 s, first `hlab cloud start` 25 to 47 s with no download, cpx11 SSH in 15 s. Without the rebase `enable_rescue` fails with `server_error` "Could not open backing file … /var/lib/hlab-dev/…"; with it the rescue system answers SSH in 40 s. Without a seed the first start took 306 s (258 s the base image) and the first server ran 62 s after its POST.
+
+## E196 Project, token and server in a desktop guest without hcloud
+
+- Result: confirmed (wget on Debian 13, python3 urllib on all five)
+- Checked on: 2026-12-23, as E194 and E199
+- By: experiment
+- Status: valid
+
+`hlab cloud start; hlab project create demo; umask 077; hlab token create --project demo --name t > ~/tok`, then POST `{"name":"web","server_type":"cpx11","image":"ubuntu-24.04","location":"fsn1"}` to `http://api.hetzner.internal/v1/servers` with `Authorization: Bearer <token>`: `wget -q -O - --content-on-error --header=… --post-data=…`, or python3 `urllib.request.Request(url, data=…, headers=…)` (an `HTTPError` carries hlab's JSON error). Debian 13 from `install/debian.sh` has curl (preseed `pkgsel/include`); Ubuntu, Mint and Kubuntu desktops have no curl, python3 everywhere. `hlab` needs the group `hlab` (log in again) or `sudo`. `location: fsn1` works although the catalog marks it unavailable.
+
+## E197 On Debian 13 with Xfce hlab's names resolve over NetworkManager without a reload; servers get no automatic name
+
+- Result: confirmed, with one finding
+- Checked on: 2026-12-23, Debian 13 Xfce VM from `install/debian.sh` (post_boot DNS 1.1.1.1), release `.deb` of 0e5e876
+- By: experiment
+- Status: valid
+
+Before the cloud: NetworkManager active, systemd-resolved inactive, `/etc/resolv.conf` "# Generated by NetworkManager" (the facts of resolver mode `networkmanager`; hlabd does not print the mode). `apt-get install -y ./hlab_*.deb` 22 s; at the first cloud start hlab's links (`hlab`, `hlab-host`, `hlab-hp`, `hlab-t0`, `hlab-t1`) were already `unmanaged` in `nmcli device`: the postinst's reload settles E160, no reload or reboot needed. While the cloud runs `/etc/resolv.conf` is `nameserver 198.19.0.1`. After `usermod -aG hlab tester` and a reboot: `getent hosts api.hetzner.internal` → 198.19.0.1; a zone record (`lab.test`, RRSet `web/A`, created by POST `/v1/zones` and `/v1/zones/lab.test/rrsets`) resolves; the server's PTR name `static.4.0.19.198.clients.your-server.de` resolves; outside names resolve. Finding: `<server>.<project>.hlab.test` does not exist (hlab names no server automatically), so a check must create a zone and record.
+
+## E198 The Arch package installs on the CachyOS desktop VM and its tray starts
+
+- Result: confirmed
+- Checked on: 2026-12-23, CachyOS KDE VM from `install.sh`, Arch package of 0e5e876
+- By: experiment
+- Status: valid
+
+`sudo pacman -U --noconfirm ./hlab-*.pkg.tar.zst` exit 0 in 23 s with 30 dependencies from the repositories; group `hlab` created. `systemd-run --user --unit=hlabtray --collect /usr/bin/hlab-tray` shows the window with the group notice and the icon in the bottom panel. A Gdk Vulkan warning in the log is harmless.
+
+## E199 The tray window with the group notice opens by itself at every start on all five desktops; its place differs
+
+- Result: confirmed on CachyOS, Kubuntu, Ubuntu 26.04, Mint 27, Debian 13
+- Checked on: 2026-12-23, desktop VMs from `install.sh` at 0e5e876 (4 vCPUs, 8 GB, std VGA 1280x800, usb-tablet, usb-kbd), packages from `task package`
+- By: experiment
+- Status: valid
+
+Started with `systemd-run --user`, the window appears 0.5 to 4 s later with the red banner, the command `sudo usermod -aG hlab tester`, the pill "Not in group hlab" and a disabled "Start cloud". Places (1200x760 window): Plasma and Cinnamon x 40-1239 with the title at y 0; GNOME maximises it to the work area (x 67-1279, y 32-799); Xfce x 40 at first start, x 0 when shown again, bottom off-screen. CachyOS uses a dark page (`#16181d`). The 24x24 in-page logo (`#2f6fdf`, same in dark theme) is the anchor for clicks. Mint additionally shows hlab's desktop notification at the bottom right.
+
+## E200 The tray icon is found by its blue body and its state read from the badge colour
+
+- Result: confirmed (error and running photographed; stopped not)
+- Checked on: 2026-12-23, as E199
+- By: experiment
+- Status: valid
+
+All four icons share body `#2f6fdf`; the badge is stopped `#5d6472`, running `#1f9d55`, busy `#c98a0a`, error `#d0343a`; panels draw them exactly. E186's search (8-connected pixels within |dR|+|dG|+|dB| <= 60 of `#2f6fdf` in the top and bottom 60 rows, window closed, components of a 12 to 26 px square) found one blob per desktop: CachyOS and Kubuntu 22x22 bottom, Ubuntu 16x16 top, Mint 24x24 bottom, Debian 22x22 top. The state is the badge colour with the most pixels within 60 inside the blob box (24 to 54), minimum about 10 (stray panel pixels give 0 to 3). The icon moves between runs; search every time. Excluded by the square filter: Kubuntu's Discover icon, title-bar icons, Xfce's pager.
+
+## E201 Menu and window of the tray are opened over QMP and their appearance is detected from screenshots
+
+- Result: confirmed on all five
+- Checked on: 2026-12-23, as E199
+- By: experiment
+- Status: valid
+
+Pointer by `input-send-event` `abs` scaled to 32767, 300 ms, button down, 60 ms, up; keys by `send-key` qcodes. Menu: left click on GNOME, right click elsewhere; open when the screenshot differs from the one before the click in more than 3000 pixels changed by more than 30 (menus 30 000 to 55 000, the pointer alone about 1200), 0.4 to 1.2 s. "Open HLab": keys `down`, `ret` on every desktop (GNOME also double click). Window open: a 23-25 px square `#2f6fdf` blob outside the top 30 rows and above y 740; `alt-f4` hides it everywhere. Move the pointer away before a screenshot (tooltip). Check that the PNG is 1280x800 (a blanked display gives 640x480). Polling every 0.3 s with 20 to 60 s deadlines; none ran out.
+
+## E202 The console window opens from the server row on all five desktops; WebKitGTK sometimes fails the first connection
+
+- Result: confirmed, with a product defect
+- Checked on: 2026-12-23, as E199, with 12 GB guest RAM, seeded release cache (E195), one `debian-13` cpx11
+- By: experiment
+- Status: valid
+
+Relative to the logo (lx,ly) and the window's right edge x1 (right end of the largest `#f6f7f9`, dark `#16181d`, component): project card (lx+71, ly+185), then a "Create server" blob (90-140 x 28-36 of `#2f6fdf`, dark `#5b8ff0`) shows the Servers list; row "..." (x1-52, ly+268); "Console" (x1-197, ly+487). Held on all five including GNOME's maximised and Xfce's shifted window. The console window shows the server when a black component of at least 700x400 has a green 8x8 dot (`#1f9d55`, dark `#3cc47a`) in the 50 px above it and more than 100 pixels brighter than 128 inside; a red dot (`#d0343a`, dark `#ef5a5f`) is "Disconnected". Defect: on Kubuntu (2 of 2) and Mint (1 of 1) the first connection shows "Disconnected" with "undefined is not a constructor (evaluating 'new l(...". "Reconnect" connects at once. Likely cause, not proven: the console page's dynamic `import("@novnc/novnc")` resolves in WebKitGTK before noVNC 1.7.0's module with a top-level `await` (`core/util/browser.js`) has finished; LUI-03 runs in Chromium and does not see it.
+
+## E203 First-login screens of the desktops are dismissed for good over SSH; the tray has no autostart
+
+- Result: changed (E181's Ubuntu dismissal is not enough; Mint and CachyOS need their own)
+- Checked on: 2026-12-23, as E199
+- By: experiment
+- Status: valid
+
+Ubuntu 26.04: `gnome-initial-setup-upgrade-login.service` shows "Welcome to Ubuntu 26.04.1 LTS!" at every login until `~/.config/gnome-initial-setup/upgrade-26.04-done` exists; touch it and `pkill -f gnome-initial-setup`. Kubuntu: `pkill -f plasma-welcome` once is enough (records `LastSeenVersion`). Mint 27: `touch ~/.linuxmint/mintwelcome/norun.flag; pkill -f mintwelcome`; Cinnamon's own "Check your video drivers" notice under software rendering appears at every login, top right, not on the notification bus, removed by a click on its close button at (1237,35). CachyOS: `rm -f ~/.config/autostart/cachyos-hello.desktop; pkill -f cachyos-hello`. Debian Xfce: nothing. CachyOS locked the screen after 7 idle minutes (disabling lock and blanking not tried). The packages install no autostart entry and the tray writes none: after a reboot it is started with `systemd-run --user`.
+
+## E204 A cached installed base per desktop with a throw-away overlay makes a tray run about 2 minutes
+
+- Result: confirmed
+- Checked on: 2026-12-23, as E199
+- By: experiment
+- Status: valid
+
+Overlay: `qemu-img create -f qcow2 -b <base>/disk.qcow2 -F qcow2 disk.qcow2` plus a copy of the base's `vars.fd`; the base must be shut down. Installing from the medium took 8 (CachyOS), 15.2 (Kubuntu), 29.2 (Ubuntu), 9 (Mint), 10 (Debian) minutes, two at a time; from an overlay the session is up in 10 to 20 s, the last tray screenshot after 35 to 46 s (package install 13 to 23 s included), the console screenshot after 85 to 123 s. Base disks 6.7 to 11 GB, overlays after a console run 4 to 7 GB. Mint's installer rewrites `vm.env` to 24 GB at its end, so a desktop VM writes its own `vm.env` after the install.
