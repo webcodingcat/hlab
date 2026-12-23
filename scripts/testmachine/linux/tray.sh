@@ -100,7 +100,7 @@ one_system() {
   fi
   printf 'go: absent\nnode: absent\ntask: absent\ninstalled with: %s %s\n' "$pm" "$(basename "$pkg")" > "$d/package.txt"
   echo "package passed" >> "$d/steps.txt"; cur=notice
-  [ -z "$mode" ] || G 'sudo -n install -d -o root -g hlab -m 0750 /var/lib/hlab/data && sudo -n tar -C /var/lib/hlab/data --no-same-permissions --same-owner -xf /dev/disk/by-id/virtio-hlabseed && cd /var/lib/hlab/data && sudo -n chmod 0750 images cache cache/debs' || abort "unpack the seed"
+  [ -z "$mode" ] || G 'sudo -n install -d -o root -g hlab -m 0750 /var/lib/hlab/data && sudo -n tar -C /var/lib/hlab/data --no-same-permissions --same-owner -xf /dev/disk/by-id/virtio-hlabseed && sudo -n chmod 0750 /var/lib/hlab/data/images /var/lib/hlab/data/cache /var/lib/hlab/data/cache/debs' || abort "unpack the seed"
   local qmp="$V/qmp.sock"
   trayrun() { G 'systemd-run --user --unit=hlabtray --collect /usr/bin/hlab-tray' >/dev/null || abort "start the tray"; }
   trayrun
