@@ -313,6 +313,35 @@ when the SSH port of the system (2241 to 2245, in the order above) is in
 use. The guest user and its key are kept in the VM folder; do not copy it
 elsewhere.
 
+## The desktop VMs for the tray check
+
+`task tm:linux:tray` ([Release checks](release-checks.md#the-tray-check-lui-04-dui-01-to-dui-04))
+needs a fresh desktop VM of each system, with no development tools, as a
+user's machine. It builds them itself, the first time, and keeps them: per
+system one installed base in `~/vm/linux-desktop/<system>`
+(`HLAB_TM_DESKTOP_VMS` for another folder). Each base is the system
+installed unattended from its ISO as for the development VMs, with 10 GB
+of memory, 4 threads and a sparse 120 GiB disk (the disk file grows as it
+is used), the screen lock and the first-login screens switched off, and a
+1280x800 screen. `stages.log` in the folder ends with `base: <folder>`
+when it is complete. Building the five bases once took about 35 minutes;
+a run is then about 450 s.
+
+Every run starts a new VM on a throw-away overlay of the base, in
+`~/vm/linux-desktop/run/<system>`; the run VMs of the last run stay, shut
+down, until the next run. To build the bases again, after a system or the
+installer scripts changed:
+
+```
+task -x tm:linux:tray -- --rebuild
+```
+
+The host needs what the development VMs need (see above), and also `go`,
+`task`, `podman` and `tar`, to build the packages. The run uses SSH ports
+2251 to 2255, so it runs beside, not instead of, the development VMs.
+Two VMs run at a time, 10 GB each. It refuses when `hlabd-dev` or another
+QEMU VM runs.
+
 ## The Windows VM on a Linux test machine
 
 A Linux machine with KVM can run the Windows end-to-end tests in a

@@ -37,6 +37,8 @@ STATUS: IN_PROGRESS
 - DOC-12 (44): the developer guide describes the Windows VM of the test machine, its ISO and both commands
 - DOC-12 (42): the developer guide gives the setup commands for all five Linux systems and describes the Linux VMs of the test machine
 - DOC-10 (42): release-checks.md describes the Linux runs on the test machine before a release
+- DOC-10 (43): release-checks.md describes the tray check, the sheet and the hand checks in a run VM of the test machine
+- DOC-12 (43): the developer guide describes the desktop VMs of the tray check and `task tm:linux:tray`
 
 
 ## Open decisions
@@ -47,7 +49,11 @@ STATUS: IN_PROGRESS
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- none
+- Q36 (phase 43, planning): Should SPEC.md "Machine prerequisites" say that a desktop VM has 10 GB RAM and a 120 GiB sparse disk instead of 8 GB and 60 GB?
+  - Context: with hlab's default reserves a server needs 90 GiB free disk and Plasma needs about 8.1 GB RAM (EXPERIMENTS.md E194), so the console step does not fit 8 GB / 60 GB; phase 43 builds the larger VMs (DECISIONS.md 2026-12-23).
+  - Options: 1. change SPEC.md to 10 GB / 120 GiB sparse 2. keep 8 GB / 60 GB and lower hlab's reserves inside the desktop VMs
+  - Recommendation: 1, because the disk is sparse and costs about 15 GB on the host, and lowered reserves test a setting no user has and leave 0.15 GiB of room
+  - Affects: TM-03, SPEC.md "Machine prerequisites"
 
 ## If BLOCKED
 
