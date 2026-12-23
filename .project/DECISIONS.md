@@ -7272,3 +7272,11 @@ in ARCHITECTURE.md or the plan.
 - Why: it is the one mechanism that worked the same on Wayland and X11 with nothing installed in the guest (E186); an account named `hlab` owns the group `hlab` and never sees the notice for users outside it (E187).
 - Cost of change: low
 
+## 2026-12-23 SPEC.md names 10 GB RAM and a 120 GiB sparse disk for a desktop VM (Q36)
+
+- Type: change
+- Phase: milestone 2, after phase 43
+- What: SPEC.md "Machine prerequisites" says a desktop VM has 10 GB RAM and a sparse disk of 120 GiB instead of 8 GB and 60 GB, as phase 43 built them.
+- Why: the user chose it; the console step does not fit the smaller VM, the sparse disk costs about 15 GB on the test machine, and lowered reserves would test a setting no user has.
+- Cost of change: low
+

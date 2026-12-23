@@ -403,7 +403,9 @@ appear here, only names.
       images are cached on the test machine, so a fresh VM does not
       download them again. Estimate: about 110 minutes per system, 4
       to 6 hours for all five;
-    - a desktop VM has 8 GB RAM, 4 vCPUs, a 60 GB disk, the standard
+    - a desktop VM has 10 GB RAM, 4 vCPUs, a sparse disk of 120 GiB
+      (Plasma needs about 8.1 GB, and a server needs 90 GiB free with
+      hlab's default reserves; EXPERIMENTS.md E194), the standard
       VGA device at 1280×800, a USB tablet and a USB keyboard. The
       package is installed over SSH; the screen is read with QMP
       `screendump` and operated with QMP pointer and key events, the
