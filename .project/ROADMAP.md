@@ -29,18 +29,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] F3 Feedback fixes
 - [x] 44 Windows on the test machine (TM-06, TM-07, TM-08)
 - [x] 42 Test machine (TM-01, TM-02, DEB-10)
-- [ ] 43 Tray checked on the test machine. Requirements: TM-03, TM-04,
-      TM-05. Depends on: 42.
-      Success criteria:
-      1. One command installs the package in a fresh desktop VM of each
-         of the five desktops and saves the screenshots of icon, menu,
-         window, console and notice.
-      2. The user opens one sheet with all screenshots, each named with
-         desktop and step.
-      3. On Debian 13 with Xfce the run shows that hlab's names resolve
-         with NetworkManager.
-      4. `docs/development/release-checks.md` describes the Linux checks
-         on the test machine instead of the hand-made VMs.
+- [x] 43 Tray checked on the test machine (TM-03, TM-04, TM-05)
 
 ## Later
 
