@@ -151,7 +151,13 @@ and mouse devices.
 
 ### End-to-end tests on Linux
 
-On Linux `task e2e` runs without root rights, as your own user in the
+`task e2e` runs the end-to-end suite (`task e2e:suite`, which takes the
+same `-- -run` filter) and then the package tests (`task e2e:package`);
+each of the two can be run alone.
+
+`task e2e` runs the end-to-end suite (`task e2e:suite`, which takes the
+same `-- -run` filter) and then the package tests (`task e2e:package`);
+each of the two can be run alone. On Linux it runs without root rights, as your own user in the
 group `hlab-dev` (see [Developer setup](setup.md#linux-development-machine)),
 against the unit `hlabd-dev.service` and QEMU. The harness reads only what a
 normal user may read (links, routes, resolver entries, forwarding sysctls,
@@ -483,11 +489,44 @@ the lists `failed:`, `skipped:` (each with its reason) and `passed:`.
 [Developer setup](setup.md#optional-access-to-the-real-hetzner-api)); every
 other test must pass.
 
-`task tm:test` tests these commands themselves: it needs `HLAB_WINDOWS_ISO`, builds a Windows VM
+`task tm:test` tests the Windows commands themselves: it needs `HLAB_WINDOWS_ISO`, builds a Windows VM
 of its own in `~/vm/windows11-test`, runs a short test in it and checks the
 refusals and the report. It takes hours, deletes and rebuilds that folder
 at its start (the VM stays afterwards, shut down), and is only needed after
 you change `scripts/testmachine/`. It does not touch `~/vm/windows11`.
+Its Linux rows (in `test/testmachine/linux_test.go`) together exceed its
+900-minute limit; run them one at a time with `-- -run <regexp>`, and they
+build their VMs in `~/vm/linux-test/`, not in `~/vm/linux/`.
+
+## Linux run on the test machine
+
+On the test machine, `task tm:linux:e2e` runs `task e2e:suite` in the
+development VMs of the five checked systems, two at a time, for `HEAD` of
+your checkout (pushed or not). Build the VMs first with
+`task tm:linux:create`
+([Developer setup](setup.md#the-linux-vms-on-a-linux-test-machine)).
+
+```
+task -x tm:linux:e2e
+task -x tm:linux:e2e -- -run 'TestE2E/SRV-01'
+HLAB_TM_LINUX_SYSTEMS="cachyos debian-13" task -x tm:linux:e2e
+```
+
+Flags after `--` go to `task e2e:suite` in the guests (always with `-json`
+and `-timeout 240m`); `HLAB_TM_LINUX_SYSTEMS` limits the run to some of the
+systems. The command refuses, starting nothing, when a VM is missing,
+`hlabd-dev` runs on the host, another QEMU VM runs, or the SSH port of a VM
+is in use. The screen shows `start <system>` and `end <system> passed`,
+`failed` or `aborted`, then `report: <path>`. A run of all five systems
+took 2 h 47 min; the package tests (`task e2e:package`) add about 22 min.
+Use `task -x` for the real exit code: 0 all passed, 1 a system failed,
+2 refused, 3 a system aborted (a step before the run failed or the run did
+not end; its report says aborted).
+
+The reports are in `~/vm/reports` (`HLAB_TM_REPORTS` for another folder):
+`linux-<commit>.txt` combines the systems; per system there are
+`<system>-<commit>.txt` (laid out like the Windows report above), `.log`
+(the test log) and `.out` (the steps of the run).
 
 ## Catalogs
 

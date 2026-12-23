@@ -507,6 +507,9 @@ func shownActive(w *kwinWindow) bool { return w != nil && w.Active && !w.Minimiz
 // menu and Activate raise the window, stop and start the cloud and quit
 // the tray.
 func testLUI01(t *testing.T) {
+	if d := os.Getenv("XDG_CURRENT_DESKTOP"); d != "" && !strings.Contains(strings.ToUpper(d), "KDE") {
+		t.Skipf("desktop is %s; LUI-01 needs KDE Plasma", d)
+	}
 	conn := sessionBus(t)
 
 	// A failed run must not leave the cloud stopped for the rows after it.

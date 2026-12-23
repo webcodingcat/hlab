@@ -58,14 +58,14 @@ host, and adds the cloud's names to systemd-resolved. Where Linux differs
 from Windows, see [Linux host](../deviations.md#linux-host). The installers need the Windows
 host above.
 
-Install the packages: `qemu-system-x86`, `qemu-img`, `gtk4`,
-`webkitgtk-6.0`, `libx11`, `polkit`, `base-devel`, `go`, `nodejs`, `npm`,
-`go-task`, `golangci-lint`, `github-cli`, `hcloud`, `opentofu`,
-`ansible-core`, `python-hcloud`, `rsync`, `borg`, `smbclient`,
-`cifs-utils` and `lftp`. Then install the Ansible collection, which pacman
-does not carry (not the full `ansible` package):
+Install the packages and the `task` link (Arch installs Task as
+`go-task`), then the Ansible collection, which pacman does not carry (not
+the full `ansible` package):
 
+<!-- tm: cachyos -->
 ```
+sudo pacman -Syu --needed --noconfirm qemu-system-x86 qemu-img gtk4 webkitgtk-6.0 libx11 polkit base-devel go nodejs npm go-task golangci-lint github-cli hcloud opentofu ansible-core python-hcloud rsync borg smbclient cifs-utils lftp git
+sudo ln -sf /usr/bin/go-task /usr/local/bin/task
 ansible-galaxy collection install "hetzner.hcloud:>=7.2.0,<8.0.0"
 ```
 
@@ -74,14 +74,26 @@ a `debian:13` container, so the host needs no Debian tools. The image is
 built at the first run and needs internet access.
 
 Ansible runs natively on Linux, with no WSL2 distribution. `/dev/kvm` should be usable; without it the cloud still starts, but
-the VMs run in slow emulation. Arch
-installs Task as `go-task`; put a link `task` on the `PATH`. Then build
-as in [Build and test](build-and-test.md#build).
+the VMs run in slow emulation. Then
+build as in [Build and test](build-and-test.md#build).
 
-Once per machine, run the development setup from your own account with
-`sudo`:
+Clone the repository:
 
 ```
+git clone https://github.com/webcodingcat/hlab.git
+cd hlab
+```
+
+Build, install Playwright's Chromium (after the build: without
+`ui/frontend/node_modules`, `npx` fetches another Playwright version,
+whose browser build the tests do not find; `--with-deps` is for apt
+systems only) and, once per machine, run the development setup from your
+own account with `sudo`:
+
+<!-- tm: cachyos -->
+```
+task build
+(cd ui/frontend && npx playwright install chromium)
 sudo scripts/dev-setup.sh
 ```
 
@@ -117,27 +129,40 @@ get the wrapper.
 account can write to, with root rights. Do this on a development machine
 only.
 
-### Kubuntu 26.04
+### Kubuntu 26.04, Ubuntu 26.04, Linux Mint 27 and Debian 13
 
 A second Linux development machine for the full `task e2e` run is a
 Kubuntu 26.04 VM in Hyper-V beside the first one (nested virtualization on,
-16 GB RAM, 100 GB disk).
+16 GB RAM, 100 GB disk). Ubuntu 26.04, Linux Mint 27 and Debian 13
+(Xfce) work the same way; the blocks below marked for several systems are
+the same on all of them. Debian's install has no `curl` or `git`: the first block installs them.
 
 Many tools in Ubuntu's archive are too old or missing, so most come from
 their makers. The commands install the newest version of each series; the
 versions named are minimums, and newer ones of the same major version work.
 Run the blocks in this order in a terminal.
 
-From apt first, with `curl`, which the other blocks need
-(`build-essential` because the tray is built with cgo; Ubuntu's `podman`
-is recent enough):
+Debian 13 only, first, `curl` and what the downloads below need:
 
+<!-- tm: debian-13 -->
 ```
-sudo apt install -y curl build-essential pkg-config git qemu-system-x86 qemu-utils libgtk-4-dev libwebkitgtk-6.0-dev rsync borgbackup smbclient cifs-utils lftp podman
+sudo apt-get update
+sudo apt-get install -y curl git xz-utils ca-certificates gnupg
+```
+
+From apt, with `curl`, which the other blocks need
+(`build-essential` because the tray is built with cgo; the `podman` of
+these systems is recent enough):
+
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
+```
+sudo apt-get update
+sudo apt-get install -y curl build-essential pkg-config git qemu-system-x86 qemu-utils libgtk-4-dev libwebkitgtk-6.0-dev rsync borgbackup smbclient cifs-utils lftp podman
 ```
 
 Go 1.27 (apt has 1.26):
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 GOVER=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -1)
 curl -fsSLO "https://go.dev/dl/${GOVER}.linux-amd64.tar.gz"
@@ -148,6 +173,7 @@ rm "${GOVER}.linux-amd64.tar.gz"
 
 Node.js 24 (apt has 22):
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 NODETAR=$(curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep -o 'node-v[0-9.]*-linux-x64.tar.xz' | head -1)
 curl -fsSLO "https://nodejs.org/dist/latest-v24.x/${NODETAR}"
@@ -157,44 +183,52 @@ sudo tar -C /usr/local/lib/nodejs --strip-components=1 -xJf "${NODETAR}"
 rm "${NODETAR}"
 ```
 
-The PATH for both, and for the tools Go installs below:
+The PATH for both, for the tools Go installs below and for uv (the line
+goes into `~/.profile` too, so that a login shell finds it; the last line
+is for the terminal you are in):
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
-echo 'export PATH="/usr/local/go/bin:$HOME/go/bin:/usr/local/lib/nodejs/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
+echo 'export PATH="/usr/local/go/bin:$HOME/go/bin:/usr/local/lib/nodejs/bin:$HOME/.local/bin:$PATH"' | tee -a ~/.bashrc >> ~/.profile
+export PATH="/usr/local/go/bin:$HOME/go/bin:/usr/local/lib/nodejs/bin:$HOME/.local/bin:$PATH"
 ```
 
 Task 3 (the binary is `task`):
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 curl -fsSL https://taskfile.dev/install.sh | sudo sh -s -- -d -b /usr/local/bin
 ```
 
 golangci-lint 2:
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b "$(go env GOPATH)/bin"
 ```
 
 gh, from the apt repository of cli.github.com (Ubuntu's 2.46 is too old):
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 sudo mkdir -p -m 755 /etc/apt/keyrings
 curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
 sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
-sudo apt update
-sudo apt install -y gh
+sudo apt-get update
+sudo apt-get install -y gh
 ```
 
 hcloud 1.70.2 or newer (apt has 1.39):
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 curl -fsSL https://github.com/hetznercloud/cli/releases/latest/download/hcloud-linux-amd64.tar.gz | sudo tar -xz -C /usr/local/bin hcloud
 ```
 
 OpenTofu 1.13, from its install script as a `.deb`:
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 curl --proto '=https' --tlsv1.2 -fsSL https://get.opentofu.org/install-opentofu.sh -o install-opentofu.sh
 chmod +x install-opentofu.sh
@@ -205,15 +239,16 @@ rm -f install-opentofu.sh
 uv, then ansible-core and the collection (the same two commands as in the
 WSL2 paragraph above):
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 curl -LsSf https://astral.sh/uv/install.sh | sh
-source ~/.bashrc
 uv tool install "ansible-core>=2.22.0,<3" --with "hcloud>=2.27.0,<3"
 ansible-galaxy collection install "hetzner.hcloud:>=7.2.0,<8.0.0"
 ```
 
 Check the tools:
 
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
 ```
 go version; node --version; task --version; golangci-lint --version; gh --version | head -1; hcloud version; tofu version | head -1; ansible --version | head -1; podman --version
 ```
@@ -221,23 +256,62 @@ go version; node --version; task --version; golangci-lint --version; gh --versio
 `ansible --version` may first print a CryptographyDeprecationWarning about
 DSA; it is harmless.
 
-Then clone and build, install Playwright's Chromium, and set up the dev
-service:
+Then clone:
 
 ```
 git clone https://github.com/webcodingcat/hlab.git
 cd hlab
+```
+
+Build, install Playwright's Chromium and set up the dev service
+(Chromium only after `task build` or `task frontend:install`, as in
+the CachyOS section above):
+
+<!-- tm: kubuntu-26.04 ubuntu-26.04 mint-27 debian-13 -->
+```
 task build
 (cd ui/frontend && npx playwright install --with-deps chromium)
 sudo scripts/dev-setup.sh
 ```
 
-Run the Chromium step only after `task build` (or `task frontend:install`):
-without `ui/frontend/node_modules`, `npx` fetches another Playwright
-version, whose browser build the tests do not find. Then log in again so
-that your account is in the group the script made. The full `task e2e` run
-is for the person who owns the machine; it needs the dev setup and a usable
-`/dev/kvm`.
+Then log in again so that your account is in the group the script made.
+The full `task e2e` run is for the person who owns the machine; it needs
+the dev setup and a usable `/dev/kvm`.
+
+## The Linux VMs on a Linux test machine
+
+`task tm:linux:create` builds the development VM of one Linux system from
+nothing, without anyone at the keyboard, and `task tm:linux:e2e` runs the
+end-to-end suite in them ([Build and test](build-and-test.md#linux-run-on-the-test-machine)).
+The systems are `cachyos`, `kubuntu-26.04`, `ubuntu-26.04`, `debian-13` and
+`mint-27`:
+
+```
+task tm:linux:create -- debian-13
+```
+
+The VM installs the system unattended from its ISO (the command downloads
+it into `~/vm/media` and checks its sum; Debian boots its netboot
+installer), runs the blocks of the sections above that are marked for the
+system (the lines `<!-- tm: ... -->`), checks out the repository's `HEAD`
+and builds it, fills the image cache from the host's dev service data
+where it can, starts the dev service and the cloud once, and shuts the VM
+down. A system took 15 to 35 minutes. The VM lives in `~/vm/linux/<system>`
+(`HLAB_TM_LINUX_VMS` for another folder); `stages.log` there has the time of
+each stage and ends with `ready: <folder>`. Exit codes: 0 ready, 1 a stage
+failed, 2 refused.
+
+What it needs: the host packages `qemu-system-x86`, `qemu-img`, `xorriso`,
+`socat`, `openssh`, `git` and `go`, a usable `/dev/kvm`, internet access,
+and per VM 24 GB of memory and 8 threads (`tm:linux:e2e` runs two at a
+time; the disk is a sparse 1 TB file that grows as it is used). A
+test machine of your own is a CachyOS PC with these packages and
+`sudo` without a password, which the seeding of the image cache uses. It
+refuses, writing nothing, when a host tool is missing, when the VM folder
+already has a disk, when `hlabd-dev` or the Windows VM runs on the host, or
+when the SSH port of the system (2241 to 2245, in the order above) is in
+use. The guest user and its key are kept in the VM folder; do not copy it
+elsewhere.
 
 ## The Windows VM on a Linux test machine
 

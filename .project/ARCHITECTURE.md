@@ -1985,7 +1985,8 @@ Windows and a Linux implementation (QMP and `vm.json`, netlink, the
 resolver mode). Tests of requirements that exist on one platform only
 carry that platform's build tag. Ansible runs natively. The dev service
 is `hlabd-dev.service`; the tests run as a member of `hlab-dev` without
-root rights. On Linux `task e2e` then runs the package tests in
+root rights. On Linux `task e2e` runs the suite (`task e2e:suite`, `test/e2e`
+only) and then the package tests in
 `test/archpkg` and, from phase 39, `test/debpkg` (tags `e2e && linux`,
 also alone as `task e2e:package`) one after the other with `-p 1`, so a
 test VM never runs beside the dev cloud's tests. `scripts/dev-setup.sh`
@@ -1996,7 +1997,7 @@ Debian family, so the Arch package is built in its container there.
 
 From phase 42 the full run happens on the test machine (SPEC.md "Machine
 prerequisites"): a command creates one development VM per checked system
-and runs `task e2e` without the package tests inside each (TM-01, TM-02,
+and runs `task e2e:suite` inside each (TM-01, TM-02,
 DEB-10); the package tests run once on the test machine itself. The tray
 test of LUI-01 drives KWin and runs only where the desktop is KDE
 Plasma; the other desktops are covered by the desktop VMs of phase 43,
@@ -2024,6 +2025,17 @@ per system and commit with the counts and the names of the tests that
 passed, failed and were skipped, next to the full log; phase 42 uses the
 same form for the Linux systems (TM-02). The exit code is 0 only when
 no test failed.
+
+For Linux, `tm:linux:create -- <system>` builds one development VM in
+`~/vm/linux/<system>` and runs in it the command blocks of
+`docs/development/setup.md` marked `<!-- tm: <systems> -->`, which
+`go run ./tools/tmguide <system> [guide.md]` prints in order (a marker
+applies to the next fenced block only; exit 2 for an unknown system).
+`tm:linux:e2e` runs the suite in the VMs and writes one report per
+system plus a combined one with `tmreport -combine -commit <sha> -out
+<file> <system>=<report>...`; an empty or missing system report counts
+as aborted, and the exit code is 0 when all passed, 3 when one aborted,
+otherwise 1.
 
 ## Extension to the target vision
 

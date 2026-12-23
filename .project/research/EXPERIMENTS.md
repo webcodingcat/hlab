@@ -4327,6 +4327,8 @@ After 26 minutes no test made progress and hlabd got no API call for 17 minutes,
 
 All three server slots looked held by image fixtures while the rows that would release them waited. This looks like a harness deadlock, possibly linked to the start gates of phase 44, possibly triggered by the rows that failed early. Not traced further, and not tried directly on the test machine (the full run there on 8a703a0 was green).
 
+Re-read in phase 42 (2026-12-22): at the dump no image fixture held a slot; SRV-15 and the SRV-12 snapshot fixture held one each, PIP-02 held the pool's `order` mutex waiting for 2 slots. SRV-15 had logged "live session does not answer SSH" 8 s before the SIGQUIT, after its 15-minute live-session wait, and was in its last 10-minute wait. So E185 was most likely a run stopped while SRV-15 waited legitimately (its live session not answering SSH in the nested guest), not a proven deadlock. Phase 42 still releases image fixtures no selected row needs at once, which removes a real deadlock of the same shape (an `extra` fixture holding its slot until LHOST-11 ends while a 2-slot request holds `order`).
+
 Resources, sampled every 20 s over 40 minutes: at most 6842 MB used, at least 17180 MB available, 12 GB written to disk, load below 3 on 8 vCPUs. hlab refuses a server when available memory minus `reserve_ram_mb` (4096) is below the server's RAM, so a guest needs room for 4 GB plus 4 GB above the peak: 20 to 24 GB RAM, 8 vCPUs, a 1 TiB sparse disk; 2 such VMs at a time on 62 GB (3 at 18 GB not shown; several VMs in parallel not shown at all). Estimate: about 110 minutes per system plus 15 to 30 minutes of first downloads in a fresh VM (about 3 GB appliance plus one image per server image the tests use), 4 to 6 hours for all five.
 
 ## E186 QMP screenshots and QMP input operate the tray on Plasma Wayland, GNOME Wayland, Cinnamon X11 and Xfce X11; the icon is found by its colour
@@ -4362,3 +4364,57 @@ With the window open, the task-bar button and the pager also show blue blobs, so
 - Status: valid
 
 The installer creates the user's private group `hlab` (GID 1000). The `.deb` then finds the group `hlab` already there (`getent group hlab` → `hlab:x:1000:`). The tray treated the user as a member, and "Start cloud" started the cloud. The VMs of TM-03 must use another account name (`tester` in the experiment).
+
+## E188 Pinned installation media: Ubuntu, Kubuntu and Mint stay downloadable by name; CachyOS and Debian netboot do not
+
+- Result: confirmed for Ubuntu/Kubuntu 26.04.1 and Mint 27; refuted for CachyOS snapshots and dated Debian installer directories
+- Checked on: 2026-12-22, by reading the mirrors and comparing with the sums of the cached copies in `~/vm/exp-linux/media/`
+- By: research
+- Status: valid
+
+Ubuntu and Kubuntu 26.04.1: `releases.ubuntu.com/26.04/` and `cdimage.ubuntu.com/kubuntu/releases/26.04/release/` with `SHA256SUMS`, which lists 26.04 and 26.04.1 side by side (select the line by file name); after the next point release Ubuntu moves the old one to `old-releases.ubuntu.com/releases/<ver>/` (fallback URL; the Kubuntu archive path is unclear). Mint: `linuxmint-27-cinnamon-64bit.iso` and `sha256sum.txt` in the mirror directory `27/`; every release keeps its own directory; mirror hosts vary, keep two. CachyOS: `mirror.cachyos.org/ISO/desktop/261123/` (also `cdn77.cachyos.org`) with `.sha256`, but the listing keeps only the last three snapshots and there is no archive: treat the ISO as a cached artifact keyed by its SHA-256. Debian trixie netboot: only `current/` and two dated directories remain under `installer-amd64/`; fetch `SHA256SUMS` at run time and take `linux` and `initrd.gz` from the same directory, then cache them.
+
+## E189 Playwright's Chromium installs in the desktop guests; CachyOS needs it without `--with-deps`
+
+- Result: confirmed
+- Checked on: 2026-12-22, VMs of E179 to E183 (Mint 27, Debian 13 Xfce, CachyOS KDE), Playwright 1.65.1, Node 24
+- By: experiment
+- Status: valid
+
+`(cd ui/frontend && npx playwright install --with-deps chromium)` works on Mint 27 (falls back to the ubuntu24.04 package set, which installs cleanly) and Debian 13 in about 50 s; headless and windowed Chromium start. The Debian Xfce guest has no `curl`, install it first. On CachyOS `--with-deps` fails with `apt-get: command not found`; `npx playwright install chromium` works and `ldd` of both Chromium binaries finds every library, because `firefox` pulls in `nss` and `nspr` (E185's guest had no desktop, hence the missing `libnspr4.so`). For an Arch system without a desktop, derived from `ldd` but not tried: `pacman -S --needed nss alsa-lib at-spi2-core libcups libxkbcommon libxcomposite libxdamage libxrandr mesa pango cairo`.
+
+## E190 apt locks after boot do not block the setup on Mint 27 and Debian 13; `apt-get update` does not wait for a lock
+
+- Result: confirmed, with one limit
+- Checked on: 2026-12-22, Mint 27 and Debian 13 VMs of E180 and E183 (second boot, not the first), apt 3.0 and 3.2
+- By: experiment
+- Status: valid
+
+Lock holders watched for 14 minutes on Mint and 11 on Debian (`fuser /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock` every few seconds): nothing but the experiment's own commands held one; neither system has unattended-upgrades or periodic apt settings; Mint's Update Manager skips its refresh while its welcome page is not confirmed. `apt-get -o DPkg::Lock::Timeout=600 install` waits for a held lock, but `apt-get update` fails at once on a held lists lock, also the update `playwright install --with-deps` runs first: retry updates and that step with a deadline.
+
+## E191 CachyOS's active ufw lets the dev cloud's bridge traffic pass while `br_netfilter` is not loaded
+
+- Result: confirmed by a model (network namespaces on a bridge in the CachyOS guest), not by a full cloud start
+- Checked on: 2026-12-22, CachyOS KDE VM of E182, ufw default rules (the same as on the test machine)
+- By: experiment
+- Status: valid
+
+With ufw active and `br_netfilter` not loaded, traffic the host starts and traffic across the bridge pass; only connections from a VM to the host are dropped, which hlab does not need. With `br_netfilter` loaded, everything through the bridge is dropped until `ufw route allow in on <bridge> out on <bridge>`, which hlab's existing `firewall_blocks` check already tells the user.
+
+## E192 A run started over SSH reaches the autologin desktop session through `systemd-run --user`; the group `hlab-dev` needs a reboot
+
+- Result: confirmed on Plasma Wayland (Kubuntu 26.04.1) and Cinnamon X11 (Mint 27)
+- Checked on: 2026-12-22, VMs of E179 and E180 with autologin
+- By: experiment
+- Status: valid
+
+`systemctl --user show-environment` holds what the desktop imported at login (`DISPLAY`, `WAYLAND_DISPLAY` on Wayland, `XAUTHORITY` on X11, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_TYPE`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`). Over SSH, `systemd-run --user --collect -p StandardOutput=file:<log> -p StandardError=file:<log> <cmd>` gets all of it and outlives the SSH connection; on Kubuntu a probe making LUI-01's calls (StatusNotifierItem by PID, KWin scripts calling back over D-Bus, the tray window with `desktopFileName` `com.webcodingcat.hlab-tray`) passed, on Mint a zenity window appeared on the display. Importing `bash -c 'set -a; eval "$(systemctl --user show-environment)"; set +a; setsid nohup <cmd> &'` works too, but replaces `PATH` (import only the named variables) and needs bash for `$'...'` values. A plain `setsid nohup` over SSH has no `DISPLAY` (Mint: "Failed to open display"; Kubuntu passed only through the default `wayland-0`). Pitfalls: with `--collect` the unit vanishes, so the command writes its own exit code to a file; the user manager's `PATH` is the system default, so give tools by full path. After `sudo scripts/dev-setup.sh` plasmashell, kwin_wayland and the user manager lack `hlab-dev` until `sudo systemctl reboot`; after it all carry it (`systemd-run --user --wait --pipe -q id -Gn`). The session was ready 7 s after the reboot; wait for `WAYLAND_DISPLAY` and `org.kde.StatusNotifierWatcher` with a deadline anyway.
+
+## E193 The image cache seeds a fresh guest fastest as a tar file on a read-only virtio disk; the dev cloud then downloads nothing
+
+- Result: confirmed (appliance and the `ubuntu-24.04` server image; other server images, ISOs and the rescue image share the code path but were not tried)
+- Checked on: 2026-12-22, Ubuntu 26.04.1 VM of E181 with 24 GB RAM, 8 vCPUs, disk grown to a 1000 GB sparse file, dev service set up with `dev-setup.sh`
+- By: experiment
+- Status: valid
+
+Host: the cache below `/var/lib/hlab-dev/data` is root-only (`images/`, `isos/`, `cache/`, `cache/debs/` `root:root 0750`, debs and ISO `0600`), so stage a copy with `sudo cp --reflink=always` (btrfs, instant) and `chown` it, then `tar -C <src> --owner=0 --group=0 -cf seed.tar images cache` and attach it with `-drive if=none,id=st,file=seed.tar,format=raw,readonly=on,cache=none,aio=native -device virtio-blk-pci,drive=st,serial=seedtar`. Guest: `sudo install -d -o root -g hlab-dev -m 0750 /var/lib/hlab-dev/data; sudo tar -C /var/lib/hlab-dev/data --no-same-permissions --same-owner -xf /dev/disk/by-id/virtio-seedtar; sudo chmod 0750 /var/lib/hlab-dev/data/{images,cache,cache/debs}`. Throughput on a 5.9 GB sample from cold caches: tar disk 1240 MB/s unpacked (4.8 s to build); ext4 image by `mkfs.ext4 -d` 1000 MB/s copy but about 100 MB/s to build; virtiofs 700 MB/s and needs a shared memory backend and a daemon; scp over user networking 320 MB/s. hlab checks only that the file exists by name (`os.Stat` in `images.Store.Ensure`, `EnsureISO`, `EnsureRescue`, `cloud.debFiles`), no checksum, owner or mode. The first `hlab cloud start` took 22.6 s with 1 KiB received; a `cpx11` server from `ubuntu-24.04` had `cloud-init status: done` 14 s after the create, 31 KiB received. `rescue-v3.qcow2` refers to `debian-13.qcow2` by the absolute path `/var/lib/hlab-dev/data/images/…`, so the guest keeps the dev data path and `debian-13` is always seeded with it. A server create needs `reserve_disk_gb` (50 GB) plus each server disk free: it failed on a 60 GB guest disk.

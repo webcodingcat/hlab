@@ -3,7 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -279,5 +283,156 @@ func TestReport(t *testing.T) {
 				}
 			}
 		})
+	})
+	t.Run("TM_02_Combined", func(t *testing.T) {
+		sha := "0123456789abcdef0123456789abcdef01234567"
+		dir := t.TempDir()
+		bin := filepath.Join(dir, "tmreport")
+		if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+			t.Fatalf("build tmreport: %v\n%s", err, out)
+		}
+
+		// systemReport writes the report of one system, named after it,
+		// whose tests are named after the system too, and returns its path.
+		systemReport := func(system, result string) string {
+			var l logLines
+			l.ev("start", pkg, "")
+			l.passes(pkg, "TestE2E/PASS-"+system)
+			l.ev("run", pkg, "TestE2E/SKIP-"+system)
+			l.out(pkg, "TestE2E/SKIP-"+system, "    s_test.go:9: needs KDE Plasma on "+system+"\n")
+			l.ev("skip", pkg, "TestE2E/SKIP-"+system)
+			var c *int
+			switch result {
+			case "passed":
+				l.ev("pass", pkg, "")
+				c = code(0)
+			case "failed":
+				l.ev("run", pkg, "TestE2E/FAIL-"+system)
+				l.out(pkg, "TestE2E/FAIL-"+system, "    f_test.go:3: broken\n")
+				l.ev("fail", pkg, "TestE2E/FAIL-"+system)
+				l.ev("fail", pkg, "")
+				c = code(1)
+			case "aborted":
+				l.ev("run", pkg, "TestE2E/FAIL-"+system)
+			}
+			r, err := Parse(strings.NewReader(l.String()), c)
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if r.Result != result {
+				t.Fatalf("fixture for %s has result %q, want %q", system, r.Result, result)
+			}
+			r.System = system
+			r.Commit = sha
+			r.Log = filepath.Join(dir, system+"-"+sha+".log")
+			var buf bytes.Buffer
+			if err := r.WriteText(&buf); err != nil {
+				t.Fatalf("WriteText: %v", err)
+			}
+			path := filepath.Join(dir, system+"-"+sha+"-"+result+".txt")
+			if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return path
+		}
+
+		type sys struct {
+			name   string
+			result string // passed, failed, aborted, or "none" for no report
+		}
+		cases := []struct {
+			name    string
+			systems []sys
+			result  string
+			exit    int
+		}{
+			{"all passed", []sys{{"cachyos", "passed"}, {"debian-13", "passed"}}, "passed", 0},
+			{"one failed", []sys{{"cachyos", "passed"}, {"debian-13", "failed"}}, "failed", 1},
+			{"one without report", []sys{{"cachyos", "passed"}, {"debian-13", "none"}}, "aborted", 3},
+			{"one aborted beside a failed", []sys{{"cachyos", "failed"}, {"debian-13", "aborted"}}, "aborted", 3},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				var reports []SystemReport
+				args := []string{"-combine", "-commit", sha, "-out", filepath.Join(t.TempDir(), "linux-"+sha+".txt")}
+				for _, s := range tc.systems {
+					path := ""
+					if s.result != "none" {
+						path = systemReport(s.name, s.result)
+					}
+					sr, err := ReadSystemReport(s.name, path)
+					if err != nil {
+						t.Fatalf("ReadSystemReport(%s): %v", s.name, err)
+					}
+					want := s.result
+					if want == "none" {
+						want = "aborted"
+					}
+					if sr.Result != want {
+						t.Errorf("%s read as %q, want %q", s.name, sr.Result, want)
+					}
+					reports = append(reports, sr)
+					args = append(args, s.name+"="+path)
+				}
+
+				var buf bytes.Buffer
+				result, err := WriteCombined(&buf, sha, reports)
+				if err != nil {
+					t.Fatalf("WriteCombined: %v", err)
+				}
+				if result != tc.result {
+					t.Errorf("combined result %q, want %q", result, tc.result)
+				}
+				text := buf.String()
+				lines := strings.Split(text, "\n")
+				want := []string{"commit: " + sha, "result: " + tc.result}
+				for _, s := range tc.systems {
+					r := s.result
+					if r == "none" {
+						r = "aborted"
+					}
+					want = append(want, s.name+": "+r)
+				}
+				for _, w := range want {
+					if !slices.ContainsFunc(lines, func(l string) bool { return strings.TrimSpace(l) == w }) {
+						t.Errorf("combined report lacks the line %q:\n%s", w, text)
+					}
+				}
+				for _, s := range tc.systems {
+					if s.result == "none" {
+						continue
+					}
+					names := []string{"TestE2E/PASS-" + s.name, "TestE2E/SKIP-" + s.name, "needs KDE Plasma on " + s.name}
+					if s.result != "passed" {
+						names = append(names, "TestE2E/FAIL-"+s.name)
+					}
+					for _, n := range names {
+						if !strings.Contains(text, n) {
+							t.Errorf("combined report does not name %q:\n%s", n, text)
+						}
+					}
+				}
+
+				cmd := exec.Command(bin, args...)
+				out, err := cmd.CombinedOutput()
+				exit := 0
+				var ee *exec.ExitError
+				if errors.As(err, &ee) {
+					exit = ee.ExitCode()
+				} else if err != nil {
+					t.Fatalf("run tmreport: %v", err)
+				}
+				if exit != tc.exit {
+					t.Errorf("tmreport -combine exits %d, want %d:\n%s", exit, tc.exit, out)
+				}
+				written, err := os.ReadFile(args[4])
+				if err != nil {
+					t.Fatalf("combined report not written: %v", err)
+				}
+				if !strings.Contains(string(written), "result: "+tc.result) {
+					t.Errorf("written report lacks %q:\n%s", "result: "+tc.result, written)
+				}
+			})
+		}
 	})
 }

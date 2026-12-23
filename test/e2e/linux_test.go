@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -336,6 +337,9 @@ func waitUnresolved(name string) error {
 // record resolve on the host through nss, example.com resolves to a public
 // address, and the host link carries only routing domains, default route off.
 func testLDNS01Running(t *testing.T) {
+	if err := exec.Command("systemctl", "is-active", "--quiet", "systemd-resolved").Run(); err != nil {
+		t.Skip("systemd-resolved is not active on this host; LDNS-01 needs it")
+	}
 	e := sharedEnv(t)
 	const addr = "198.51.100.9"
 	zone := zoneName("ldns01")

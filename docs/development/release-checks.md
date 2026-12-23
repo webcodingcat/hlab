@@ -19,6 +19,7 @@ runs in which.
 | User test VM | the manual checks a user goes through: installing with the setup program, the tray console, shutting down, uninstalling | the developer, by hand, as a user would |
 | Linux test VM | the manual checks of the Arch package on CachyOS with KDE Plasma: installing, the tray, window and console, shutting down, removing ([Linux test VM](#linux-test-vm)) | the developer, by hand, as a user would |
 | Debian-family test VMs | the manual checks of the `.deb` on Ubuntu with GNOME, Kubuntu, Linux Mint with Cinnamon and Debian with Xfce: installing, the tray, window, console and notice, the names of hlab, removing ([Debian-family test VMs](#debian-family-test-vms)) | the developer, by hand, as a user would |
+| Test machine (Linux) | `task tm:linux:create` builds the five Linux development VMs, `task -x tm:linux:e2e` runs the full end-to-end suite in them and writes one combined report ([Linux run on the test machine](build-and-test.md#linux-run-on-the-test-machine)) | the developer, before a release |
 | Test machine (Linux) | the full `task tm:windows:e2e` run in a Windows VM ([Windows run on the test machine](build-and-test.md#windows-run-on-the-test-machine)) | the developer, before a release |
 
 Before a release, the full Windows run happens on the Linux test machine
@@ -680,6 +681,35 @@ data disk, so the drive gets the space back.
   Every line of step 3 ends in `False` and no shortcut is listed. Hyper-V
   Manager shows no VM `hlab-appliance`, `hlab-storage` or `hlab-server-<n>`,
   and no switch `hlab`.
+
+## Linux development VMs on the test machine
+
+The full end-to-end run on Linux needs no Hyper-V VM and no manual
+install. On the Linux test machine, once and again after a system or the
+setup guide changes:
+
+```
+task tm:linux:create -- cachyos
+task tm:linux:create -- kubuntu-26.04
+task tm:linux:create -- ubuntu-26.04
+task tm:linux:create -- debian-13
+task tm:linux:create -- mint-27
+```
+
+Each takes 15 to 35 minutes and builds its VM in `~/vm/linux/<system>`
+([Developer setup](setup.md#the-linux-vms-on-a-linux-test-machine)). Then,
+before a release:
+
+```
+task -x tm:linux:e2e
+task e2e:package
+```
+
+The first runs the suite in the five VMs, two at a time (2 h 47 min), and
+leaves `~/vm/reports/linux-<commit>.txt`, which names every test that
+passed, failed or was skipped for each system; the second runs the package
+tests (22 min). What the VMs cannot check is the manual checks below, in
+the Hyper-V VMs.
 
 ## Linux test VM
 
