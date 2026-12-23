@@ -47,7 +47,11 @@ STATUS: IN_PROGRESS
      /wcc:project asks them before it builds and takes answers any
      time. -->
 
-- none
+- Q36 (phase 43, planning): Should SPEC.md "Machine prerequisites" say that a desktop VM has 10 GB RAM and a 120 GiB sparse disk instead of 8 GB and 60 GB?
+  - Context: with hlab's default reserves a server needs 90 GiB free disk and Plasma needs about 8.1 GB RAM (EXPERIMENTS.md E194), so the console step does not fit 8 GB / 60 GB; phase 43 builds the larger VMs (DECISIONS.md 2026-12-23).
+  - Options: 1. change SPEC.md to 10 GB / 120 GiB sparse 2. keep 8 GB / 60 GB and lower hlab's reserves inside the desktop VMs
+  - Recommendation: 1, because the disk is sparse and costs about 15 GB on the host, and lowered reserves test a setting no user has and leave 0.15 GiB of room
+  - Affects: TM-03, SPEC.md "Machine prerequisites"
 
 ## If BLOCKED
 

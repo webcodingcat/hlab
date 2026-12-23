@@ -7175,6 +7175,78 @@ in ARCHITECTURE.md or the plan.
 - Why: the user chose it; the change was already part of the green full run in the Windows VM of the test machine (1a2bc1c) and of the green full Linux run.
 - Cost of change: low
 
+## 2026-12-23 Desktop VMs have 10 GB RAM and a 120 GiB sparse disk, with hlab's default reserves
+
+- Type: decision
+- Phase: phase 43
+- What: The desktop VMs of the tray run have 10 GB RAM, 4 vCPUs and a 120 GiB sparse disk; two run at a time.
+- Why: SPEC's 8 GB / 60 GB cannot hold the cpx11 the console window needs with the default reserves (E194), and lowering the reserves would test a setting no user has; SPEC.md waits for the user's answer to the open decision on it.
+- Cost of change: low
+
+## 2026-12-23 A tray run boots a throw-away overlay on a cached installed base per desktop
+
+- Type: decision
+- Phase: phase 43
+- What: Each desktop has one installed base in `~/vm/linux-desktop/<system>`, rebuilt only when missing or with `-- --rebuild`; every run boots a new overlay on it, and the run VMs of the last run stay, shut down, until the next run.
+- Why: A run then takes about 10 minutes instead of 1 to 1.5 hours of installing (E204), and the kept run VMs serve the hand checks of release-checks.md.
+- Cost of change: low
+
+## 2026-12-23 The console page loads noVNC until its export is a constructor
+
+- Type: decision
+- Phase: phase 43
+- What: The console page imports noVNC through a helper that imports again until the default export is a constructor, within a deadline; the tray run counts a failed first connection as a failed step and never presses Reconnect.
+- Why: WebKitGTK failed the first connection on Kubuntu and Mint (E202), and TM-03 needs a working console window there.
+- Cost of change: low
+
+## 2026-12-23 TM-05 checks hlab's API name, a zone record and an outside name
+
+- Type: decision
+- Phase: phase 43
+- What: The Debian Xfce check resolves `api.hetzner.internal`, a zone record `web.lab.test` pointing at the server and `debian.org`, and checks that NetworkManager is active and systemd-resolved inactive.
+- Why: hlab gives servers no automatic name, so `<server>.<project>.hlab.test` never exists (E197); release-checks.md is corrected the same way.
+- Cost of change: low
+
+## 2026-12-23 The tray screenshot sheet is one self-contained HTML file
+
+- Type: decision
+- Phase: phase 43
+- What: The sheet is `~/vm/reports/tray-<sha>.html` with the PNGs embedded, each labelled desktop and step with its result, and Debian's names as text.
+- Why: It needs only Go's standard library; a PNG sheet would need a font package.
+- Cost of change: low
+
+## 2026-12-23 The tray run is `task tm:linux:tray`
+
+- Type: decision
+- Phase: phase 43
+- What: `task tm:linux:tray [-- --rebuild]` with `HLAB_TM_LINUX_SYSTEMS`, `HLAB_TM_DESKTOP_VMS` and `HLAB_TM_REPORTS`, exit codes 0 to 3 as the other tm commands, last line `sheet: <path>`; desktop VMs use SSH ports 2251 to 2255 and the QEMU name prefix `hlab-desktop`.
+- Why: It follows the existing `tm:` commands and keeps the desktop VMs apart from the development VMs.
+- Cost of change: low
+
+## 2026-12-23 The tray run builds the package from the working tree
+
+- Type: decision
+- Phase: phase 43
+- What: The run builds the package with `task package` from the working tree; the sheet names the HEAD sha and says "with local changes" when the tree is not clean.
+- Why: The commit comes from the local checkout as for the other tm commands.
+- Cost of change: low
+
+## 2026-12-23 Desktop VMs are seeded with the image cache in the release path
+
+- Type: decision
+- Phase: phase 43
+- What: Images come from `~/vm/cache/seed.tar` into `/var/lib/hlab/data`, with `rescue-v3.qcow2` rebased onto the release path (E195); without the tar the run downloads.
+- Why: A seeded cloud starts in under a minute instead of about seven.
+- Cost of change: low
+
+## 2026-12-23 Desktop bases have no screen lock and no first-login screens
+
+- Type: decision
+- Phase: phase 43
+- What: Each base switches off screen lock and display power-off and dismisses the first-login screens for good (E203); the QMP helper moves the pointer and checks the 1280x800 size before each screenshot.
+- Why: A lock or a welcome window hides the tray and spoils the screenshots.
+- Cost of change: low
+
 ## 2026-12-22 The experiment VMs of phase 44 are kept
 
 - Type: decision
