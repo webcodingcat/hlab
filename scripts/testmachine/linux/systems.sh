@@ -11,11 +11,12 @@ _tm_row() {
     *) return 1 ;;
   esac
 }
-# sys_setup <system>: sets SYS, PORT, FAMILY, DESKTOP, V (the VM folder) and returns 1 for an unknown system
+# sys_setup <system>: (the port plus HLAB_TM_LINUX_PORT_OFFSET, default 0) sets SYS, PORT, FAMILY, DESKTOP, V (the VM folder) and returns 1 for an unknown system
 sys_setup() {
   local row
   row=$(_tm_row "$1") || return 1
   SYS=$1; read -r PORT FAMILY DESKTOP <<<"$row"
+  PORT=$((PORT + ${HLAB_TM_LINUX_PORT_OFFSET:-0}))
   V=${HLAB_TM_LINUX_VMS:-$HOME/vm/linux}/$SYS
   return 0
 }
