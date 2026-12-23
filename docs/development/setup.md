@@ -338,9 +338,10 @@ task -x tm:linux:tray -- --rebuild
 
 The host needs what the development VMs need (see above), and also `go`,
 `task`, `podman` and `tar`, to build the packages. The run uses SSH ports
-2251 to 2255, so it runs beside, not instead of, the development VMs.
-Two VMs run at a time, 10 GB each. It refuses when `hlabd-dev` or another
-QEMU VM runs.
+2251 to 2255. The desktop VMs live beside the development VMs on disk
+(`~/vm/linux-desktop` and `~/vm/linux`), but a run needs those shut down:
+it refuses when `hlabd-dev` runs or when any QEMU VM other than its own
+`hlab-desktop-*` VMs runs. Two VMs run at a time, 10 GB each.
 
 ## The Windows VM on a Linux test machine
 

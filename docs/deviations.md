@@ -324,8 +324,9 @@ differs from Windows in four points:
   the first; connect with the newest URL and password.
 
 The tray program has the same icon states, menu and window content as on
-Windows. It is checked on KDE Plasma; Xfce, GNOME (with the AppIndicator
-extension) and Cinnamon are targets, not yet checked. The package adds the menu entry "HLab"; a program
+Windows. It is checked by the automated tray run on the test machine, in fresh
+VMs of CachyOS and Kubuntu 26.04 (KDE Plasma), Ubuntu 26.04 (GNOME), Debian 13
+(Xfce) and Linux Mint 27 (Cinnamon). The package adds the menu entry "HLab"; a program
 built from a working copy is started with `hlab-tray` in a terminal. The
 desktop places the window. On GNOME a single click on the icon is expected to open the
 menu, not the window.

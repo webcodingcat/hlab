@@ -778,14 +778,6 @@ at the server (hlab gives servers no name of their own, so
 and systemd-resolved is not. The check passes when the sheet says
 `names passed`.
 
-#### Linux Mint 27 while it is not released
-
-Linux Mint 27 is based on Ubuntu 26.04 and was announced for the end of
-2026. As long as `task tm:linux:create -- mint-27` cannot get an
-installer ISO, do not use Linux Mint 22 as a stand-in. Run the other four
-with `HLAB_TM_LINUX_SYSTEMS` and write in the result of the release that
-Linux Mint 27 was not available.
-
 ### Hand checks in a run VM
 
 Two checks need a person: shutting the machine down while the cloud runs,

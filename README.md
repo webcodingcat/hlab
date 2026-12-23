@@ -69,10 +69,11 @@ HLab runs on Windows or on Linux; you need one of the two.
   installation pulls in the components below.
 - `/dev/kvm` should be usable; without it the servers run in slow
   emulation.
-- A desktop that shows tray icons for the tray program. Checked: Arch
-  and CachyOS with KDE Plasma (Wayland). Made for, but not yet checked:
-  Debian 13 with Xfce, Ubuntu 26.04 with GNOME, Kubuntu 26.04 with KDE
-  Plasma and Linux Mint with Cinnamon. On a desktop without tray icons the
+- A desktop that shows tray icons for the tray program. Checked by an
+  automated run on the test machine (the package installed in a fresh VM,
+  then icon, menu, window, console and group notice operated): CachyOS with
+  KDE Plasma, Kubuntu 26.04 with KDE Plasma, Ubuntu 26.04 with GNOME,
+  Debian 13 with Xfce and Linux Mint 27 with Cinnamon. On a desktop without tray icons the
   tray program still works through its window (see
   [The tray program](#the-tray-program)).
 

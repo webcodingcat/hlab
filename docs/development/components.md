@@ -386,11 +386,22 @@ Other folders:
 - [tools/](../../tools): `openapi`, `catalog`, `icons`, `screenshots` and
   `installer`, run by `task openapi`, `task catalog`, `task icons`,
   `task docs:screenshots` and `task installer`; `tmreport` turns the
-  `go test -json` log of a test-machine run into its report.
+  `go test -json` log of a test-machine run into its report; `tmguide`
+  extracts the command blocks of the developer guide that a
+  `<!-- tm: system... -->` marker names for one Linux system; `tmscreen`
+  drives and photographs the desktop of a VM over QMP (the tray steps) and
+  builds the HTML sheet of the tray run.
 - [scripts/testmachine/](../../scripts/testmachine): the test machine's
   commands (`lib.sh` with the SSH helpers, `windows/` with `vm.sh`,
   `create.sh`, `e2e.sh`, the install media and the guest scripts), run by
-  `task tm:windows:create` and `task tm:windows:e2e`; see
+  `task tm:windows:create` and `task tm:windows:e2e`; `linux/` has the same
+  for the five Linux systems: `systems.sh` (the systems table), `media.sh`
+  (installer media with checksums), `install.sh` and `install/` (unattended
+  installs), `vm.sh` (one QEMU VM), `create.sh` (development VM, run by
+  `task tm:linux:create`), `e2e.sh` (the end-to-end suite in those VMs, two
+  at a time, `task tm:linux:e2e`), `desktop.sh`, `desktop-prepare.sh` and
+  `desktop-guest.py` (desktop base images and run VMs) and `tray.sh` (the
+  tray check on all five desktops with one sheet, `task tm:linux:tray`); see
   [Setting up](setup.md) and [Build and test](build-and-test.md).
 - [installer/](../../installer): WiX sources of the per-machine MSI
   (`Package.wxs`: files, `PATH`, shortcuts and the custom actions that
