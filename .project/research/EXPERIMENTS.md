@@ -4496,7 +4496,7 @@ Pointer by `input-send-event` `abs` scaled to 32767, 300 ms, button down, 60 ms,
 - Result: confirmed, with a product defect
 - Checked on: 2026-12-23, as E199, with 12 GB guest RAM, seeded release cache (E195), one `debian-13` cpx11
 - By: experiment
-- Status: valid
+- Status: superseded in part: phase 43's runs found a second cause, one "Console" click sent two `request_console` calls and the second replaced the VNC password ("Authentication failed" in about 1 of 5 first connections); fixed in the console page, after which Kubuntu and Mint connected at the first try. The state pill sits about 60 px above the canvas in the letterboxed view, so search 100 px above it
 
 Relative to the logo (lx,ly) and the window's right edge x1 (right end of the largest `#f6f7f9`, dark `#16181d`, component): project card (lx+71, ly+185), then a "Create server" blob (90-140 x 28-36 of `#2f6fdf`, dark `#5b8ff0`) shows the Servers list; row "..." (x1-52, ly+268); "Console" (x1-197, ly+487). Held on all five including GNOME's maximised and Xfce's shifted window. The console window shows the server when a black component of at least 700x400 has a green 8x8 dot (`#1f9d55`, dark `#3cc47a`) in the 50 px above it and more than 100 pixels brighter than 128 inside; a red dot (`#d0343a`, dark `#ef5a5f`) is "Disconnected". Defect: on Kubuntu (2 of 2) and Mint (1 of 1) the first connection shows "Disconnected" with "undefined is not a constructor (evaluating 'new l(...". "Reconnect" connects at once. Likely cause, not proven: the console page's dynamic `import("@novnc/novnc")` resolves in WebKitGTK before noVNC 1.7.0's module with a top-level `await` (`core/util/browser.js`) has finished; LUI-03 runs in Chromium and does not see it.
 

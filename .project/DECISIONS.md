@@ -7231,13 +7231,14 @@ in ARCHITECTURE.md or the plan.
 - Why: The commit comes from the local checkout as for the other tm commands.
 - Cost of change: low
 
-## 2026-12-23 Desktop VMs are seeded with the image cache in the release path
+## 2026-12-23 The tray run builds its own small seed tar
 
 - Type: decision
 - Phase: phase 43
-- What: Images come from `~/vm/cache/seed.tar` into `/var/lib/hlab/data`, with `rescue-v3.qcow2` rebased onto the release path (E195); without the tar the run downloads.
-- Why: A seeded cloud starts in under a minute instead of about seven.
+- What: `tray.sh` builds `~/vm/cache/tray-seed.tar` (debian-13, ubuntu-24.04, rescue-v3 rebased onto the release path, the debs; 3.1 GB) instead of attaching `~/vm/cache/seed.tar`.
+- Why: the existing seed tar is 27 GB and points the rescue image at the dev path (E195).
 - Cost of change: low
+- Replaces: 2026-12-23 Desktop VMs are seeded with the image cache in the release path
 
 ## 2026-12-23 Desktop bases have no screen lock and no first-login screens
 
