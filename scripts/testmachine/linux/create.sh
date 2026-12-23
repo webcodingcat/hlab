@@ -25,6 +25,8 @@ stage() { local n; n=$(date +%s); log "STAGE $1: $((n-last)) s"; last=$n; }
 try() { local n=$1 name=$2 i; shift 2; for i in $(seq "$n"); do "$@" && return 0; log "$name: attempt $i failed"; sleep 10; done; return 1; }
 cur=start
 trap 'rc=$?; log "FAILED in stage \"$cur\" (line $LINENO, code $rc)"; exit 1' ERR
+# a failed create leaves no QEMU running (its port would refuse the next runs); the folder and its logs stay
+trap 'rc=$?; [ $rc = 0 ] || { log "stopping the VM after the failure"; "$here/vm.sh" "$SYS" stop >/dev/null 2>&1 || quit_qemu; }; exit $rc' EXIT
 
 cur="media"
 MEDIA=$("$here/media.sh" "$SYS")

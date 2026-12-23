@@ -23,11 +23,20 @@ install_kubuntu() {
   # the desktop is up when the Welcome Center runs; close it
   end=$(( $(date +%s)+600 ))
   until ser 10 'pkill -f "[p]lasma-welcome"' >/dev/null 2>&1; do [ "$(date +%s)" -lt "$end" ] || { log "no Welcome Center"; return 1; }; sleep 5; done
-  # the installer icon on the desktop
+  # the live session dims and powers the display off after a few idle minutes (input then only wakes it) and
+  # locks the screen: an inhibition in the live user's session keeps the display on and unlocked
+  ser 30 'systemd-run -M kubuntu@ --user --collect --unit=hlab-awake kde-inhibit --power --screenSaver sleep infinity' >/dev/null
+  # the installer icon on the desktop: a click on the empty desktop (wakes the display, focuses the desktop and
+  # clears the selection), the display shows the desktop, then the double click
   end=$(( $(date +%s)+300 ))
   until ser 10 'pgrep -f bin/calamares' >/dev/null 2>&1; do
-    [ "$(date +%s)" -lt "$end" ] || { log "Calamares did not start"; return 1; }
-    "$here/vm.sh" "$SYS" click 174 50 double; sleep 30
+    [ "$(date +%s)" -lt "$end" ] || { log "Calamares did not start (last screen: $V/screen.png)"; return 1; }
+    "$here/vm.sh" "$SYS" click 600 600
+    lit 20 || continue
+    sleep 1   # the two clicks must not count as one triple click
+    "$here/vm.sh" "$SYS" click 174 50 double
+    w=$(( $(date +%s)+30 ))
+    until ser 10 'pgrep -f bin/calamares' >/dev/null 2>&1; do [ "$(date +%s)" -lt "$w" ] || break; sleep 3; done
   done
   sleep 20
   for c in 1 2 3 4 5; do "$here/vm.sh" "$SYS" key alt-n; sleep 3; done   # Welcome, Location, Keyboard, Customize, Partitions
@@ -45,6 +54,15 @@ install_kubuntu() {
   ser 900 'chroot /mnt apt-get install -y openssh-server' >/dev/null
   ssh_access 'chroot /mnt' /home/tester tester
   finish_install
+}
+# lit <seconds>: the display is on (a screendump to $V/screen.png has the desktop's 1280x800, not the 640x480 of a
+# display that is off)
+lit() {
+  local end=$(( $(date +%s)+$1 ))
+  until "$here/vm.sh" "$SYS" qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$V/screen.png\",\"format\":\"png\"}}" >/dev/null 2>&1 &&
+    [ "$(od -An -tx1 -j16 -N8 "$V/screen.png" 2>/dev/null | tr -d ' \n')" = 0000050000000320 ]; do
+    [ "$(date +%s)" -lt "$end" ] || return 1; sleep 2
+  done
 }
 # the installed system opens the Welcome Center at its first login
 post_boot() { G 'pkill -f "[p]lasma-welcome" || true'; }

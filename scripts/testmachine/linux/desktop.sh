@@ -15,13 +15,8 @@ B=$D/$SYS; RUN=$D/run/$SYS
 . "$here/lib.sh"
 t0=$(date +%s)
 vmenv() { printf 'CPU=host\nSMP=4\nMEM=10G\n' > "$1/vm.env"; }
-# stopq <folder>: ends a QEMU left over from an earlier run of that folder
-stopq() {
-  local p
-  [ -f "$1/qemu.pid" ] && p=$(cat "$1/qemu.pid") && kill -0 "$p" 2>/dev/null || return 0
-  HLAB_TM_LINUX_VMS=$(dirname "$1") "$here/vm.sh" "$SYS" qmp '{"execute":"quit"}' >/dev/null || true
-  sleep 3
-}
+# stopq <folder>: ends a QEMU left over from an earlier or failed run of that folder
+stopq() { V=$1 quit_qemu; }
 done_base() { [ -f "$B/disk.qcow2" ] && [ "$(tail -n 1 "$B/stages.log" 2>/dev/null)" = "base: $B" ]; }
 
 if [ $rebuild = 1 ] || ! done_base; then
@@ -40,8 +35,8 @@ if [ $rebuild = 1 ] || ! done_base; then
     HLAB_TM_LINUX_VMS=$D "$here/vm.sh" "$SYS" stop || exit 1
     log "base ready"
     echo "base: $B"
-  } 2>&1 | tee "$B/stages.log" >&3 || { echo "base of $SYS failed; see $B/stages.log" >&2; exit 1; }
-  done_base || { echo "base of $SYS failed; see $B/stages.log" >&2; exit 1; }
+  } 2>&1 | tee "$B/stages.log" >&3 || { stopq "$B"; echo "base of $SYS failed; see $B/stages.log" >&2; exit 1; }
+  done_base || { stopq "$B"; echo "base of $SYS failed; see $B/stages.log" >&2; exit 1; }
 fi
 
 stopq "$RUN"
