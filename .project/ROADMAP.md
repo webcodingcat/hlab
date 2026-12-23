@@ -28,21 +28,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 - [x] 41 Tray on GNOME, Cinnamon and Xfce (DUI-01, DUI-02, DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13)
 - [x] F3 Feedback fixes
 - [x] 44 Windows on the test machine (TM-06, TM-07, TM-08)
-- [ ] 42 Test machine: every system in a VM. Requirements: TM-01, TM-02,
-      DEB-10. Depends on: 44. The second feasibility experiment is
-      done (EXPERIMENTS.md E179 to E187); the full run it tried in a
-      nested guest hung in the test harness (E185), which this phase
-      finds and repairs.
-      Success criteria:
-      1. One command on the test machine creates a development VM of a
-         named system and sets it up without a person.
-      2. One command runs the full end-to-end tests in the VMs of
-         CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13 and Linux Mint 27
-         and ends with one report per system.
-      3. That run and the package tests are green for the commit.
-      4. The developer guide has the setup commands per system and
-         describes the test machine (`docs/development/setup.md`,
-         `build-and-test.md`).
+- [x] 42 Test machine (TM-01, TM-02, DEB-10)
 - [ ] 43 Tray checked on the test machine. Requirements: TM-03, TM-04,
       TM-05. Depends on: 42.
       Success criteria:

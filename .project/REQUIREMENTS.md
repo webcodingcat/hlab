@@ -701,7 +701,7 @@ What the target vision in IDEA.md will need, not built yet.
 | DEB-07 | 40 | x |
 | DEB-08 | 39 | x |
 | DEB-09 | 39 | x |
-| DEB-10 | 42 | |
+| DEB-10 | 42 | x |
 | DUI-01 | 41 | x |
 | DUI-02 | 41 | x |
 | DUI-03 | 41 | x |
@@ -711,8 +711,8 @@ What the target vision in IDEA.md will need, not built yet.
 | DOC-12 | 41 | x |
 | DEB-11 | 39 | x |
 | DOC-13 | 41 | x |
-| TM-01 | 42 | |
-| TM-02 | 42 | |
+| TM-01 | 42 | x |
+| TM-02 | 42 | x |
 | TM-03 | 43 | |
 | TM-04 | 43 | |
 | TM-05 | 43 | |
