@@ -73,6 +73,9 @@ func (t *tray) icon() (image.Image, error) {
 		if err := t.q.key("alt-f4"); err != nil {
 			return nil, err
 		}
+		if _, err := t.wait(20*time.Second, "window closed", func(img image.Image) bool { _, ok := screen.FindLogo(img); return !ok }); err != nil {
+			return nil, err
+		}
 	}
 	reason := "no tray icon"
 	img, err = t.wait(60*time.Second, "tray icon", func(img image.Image) bool {
