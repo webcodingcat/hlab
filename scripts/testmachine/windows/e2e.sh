@@ -25,7 +25,10 @@ fi
 t0=$(date +%s)
 sha=$(git -C "$R" rev-parse HEAD)
 mkdir -p "$reports"
-cleanup() { "$here/vm.sh" stop >/dev/null 2>&1 || true; }
+tmrdir=$(mktemp -d)
+tmbin=$tmrdir/tmreport
+(cd "$R" && go build -o "$tmbin" ./tools/tmreport) || refuse "tmreport does not build"
+cleanup() { "$here/vm.sh" stop >/dev/null 2>&1 || true; rm -rf "$tmrdir"; }
 trap cleanup EXIT
 abort() { log "aborted in step \"$1\""; exit 3; }
 
@@ -45,9 +48,9 @@ cp "$V/e2e.log" "$reports/windows-$sha.log" 2>/dev/null || : > "$reports/windows
 code=$rc; case $rc in 124|125) code=none;; esac
 
 "$here/vm.sh" stop || log "VM did not stop"
-trap - EXIT
+trap 'rm -rf "$tmrdir"' EXIT
 txt="$reports/windows-$sha.txt"
-(cd "$R" && go run ./tools/tmreport -system windows -commit "$sha" -code "$code" -log "$reports/windows-$sha.log" -out "$txt")
+"$tmbin" -system windows -commit "$sha" -code "$code" -log "$reports/windows-$sha.log" -out "$txt"
 trc=$?
 echo "report: $txt"
 exit "$trc"
