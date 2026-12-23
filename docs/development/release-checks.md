@@ -813,22 +813,26 @@ replaces the run VMs.
 - Setup: `stop_behaviour = "save"` in `/etc/hlab/settings.toml` (the
   default; the file may not mention it). Run `hlab cloud start`; it ends
   with `the cloud is running`. The run VM has the server `web1` of the
-  tray run; `hcloud server list` (with the context of the project) shows
-  it.
+  tray run. The VM has no `hcloud`; the token of the run is in `~/tok`.
+  List the servers with `python3` (Ubuntu, Mint and Kubuntu have no
+  `curl`), which does not print the token:
+  ```
+  python3 -c 'import json,os,urllib.request as u; r=u.Request("http://api.hetzner.internal/v1/servers", headers={"Authorization":"Bearer "+open(os.path.expanduser("~/tok")).read().strip()}); print([(s["name"],s["status"]) for s in json.load(u.urlopen(r))["servers"]])'
+  ```
+  The answer lists `web1` with its `status`, `running` or `off`.
 - Steps:
   1. `sudo systemctl poweroff` while the cloud runs.
   2. Start the VM again with `vm.sh start` and SSH in. Run `hlab cloud
      status`.
   3. `tail -n 5 /var/log/hlab/hlabd.log`
-  4. `hlab cloud start`, then `hcloud server list` (with the context of
-     the project).
+  4. `hlab cloud start`, then the server list from the setup.
   5. Optional: set `stop_behaviour = "shutdown"` in the file with
      `sudoedit /etc/hlab/settings.toml` and repeat steps 1 to 4.
 - Expected: the shutdown waits for HLab and does not hang. The log ends
   with `cloud stopped` and has no `cloud stopped with errors`. After the
   restart `hlab cloud status` says `state: stopped`; the cloud does not
   start by itself. With `save` the server runs again after the start and
-  keeps its state; with `shutdown` it is `off`.
+  keeps its state (`running`); with `shutdown` it is `off`.
 
 #### Remove the package
 
