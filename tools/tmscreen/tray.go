@@ -54,19 +54,28 @@ func crop(img image.Image, r image.Rectangle) image.Image {
 }
 
 func (t *tray) icon() (image.Image, error) {
-	// alt-f4 closes the window that has the focus; after a reboot none has (Xfce would ask to log out)
-	if img, err := t.q.screenshot(); err != nil {
-		return nil, err
-	} else if logo, ok := screen.FindLogo(img); ok {
-		if err := t.q.click(logo.X+300, logo.Y+12, "left"); err != nil {
+	if t.desktop == "cinnamon" {
+		// Cinnamon's notice "Check your video drivers" (software rendering) shows at every login (E203)
+		if err := t.q.click(1237, 35, "left"); err != nil {
 			return nil, err
 		}
 	}
-	if err := t.q.key("alt-f4"); err != nil {
+	// The tray opens its window a few seconds after its start. alt-f4 closes the window that has the focus,
+	// which after a reboot none has (Xfce would ask to log out), so the window is clicked first.
+	img, found, err := t.q.waitFor(30*time.Second, func(img image.Image) bool { _, ok := screen.FindLogo(img); return ok })
+	if err != nil {
 		return nil, err
 	}
+	if logo, ok := screen.FindLogo(img); found && ok {
+		if err := t.q.click(logo.X+300, logo.Y+12, "left"); err != nil {
+			return nil, err
+		}
+		if err := t.q.key("alt-f4"); err != nil {
+			return nil, err
+		}
+	}
 	reason := "no tray icon"
-	img, err := t.wait(60*time.Second, "tray icon", func(img image.Image) bool {
+	img, err = t.wait(60*time.Second, "tray icon", func(img image.Image) bool {
 		r, err := screen.FindIcon(img)
 		if err != nil {
 			reason = err.Error()
@@ -126,6 +135,9 @@ func (t *tray) console() (image.Image, error) {
 	if !ok {
 		return nil, fmt.Errorf("no main window")
 	}
+	// the row menu closes when the pointer leaves it: no pointer move for the screenshots of this step
+	t.q.still = true
+	defer func() { t.q.still = false }()
 	if err := t.q.click(logo.X+71, logo.Y+185, "left"); err != nil {
 		return nil, err
 	}
