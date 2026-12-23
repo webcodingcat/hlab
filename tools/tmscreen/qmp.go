@@ -89,7 +89,6 @@ func (q *qmp) move(x, y int) error {
 	}})
 }
 
-//nolint:unused // used by 43-06
 func (q *qmp) btn(button string, down bool) error {
 	return q.do("input-send-event", map[string]any{"events": []any{
 		map[string]any{"type": "btn", "data": map[string]any{"down": down, "button": button}},
@@ -97,8 +96,6 @@ func (q *qmp) btn(button string, down bool) error {
 }
 
 // click moves the pointer to a pixel of the 1280x800 screen and presses a button ("left" or "right").
-//
-//nolint:unused // used by 43-06
 func (q *qmp) click(x, y int, button string) error {
 	if err := q.move(x, y); err != nil {
 		return err
@@ -112,8 +109,6 @@ func (q *qmp) click(x, y int, button string) error {
 }
 
 // key sends one key combination of US qcodes, e.g. "alt-f4".
-//
-//nolint:unused // used by 43-06
 func (q *qmp) key(combo string) error {
 	var keys []any
 	start := 0
