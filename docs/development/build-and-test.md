@@ -521,7 +521,7 @@ is in use. The screen shows `start <system>` and `end <system> passed`,
 took 2 h 47 min; the package tests (`task e2e:package`) add about 22 min.
 Use `task -x` for the real exit code: 0 all passed, 1 a system failed,
 2 refused, 3 a system aborted (a step before the run failed or the run did
-not end; that system has no report).
+not end; its report says aborted).
 
 The reports are in `~/vm/reports` (`HLAB_TM_REPORTS` for another folder):
 `linux-<commit>.txt` combines the systems; per system there are
