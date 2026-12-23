@@ -3,6 +3,7 @@
   import Button from "../lib/Button.svelte";
   import StatusPill from "../lib/StatusPill.svelte";
   import { api } from "../lib/api";
+  import { loadRFB } from "../lib/novnc";
   import { clipboardText, openConsoleProxy } from "../lib/bridge";
   import { pasteKeys, typeKeys, PASTE_EVENT_DELAY_MS } from "../lib/pasteKeys";
 
@@ -69,7 +70,7 @@
       const url = await openConsoleProxy(c.wss_url);
       // noVNC is loaded only here, so its top-level await stays out of the
       // main window's start (E22).
-      const { default: RFBClient } = await import("@novnc/novnc");
+      const RFBClient = await loadRFB();
       if (mine !== attempt) return;
       // The socket is opened here so its close reason (the proxy's
       // "console: <error>") can be shown; noVNC does not pass it on.
