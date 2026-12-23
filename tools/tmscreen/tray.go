@@ -46,7 +46,22 @@ func (t *tray) step(name string, fn func() (image.Image, error)) (bool, error) {
 	return err == nil, nil
 }
 
+// crop is the part r of img.
+func crop(img image.Image, r image.Rectangle) image.Image {
+	return img.(interface {
+		SubImage(image.Rectangle) image.Image
+	}).SubImage(r)
+}
+
 func (t *tray) icon() (image.Image, error) {
+	// alt-f4 closes the window that has the focus; after a reboot none has (Xfce would ask to log out)
+	if img, err := t.q.screenshot(); err != nil {
+		return nil, err
+	} else if logo, ok := screen.FindLogo(img); ok {
+		if err := t.q.click(logo.X+300, logo.Y+12, "left"); err != nil {
+			return nil, err
+		}
+	}
 	if err := t.q.key("alt-f4"); err != nil {
 		return nil, err
 	}
@@ -125,7 +140,11 @@ func (t *tray) console() (image.Image, error) {
 	if err := t.q.click(right-52, logo.Y+268, "left"); err != nil {
 		return list, err
 	}
-	menu, err := t.wait(10*time.Second, "row actions", func(i image.Image) bool { return screen.Changed(list, i) > 300 })
+	// the menu is the change right of the row actions; a tooltip elsewhere is not
+	area := image.Rect(right-220, logo.Y+275, right-10, logo.Y+520)
+	menu, err := t.wait(10*time.Second, "row actions", func(i image.Image) bool {
+		return screen.Changed(crop(list, area), crop(i, area)) > 800
+	})
 	if err != nil {
 		return menu, err
 	}
