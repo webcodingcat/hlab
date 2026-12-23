@@ -595,7 +595,7 @@ func (a *Agent) removeBox(ctx context.Context, box string) error {
 	}
 	deleted := false
 	for _, e := range entries {
-		if _, err := run(ctx, "btrfs", "subvolume", "delete", filepath.Join(snaps, e.Name())); err != nil {
+		if _, err := run(ctx, "btrfs", "subvolume", "delete", "-c", filepath.Join(snaps, e.Name())); err != nil {
 			return err
 		}
 		deleted = true
@@ -605,7 +605,7 @@ func (a *Agent) removeBox(ctx context.Context, box string) error {
 	}
 	data := filepath.Join(a.o.Root, box)
 	if _, err := os.Lstat(data); err == nil {
-		if _, err := run(ctx, "btrfs", "subvolume", "delete", data); err != nil {
+		if _, err := run(ctx, "btrfs", "subvolume", "delete", "-c", data); err != nil {
 			return err
 		}
 		deleted = true
