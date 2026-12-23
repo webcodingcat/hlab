@@ -37,6 +37,8 @@ STATUS: IN_PROGRESS
 - DOC-12 (44): the developer guide describes the Windows VM of the test machine, its ISO and both commands
 - DOC-12 (42): the developer guide gives the setup commands for all five Linux systems and describes the Linux VMs of the test machine
 - DOC-10 (42): release-checks.md describes the Linux runs on the test machine before a release
+- DOC-10 (43): release-checks.md describes the tray check, the sheet and the hand checks in a run VM of the test machine
+- DOC-12 (43): the developer guide describes the desktop VMs of the tray check and `task tm:linux:tray`
 
 
 ## Open decisions
