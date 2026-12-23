@@ -46,12 +46,39 @@ func (t *tray) step(name string, fn func() (image.Image, error)) (bool, error) {
 	return err == nil, nil
 }
 
+// crop is the part r of img.
+func crop(img image.Image, r image.Rectangle) image.Image {
+	return img.(interface {
+		SubImage(image.Rectangle) image.Image
+	}).SubImage(r)
+}
+
 func (t *tray) icon() (image.Image, error) {
-	if err := t.q.key("alt-f4"); err != nil {
+	if t.desktop == "cinnamon" {
+		// Cinnamon's notice "Check your video drivers" (software rendering) shows at every login (E203)
+		if err := t.q.click(1237, 35, "left"); err != nil {
+			return nil, err
+		}
+	}
+	// The tray opens its window a few seconds after its start. alt-f4 closes the window that has the focus,
+	// which after a reboot none has (Xfce would ask to log out), so the window is clicked first.
+	img, found, err := t.q.waitFor(30*time.Second, func(img image.Image) bool { _, ok := screen.FindLogo(img); return ok })
+	if err != nil {
 		return nil, err
 	}
+	if logo, ok := screen.FindLogo(img); found && ok {
+		if err := t.q.click(logo.X+300, logo.Y+12, "left"); err != nil {
+			return nil, err
+		}
+		if err := t.q.key("alt-f4"); err != nil {
+			return nil, err
+		}
+		if _, err := t.wait(20*time.Second, "window closed", func(img image.Image) bool { _, ok := screen.FindLogo(img); return !ok }); err != nil {
+			return nil, err
+		}
+	}
 	reason := "no tray icon"
-	img, err := t.wait(60*time.Second, "tray icon", func(img image.Image) bool {
+	img, err = t.wait(60*time.Second, "tray icon", func(img image.Image) bool {
 		r, err := screen.FindIcon(img)
 		if err != nil {
 			reason = err.Error()
@@ -111,6 +138,14 @@ func (t *tray) console() (image.Image, error) {
 	if !ok {
 		return nil, fmt.Errorf("no main window")
 	}
+	// the right edge is read on the project page; with the sidebar of the project page its component ends at the sidebar
+	right, ok := screen.WindowRight(t.last, logo)
+	if !ok {
+		return nil, fmt.Errorf("right edge of the window not found")
+	}
+	// the row menu closes when the pointer leaves it: no pointer move for the screenshots of this step
+	t.q.still = true
+	defer func() { t.q.still = false }()
 	if err := t.q.click(logo.X+71, logo.Y+185, "left"); err != nil {
 		return nil, err
 	}
@@ -118,14 +153,14 @@ func (t *tray) console() (image.Image, error) {
 	if err != nil {
 		return list, err
 	}
-	right, ok := screen.WindowRight(list, logo)
-	if !ok {
-		return list, fmt.Errorf("right edge of the window not found")
-	}
 	if err := t.q.click(right-52, logo.Y+268, "left"); err != nil {
 		return list, err
 	}
-	menu, err := t.wait(10*time.Second, "row actions", func(i image.Image) bool { return screen.Changed(list, i) > 300 })
+	// the menu is the change right of the row actions; a tooltip elsewhere is not
+	area := image.Rect(right-220, logo.Y+275, right-10, logo.Y+520)
+	menu, err := t.wait(10*time.Second, "row actions", func(i image.Image) bool {
+		return screen.Changed(crop(list, area), crop(i, area)) > 800
+	})
 	if err != nil {
 		return menu, err
 	}

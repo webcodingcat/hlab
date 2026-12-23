@@ -1,5 +1,6 @@
 <script lang="ts">
   import type RFB from "@novnc/novnc";
+  import { untrack } from "svelte";
   import Button from "../lib/Button.svelte";
   import StatusPill from "../lib/StatusPill.svelte";
   import { api } from "../lib/api";
@@ -101,7 +102,10 @@
 
   $effect(() => {
     if (!screen) return;
-    connect(screen);
+    // Only the screen starts a connection: what connect() reads (the api's state) must not start a second one,
+    // whose request_console would replace the password of the first (E202).
+    const target = screen;
+    untrack(() => connect(target));
     return () => {
       attempt++;
       rfb?.disconnect();

@@ -18,7 +18,7 @@ install_kubuntu() {
   end=$(( $(date +%s)+300 ))
   while ser 10 'pgrep -f kubuntu-installer-prompt' >/dev/null 2>&1; do
     [ "$(date +%s)" -lt "$end" ] || { log "the installer prompt stays"; return 1; }
-    ser 10 'pkill -f "[k]ubuntu-installer-prompt"' >/dev/null 2>&1; sleep 10
+    ser 10 'pkill -f "[k]ubuntu-installer-prompt"' >/dev/null 2>&1 || true; sleep 10
   done
   # the desktop is up when the Welcome Center runs; close it
   end=$(( $(date +%s)+600 ))

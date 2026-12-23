@@ -103,6 +103,11 @@ tasks:
     cmds:
       - scripts/testmachine/linux/e2e.sh {{.CLI_ARGS}}
 
+  tm:linux:tray:
+    desc: "Test machine: boot a fresh VM of each desktop, install the package, photograph the tray, one sheet (flag --rebuild after --; about 20 min)"
+    cmds:
+      - scripts/testmachine/linux/tray.sh {{.CLI_ARGS}}
+
   tm:test:
     desc: "Test machine: tests of the test machine's own commands (builds the Windows VM; hours)"
     cmds:

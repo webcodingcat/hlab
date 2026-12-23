@@ -18,9 +18,10 @@ const poll = 300 * time.Millisecond
 
 // qmp is one QMP connection; every command of tmscreen opens its own.
 type qmp struct {
-	conn net.Conn
-	r    *bufio.Reader
-	tmp  string
+	conn  net.Conn
+	r     *bufio.Reader
+	tmp   string
+	still bool // screenshots leave the pointer where it is
 }
 
 func dial(sock string) (*qmp, error) {
@@ -124,8 +125,10 @@ func (q *qmp) key(combo string) error {
 // screenshot moves the pointer to the left edge (no tooltip in the picture) and takes a 1280x800 screendump;
 // a picture of another size (a blanked display) is retried until the deadline.
 func (q *qmp) screenshot() (image.Image, error) {
-	if err := q.move(0, 400); err != nil {
-		return nil, err
+	if !q.still {
+		if err := q.move(0, 400); err != nil {
+			return nil, err
+		}
 	}
 	file := filepath.Join(q.tmp, "s.png")
 	end := time.Now().Add(15 * time.Second)

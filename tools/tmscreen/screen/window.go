@@ -76,7 +76,7 @@ const (
 	ConsoleDisconnected                     // red dot above the canvas
 )
 
-// ReadConsole reads the console window: its canvas and the state pill in the 50 px above it.
+// ReadConsole reads the console window: its canvas and the state pill in the 100 px above it.
 func ReadConsole(img image.Image) (ConsoleState, Rect) {
 	var canvas Rect
 	var area int
@@ -88,7 +88,8 @@ func ReadConsole(img image.Image) (ConsoleState, Rect) {
 	if area == 0 {
 		return ConsoleAbsent, Rect{}
 	}
-	pill := image.Rect(canvas.X, canvas.Y-50, canvas.X+canvas.W, canvas.Y)
+	// The connected screen sits in a grey letterbox of the canvas window, up to 60 px high, below the pill.
+	pill := image.Rect(canvas.X, canvas.Y-100, canvas.X+canvas.W/2, canvas.Y)
 	dot := func(set []color.RGBA) bool {
 		cs := components(img, pill, func(p color.RGBA) bool { return anyNear(p, set, 40) })
 		return len(squareBlobs(cs, 6, 10)) > 0
