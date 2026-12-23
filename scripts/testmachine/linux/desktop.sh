@@ -27,7 +27,7 @@ done_base() { [ -f "$B/disk.qcow2" ] && [ "$(tail -n 1 "$B/stages.log" 2>/dev/nu
 if [ $rebuild = 1 ] || ! done_base; then
   stopq "$B"
   rm -rf "$B"; mkdir -p "$B"
-  exec 3>&1 4>&2
+  exec 3>&1
   { set -e   # (not inherited by a group on the left of ||)
     vmenv "$B"
     export DISK=120G

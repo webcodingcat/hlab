@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # desktop-prepare.sh <system>: runs in the guest as tester, in the desktop session's reach (desktop.sh feeds it over
 # SSH). Removes the first-login screens for good and turns screen lock and display power-off off (E203, E194).
-set -uo pipefail
+set -euo pipefail
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 export DISPLAY=${DISPLAY:-:0}
-kw() { local t; t=$(command -v kwriteconfig6 || command -v kwriteconfig5) && "$t" "$@"; }
+kw() {
+  local t
+  t=$(command -v kwriteconfig6 || command -v kwriteconfig5) || { echo "no kwriteconfig found" >&2; return 1; }
+  "$t" "$@"
+}
 plasma() {
   kw --file kscreenlockerrc --group Daemon --key Autolock false
   kw --file kscreenlockerrc --group Daemon --key LockOnResume false
@@ -47,5 +51,3 @@ case ${1:-} in
     xset s off -dpms 2>/dev/null || true ;;
   *) echo "usage: desktop-prepare.sh <system>" >&2; exit 2 ;;
 esac
-# the pkill lines return 1 when nothing runs
-exit 0
