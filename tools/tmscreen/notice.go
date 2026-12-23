@@ -34,7 +34,7 @@ func notice(sock, out string) (ok bool, err error) {
 	}
 	q, err := dial(sock)
 	if err != nil {
-		return false, err
+		return false, record(out, "notice", err)
 	}
 	defer q.close()
 	img, found, err := q.waitFor(60*time.Second, func(img image.Image) bool {
@@ -42,7 +42,7 @@ func notice(sock, out string) (ok bool, err error) {
 		return ok && screen.HasNotice(img, logo)
 	})
 	if err != nil {
-		return false, err
+		return false, record(out, "notice", err)
 	}
 	if img != nil {
 		if err := writePNG(filepath.Join(out, "notice.png"), img); err != nil {
