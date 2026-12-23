@@ -135,6 +135,11 @@ func (t *tray) console() (image.Image, error) {
 	if !ok {
 		return nil, fmt.Errorf("no main window")
 	}
+	// the right edge is read on the project page; with the sidebar of the project page its component ends at the sidebar
+	right, ok := screen.WindowRight(t.last, logo)
+	if !ok {
+		return nil, fmt.Errorf("right edge of the window not found")
+	}
 	// the row menu closes when the pointer leaves it: no pointer move for the screenshots of this step
 	t.q.still = true
 	defer func() { t.q.still = false }()
@@ -144,10 +149,6 @@ func (t *tray) console() (image.Image, error) {
 	list, err := t.wait(30*time.Second, "Create server button", screen.HasCreateButton)
 	if err != nil {
 		return list, err
-	}
-	right, ok := screen.WindowRight(list, logo)
-	if !ok {
-		return list, fmt.Errorf("right edge of the window not found")
 	}
 	if err := t.q.click(right-52, logo.Y+268, "left"); err != nil {
 		return list, err
