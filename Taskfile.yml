@@ -177,8 +177,10 @@ tasks:
       - task: e2e:package
         vars: {CLI_ARGS: '{{.CLI_ARGS}}'}
 
+  # Linux only: on Windows (the Windows test VM runs `task e2e`) Task skips it, so `task e2e` there is the suite alone.
   e2e:package:
     desc: "Run the Arch and Debian package tests in VMs (Linux); filter with -- -run <regexp>"
+    platforms: [linux]
     cmds:
       - go test -tags e2e -count=1 -timeout 35m ./test/archpkg/... {{.CLI_ARGS}}
       - go test -tags e2e -count=1 -timeout 90m ./test/debpkg/... {{.CLI_ARGS}}
