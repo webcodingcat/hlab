@@ -26,10 +26,6 @@ STATUS: MANUAL_CHECK
      phases/<id>/CHECKS.md. /wcc:project walks through them at the end of the
      milestone. -->
 
-- DUI-01 (41): on Ubuntu 26.04 with GNOME the tray icon, menu, window, console window and group notice work and look right
-- DUI-02 (41): the same on Kubuntu 26.04 with KDE Plasma
-- DUI-03 (41): the same on Linux Mint 27 with Cinnamon
-- DUI-04 (41): the same on Debian 13 with Xfce
 - DOC-11 (41): the README lists the checked Linux systems and desktops and the components with their minimum versions
 - DOC-12 (41): the developer guide describes the development machine on each checked system and, from phase 42, the test machine
 - DOC-12 (F3): the developer guide gives the install commands for a Kubuntu 26.04 development machine, to copy and paste in order
