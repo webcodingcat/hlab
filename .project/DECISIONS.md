@@ -7231,6 +7231,14 @@ in ARCHITECTURE.md or the plan.
 - Why: The commit comes from the local checkout as for the other tm commands.
 - Cost of change: low
 
+## 2026-12-24 Storage applies of waiting actions are merged
+
+- Type: decision
+- Phase: phase 43 (milestone 2 close)
+- What: a storage box action that needs a storage apply returns as soon as an apply that started after its change was stored has succeeded, instead of running one full apply of its own after every earlier one.
+- Why: in the Windows VM one apply takes 10 to 25 s, so queued actions outlived Ansible's 2-minute wait (CLI-07/storage_boxes); a failed apply still gives every waiting action its own apply and error.
+- Cost of change: low
+
 ## 2026-12-23 The tray run builds its own small seed tar
 
 - Type: decision
