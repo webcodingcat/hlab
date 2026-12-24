@@ -12,24 +12,7 @@ Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 
 ## Milestone 2: Linux host
 
-- [x] 31 One code base for two platforms (PLAT-01, PLAT-03, LPKG-06)
-- [x] 32 Linux skeleton (LHOST-01, LHOST-03, LHOST-04, LHOST-05, LDNS-01, LLIFE-07)
-- [x] 33 Servers and disks on Linux (LHOST-02, LHOST-06, LHOST-11, LLIFE-03, LLIFE-04)
-- [x] 34 Networks, names and trust on Linux (LHOST-07, LHOST-09, LDNS-02, LDNS-03, LDNS-04)
-- [x] 35 Console, faults, Storage Boxes and MCP on Linux (LHOST-08, LHOST-10)
-- [x] 36 Tray on KDE Plasma (LUI-01, LUI-02, LUI-03, LUI-04)
-- [x] 37 Package, group and removal (LLIFE-01, LLIFE-02, LLIFE-05, LLIFE-06, LPKG-01, LPKG-02, LPKG-03, LPKG-04, LPKG-05)
-- [x] 38 Clients on Linux and both platforms complete (LCLI-01, LCLI-02, PLAT-02, DOC-10)
-- [x] B5 Backlog
-- [x] F1 Feedback fixes
-- [x] F2 Feedback fixes (LIFE-11, UI-19)
-- [x] 39 Package for Debian and Ubuntu (DEB-01, DEB-03, DEB-04, DEB-05, DEB-06, DEB-08, DEB-09, DEB-11)
-- [x] 40 The cloud on Debian and Ubuntu (DEB-02, DEB-07)
-- [x] 41 Tray on GNOME, Cinnamon and Xfce (DUI-01, DUI-02, DUI-03, DUI-04, DUI-05, DOC-11, DOC-12, DOC-13)
-- [x] F3 Feedback fixes
-- [x] 44 Windows on the test machine (TM-06, TM-07, TM-08)
-- [x] 42 Test machine (TM-01, TM-02, DEB-10)
-- [x] 43 Tray checked on the test machine (TM-03, TM-04, TM-05)
+Done: phases 31–44, B5, F1–F3; tag wcc-milestone-2; version v0.2.0
 
 ## Later
 
