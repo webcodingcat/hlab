@@ -1,6 +1,6 @@
-// Package actions keeps Hetzner actions and runs their work in a worker
-// pool. A handler creates the action with Start or StartQueued inside its
-// transaction and hands the work to Run after the commit. Run starts the
+// Package actions keeps Hetzner actions and runs their work in two worker
+// pools, one for storage box actions and one for all others. A handler creates the action with Start, StartQueued, StartAside or
+// StartBackground inside its transaction and hands the work to Run after the commit. Run starts the
 // work only after every earlier running action that shares a resource with
 // it has finished, so actions on one resource work in order of creation.
 package actions
@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,7 +26,8 @@ const (
 	StatusError   = "error"
 )
 
-// workers is the number of actions whose work runs at the same time.
+// workers is the number of actions whose work runs at the same time, in each
+// of the two pools.
 const workers = 4
 
 // Ref names a resource an action touches.
@@ -67,17 +69,31 @@ type Action struct {
 type Manager struct {
 	st  *store.Store
 	sem chan struct{}
+	// storageSem is the pool of storage box actions. Their work waits for
+	// the one storage VM, up to minutes, and must not hold the workers of
+	// everything else.
+	storageSem chan struct{}
 
 	mu sync.Mutex
+	// entries holds per running action what it holds and whether it is a
+	// background action. Actions do not survive a restart; an action
+	// without an entry counts as holding all its resources.
+	entries map[int64]entry
 	// finished is closed and replaced whenever an action finishes.
 	finished chan struct{}
+}
+
+// entry is what a running action holds.
+type entry struct {
+	held       []Ref
+	background bool
 }
 
 // New returns a manager on st. Its workers need no separate start. Actions
 // still running from a previous run of hlabd end as "error" with code
 // "server_error".
 func New(st *store.Store) *Manager {
-	m := &Manager{st: st, sem: make(chan struct{}, workers), finished: make(chan struct{})}
+	m := &Manager{st: st, sem: make(chan struct{}, workers), storageSem: make(chan struct{}, workers), entries: map[int64]entry{}, finished: make(chan struct{})}
 	if err := m.failInterrupted(); err != nil {
 		slog.Error("end interrupted actions", "err", err)
 	}
@@ -105,10 +121,38 @@ func (m *Manager) failInterrupted() error {
 // Start creates a running action of projectID for command on resources in
 // tx. It returns ErrLocked if one of resources has a running action.
 func (m *Manager) Start(tx store.Tx, projectID int64, command string, resources []Ref) (*Action, error) {
-	if err := checkLocks(tx, resources); err != nil {
+	if err := m.checkLocks(tx, resources); err != nil {
 		return nil, err
 	}
-	return create(tx, projectID, Spec{Command: command, Resources: resources})
+	return m.create(tx, projectID, Spec{Command: command, Resources: resources}, resources, false)
+}
+
+// StartBackground creates a running action of projectID for command on
+// resources in tx, for work nobody asked for (the automatic daily backup).
+// Like Start it returns ErrLocked if one of resources has a running action.
+// Once created, the action never makes another action answer ErrLocked:
+// every lock check (Start, StartAll, StartQueued, StartAside) ignores it,
+// while Run still lets every later action that shares a resource with it
+// wait until it has finished.
+func (m *Manager) StartBackground(tx store.Tx, projectID int64, command string, resources []Ref) (*Action, error) {
+	if err := m.check(tx, resources, true, func(a *Action, _ entry, _ bool) []Ref { return a.Resources }); err != nil {
+		return nil, err
+	}
+	return m.create(tx, projectID, Spec{Command: command, Resources: resources}, nil, true)
+}
+
+// StartAside is StartQueued for actions that change their own resource but
+// may wait behind work that only queues on it: it returns ErrLocked only if
+// a running action holds one of refuse as its own; running actions that
+// merely queue on a ref of refuse are waited for. What a running action
+// holds as its own: Start all its resources, StartAll its lock refs,
+// StartQueued and StartAside their refuse refs, StartBackground nothing.
+// refuse is a subset of resources.
+func (m *Manager) StartAside(tx store.Tx, projectID int64, command string, resources, refuse []Ref) (*Action, error) {
+	if err := m.checkHeld(tx, refuse); err != nil {
+		return nil, err
+	}
+	return m.create(tx, projectID, Spec{Command: command, Resources: resources}, refuse, false)
 }
 
 // StartQueued creates a running action of projectID for command on
@@ -118,10 +162,10 @@ func (m *Manager) Start(tx store.Tx, projectID int64, command string, resources 
 // action changes. A resource of resources that is not in refuse never
 // refuses: the action queues behind the actions holding it.
 func (m *Manager) StartQueued(tx store.Tx, projectID int64, command string, resources, refuse []Ref) (*Action, error) {
-	if err := checkLocks(tx, refuse); err != nil {
+	if err := m.checkLocks(tx, refuse); err != nil {
 		return nil, err
 	}
-	return create(tx, projectID, Spec{Command: command, Resources: resources})
+	return m.create(tx, projectID, Spec{Command: command, Resources: resources}, refuse, false)
 }
 
 // Spec describes one action of a batch started by StartAll.
@@ -135,12 +179,12 @@ type Spec struct {
 // batch references one of lock (nil: no check); the actions of one batch
 // never lock each other.
 func (m *Manager) StartAll(tx store.Tx, projectID int64, lock []Ref, specs []Spec) ([]*Action, error) {
-	if err := checkLocks(tx, lock); err != nil {
+	if err := m.checkLocks(tx, lock); err != nil {
 		return nil, err
 	}
 	out := make([]*Action, 0, len(specs))
 	for _, s := range specs {
-		a, err := create(tx, projectID, s)
+		a, err := m.create(tx, projectID, s, lock, false)
 		if err != nil {
 			return nil, err
 		}
@@ -163,12 +207,39 @@ func (m *Manager) Succeed(tx store.Tx, acts []*Action) error {
 			return err
 		}
 		a.Status, a.Progress, a.Finished = StatusSuccess, 100, &now
+		m.drop(a.ID)
 	}
 	return nil
 }
 
-// create stores a running action for s without checking locks.
-func create(tx store.Tx, projectID int64, s Spec) (*Action, error) {
+// Fail marks the running actions acts, created in tx, as finished with
+// status error and err, for work that ended before it was handed to Run.
+func (m *Manager) Fail(tx store.Tx, acts []*Action, err error) error {
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, a := range acts {
+		sa, gerr := store.GetAction(tx, a.ID)
+		if gerr != nil {
+			return gerr
+		}
+		sa.Status, sa.Finished, sa.Error = StatusError, now, errorJSON(err)
+		if gerr := store.UpdateAction(tx, sa); gerr != nil {
+			return gerr
+		}
+		m.drop(a.ID)
+	}
+	return nil
+}
+
+// drop forgets the entry of action id.
+func (m *Manager) drop(id int64) {
+	m.mu.Lock()
+	delete(m.entries, id)
+	m.mu.Unlock()
+}
+
+// create stores a running action for s without checking locks and records
+// what it holds.
+func (m *Manager) create(tx store.Tx, projectID int64, s Spec, held []Ref, background bool) (*Action, error) {
 	resources := s.Resources
 	if resources == nil {
 		resources = []Ref{}
@@ -193,11 +264,30 @@ func create(tx store.Tx, projectID int64, s Spec) (*Action, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.mu.Lock()
+	m.entries[a.ID] = entry{held: slices.Clone(held), background: background}
+	m.mu.Unlock()
 	return a, nil
 }
 
-// checkLocks returns ErrLocked if a running action references one of refs.
-func checkLocks(tx store.Tx, refs []Ref) error {
+// checkLocks returns ErrLocked if a running action, a background action
+// excepted, references one of refs.
+func (m *Manager) checkLocks(tx store.Tx, refs []Ref) error {
+	return m.check(tx, refs, false, func(a *Action, _ entry, _ bool) []Ref { return a.Resources })
+}
+
+// checkHeld returns ErrLocked if a running action holds one of refs as its
+// own, a background action excepted.
+func (m *Manager) checkHeld(tx store.Tx, refs []Ref) error {
+	return m.check(tx, refs, false, func(a *Action, e entry, ok bool) []Ref {
+		if !ok {
+			return a.Resources
+		}
+		return e.held
+	})
+}
+
+func (m *Manager) check(tx store.Tx, refs []Ref, withBackground bool, held func(*Action, entry, bool) []Ref) error {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -210,10 +300,14 @@ func checkLocks(tx store.Tx, refs []Ref) error {
 		if err != nil {
 			return err
 		}
-		for _, held := range a.Resources {
-			if slices.Contains(refs, held) {
-				return ErrLocked
-			}
+		m.mu.Lock()
+		e, ok := m.entries[r.ID]
+		m.mu.Unlock()
+		if ok && e.background && !withBackground {
+			continue
+		}
+		if slices.ContainsFunc(held(a, e, ok), func(h Ref) bool { return slices.Contains(refs, h) }) {
+			return ErrLocked
 		}
 	}
 	return nil
@@ -321,8 +415,12 @@ func fromStore(r store.Action) (*Action, error) {
 func (m *Manager) Run(id int64, fn func(ctx context.Context, progress func(int)) error) {
 	go func() {
 		m.waitTurn(id)
-		m.sem <- struct{}{}
-		defer func() { <-m.sem }()
+		sem := m.sem
+		if m.storage(id) {
+			sem = m.storageSem
+		}
+		sem <- struct{}{}
+		defer func() { <-sem }()
 		ctx := context.Background()
 		progress := func(p int) {
 			m.update(id, func(a *store.Action) { a.Progress = min(max(p, 0), 100) })
@@ -338,10 +436,33 @@ func (m *Manager) Run(id int64, fn func(ctx context.Context, progress func(int))
 			a.Error = errorJSON(err)
 		})
 		m.mu.Lock()
+		delete(m.entries, id)
 		close(m.finished)
 		m.finished = make(chan struct{})
 		m.mu.Unlock()
 	}()
+}
+
+// storage reports whether action id touches a storage box, a snapshot or a
+// subaccount of one. A store error counts as no.
+func (m *Manager) storage(id int64) bool {
+	found := false
+	err := m.st.Tx(func(tx store.Tx) error {
+		r, err := store.GetAction(tx, id)
+		if err != nil {
+			return err
+		}
+		a, err := fromStore(r)
+		if err != nil {
+			return err
+		}
+		found = slices.ContainsFunc(a.Resources, func(ref Ref) bool { return strings.HasPrefix(ref.Type, "storage_box") })
+		return nil
+	})
+	if err != nil {
+		slog.Error("classify action", "id", id, "err", err)
+	}
+	return found
 }
 
 // waitTurn returns once no running action with a lower ID than id shares a

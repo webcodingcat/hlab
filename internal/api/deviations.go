@@ -483,6 +483,30 @@ func Deviations() []Deviation {
 			Description: "a second action on the same server waits as running instead of answering 423 locked",
 		},
 		{
+			Endpoint:    "POST /floating_ips",
+			Description: "the assign action of a create with server waits as running behind a second action on the same server instead of answering 423 locked",
+		},
+		{
+			Endpoint:    "POST /primary_ips",
+			Description: "the assign action of a create with assignee waits as running behind a second action on the same server instead of answering 423 locked",
+		},
+		{
+			Endpoint:    "POST /servers/{id}/actions/change_dns_ptr",
+			Description: "waits as running behind actions that only queue on the server (a volume attach, an IP assign) instead of answering 423 locked; only an action that changes the server itself locks it",
+		},
+		{
+			Endpoint:    "POST /servers/{id}/actions/attach_to_network",
+			Description: "waits as running behind actions that only queue on the server instead of answering 423 locked; only an action that changes the server itself locks it",
+		},
+		{
+			Endpoint:    "POST /load_balancers/{id}/actions/attach_to_network",
+			Description: "waits as running behind target and service actions of the load balancer instead of answering 423 locked",
+		},
+		{
+			Endpoint:    "POST /servers/{id}/actions/enable_backup",
+			Description: "a command sent while the automatic daily backup of the server runs waits as running until the backup ends instead of answering 423 locked",
+		},
+		{
 			Endpoint:    "POST /firewalls/{id}/actions/apply_to_resources",
 			Description: "a second action on the same server waits as running instead of answering 423 locked",
 		},

@@ -33,10 +33,9 @@ import (
 // is not touched. What reaches the guest is read over SSH from the guest's
 // input devices, found by name in /proc/bus/input/devices.
 
-// Guest input device names (E25).
+// Guest input device names (E25); guestMouse is per host.
 const (
 	guestKeyboard = "AT Translated Set 2 keyboard"
-	guestMouse    = "Microsoft Vmbus HID-compliant Mouse"
 )
 
 // Linux input event types and codes the rows look for.
@@ -125,7 +124,7 @@ func testCON01Keyboard(t *testing.T, e *env, srv *server, c *rfbClient) {
 }
 
 // testCON01Mouse: pointer moves, a left click and one wheel step arrive at
-// the guest's Hyper-V mouse.
+// the guest's mouse (Hyper-V mouse or QEMU tablet).
 func testCON01Mouse(t *testing.T, e *env, srv *server, c *rfbClient) {
 	in := startGuestInput(t, e, srv, guestMouse, "mouse")
 	f := c.current()
@@ -141,7 +140,14 @@ func testCON01Mouse(t *testing.T, e *env, srv *server, c *rfbClient) {
 	c.pointer(t, rfbWheel, x2, y2)
 	c.pointer(t, 0, x2, y2)
 
-	in.wait(t, 30*time.Second, "absolute moves, left button down and up, one wheel step", func(evs []inputEvent) bool {
+	in.waitMouse(t, "absolute moves, left button down and up, one wheel step")
+}
+
+// waitMouse waits until the guest's mouse or tablet has read absolute
+// moves, a left button down and up and one wheel step; what names them.
+func (in *guestInput) waitMouse(t *testing.T, what string) {
+	t.Helper()
+	in.wait(t, 30*time.Second, what, func(evs []inputEvent) bool {
 		anyValue := func(int) bool { return true }
 		moved := hasEvent(evs, evAbs, absX, anyValue) || hasEvent(evs, evAbs, absY, anyValue)
 		down := hasEvent(evs, evKey, btnLeft, func(v int) bool { return v == 1 })

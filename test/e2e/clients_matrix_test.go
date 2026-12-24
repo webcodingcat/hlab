@@ -104,6 +104,9 @@ func testClients(t *testing.T, req string) {
 			continue
 		}
 		t.Run(r.Name, func(t *testing.T) {
+			if why, skip := rowSkipped(req + "/" + r.Name); skip {
+				t.Skip(why)
+			}
 			t.Parallel()
 			logged(func(t *testing.T) {
 				if r.Slots > 0 {

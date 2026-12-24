@@ -1,9 +1,12 @@
 package console
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -34,7 +37,7 @@ type serviceEnv struct {
 	opened  map[string][]*fakeConn
 }
 
-func newServiceEnv(t *testing.T) *serviceEnv {
+func newServiceEnv(t *testing.T, opts ...func(*Config)) *serviceEnv {
 	t.Helper()
 	authority, err := ca.Open(t.TempDir(), "hlab test CA", nil)
 	if err != nil {
@@ -63,7 +66,7 @@ func newServiceEnv(t *testing.T) *serviceEnv {
 		},
 		opened: map[string][]*fakeConn{},
 	}
-	e.svc = New(Config{
+	cfg := Config{
 		Host: consoleHost,
 		Cert: cert,
 		Open: func(_ context.Context, vm string) (platform.ConsoleConn, error) {
@@ -79,7 +82,11 @@ func newServiceEnv(t *testing.T) *serviceEnv {
 		},
 		Clock:   e.clk,
 		Session: SessionOptions{Interval: 10 * time.Millisecond},
-	})
+	}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	e.svc = New(cfg)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -167,6 +174,130 @@ func (e *serviceEnv) issue(t *testing.T, serverID int64, vm string) (string, str
 		t.Fatalf("Issue(%d, %s): %v", serverID, vm, err)
 	}
 	return wssURL, password
+}
+
+// dialedPeer is the hypervisor's side of a dialed console connection: it
+// records what arrives and notices when the service closes its end.
+type dialedPeer struct {
+	conn   net.Conn
+	mu     sync.Mutex
+	got    []byte
+	closed chan struct{}
+}
+
+func newDialedPeer(t *testing.T, conn net.Conn) *dialedPeer {
+	p := &dialedPeer{conn: conn, closed: make(chan struct{})}
+	go func() {
+		defer close(p.closed)
+		buf := make([]byte, 4096)
+		for {
+			n, err := conn.Read(buf)
+			p.mu.Lock()
+			p.got = append(p.got, buf[:n]...)
+			p.mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() { _ = conn.Close() })
+	return p
+}
+
+func (p *dialedPeer) received() []byte {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]byte(nil), p.got...)
+}
+
+func (p *dialedPeer) isClosed() bool {
+	select {
+	case <-p.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+// send writes b in the background, as the hypervisor does whether or not
+// anyone reads yet; the error arrives on the channel.
+func (p *dialedPeer) send(b []byte) <-chan error {
+	errc := make(chan error, 1)
+	go func() {
+		_ = p.conn.SetWriteDeadline(time.Now().Add(stepTimeout))
+		_, err := p.conn.Write(b)
+		errc <- err
+	}()
+	return errc
+}
+
+func waitSent(t *testing.T, errc <-chan error) {
+	t.Helper()
+	select {
+	case err := <-errc:
+		if err != nil {
+			t.Fatalf("dialed side write: %v", err)
+		}
+	case <-time.After(stepTimeout):
+		t.Fatalf("dialed side write did not finish")
+	}
+}
+
+// rfbGreeting is the ProtocolVersion an RFB server sends first.
+var rfbGreeting = []byte("RFB 003.008\n")
+
+// dialFake is a Config.Dial on net.Pipe: every dial of a VM in down fails
+// with InvalidState; any other dial gives one end of a pipe whose other
+// end writes the RFB greeting at once, and the password "Ab3dEf7h".
+type dialFake struct {
+	t      *testing.T
+	mu     sync.Mutex
+	down   map[string]bool
+	peers  map[string][]*dialedPeer
+	greets []<-chan error
+}
+
+func newDialFake(t *testing.T, down ...string) *dialFake {
+	d := &dialFake{t: t, down: map[string]bool{}, peers: map[string][]*dialedPeer{}}
+	for _, vm := range down {
+		d.down[vm] = true
+	}
+	return d
+}
+
+func (d *dialFake) dial(_ context.Context, vm string) (net.Conn, string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.down[vm] {
+		return nil, "", &platform.Error{Kind: platform.InvalidState, Op: "DialConsole"}
+	}
+	ours, theirs := net.Pipe()
+	p := newDialedPeer(d.t, theirs)
+	d.peers[vm] = append(d.peers[vm], p)
+	d.greets = append(d.greets, p.send(rfbGreeting))
+	return ours, "Ab3dEf7h", nil
+}
+
+func (d *dialFake) withDial(c *Config) { c.Dial = d.dial }
+
+// peer returns the last dialed connection of vm.
+func (d *dialFake) peer(t *testing.T, vm string) *dialedPeer {
+	t.Helper()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.peers[vm]) == 0 {
+		t.Fatalf("no console dialed for %s", vm)
+	}
+	return d.peers[vm][len(d.peers[vm])-1]
+}
+
+func waitPeerClosed(t *testing.T, p *dialedPeer, what string) {
+	t.Helper()
+	select {
+	case <-p.closed:
+	case <-time.After(stepTimeout):
+		t.Fatalf("%s: dialed connection still open", what)
+	}
 }
 
 func TestService(t *testing.T) {
@@ -260,6 +391,114 @@ func TestService(t *testing.T) {
 				if n := e.openCount(); n != 0 {
 					t.Errorf("%d consoles opened for a refused token", n)
 				}
+			})
+		}
+	})
+
+	t.Run("LHOST_08_Relay", func(t *testing.T) {
+		d := newDialFake(t)
+		e := newServiceEnv(t, d.withDial)
+		wssURL, password := e.issue(t, 8, "vm-8")
+		if password != "Ab3dEf7h" {
+			t.Errorf("password %q, want the dial's %q", password, "Ab3dEf7h")
+		}
+		peer := d.peer(t, "vm-8")
+
+		conn, _, err := e.dial(t, wssURL)
+		if err != nil {
+			t.Fatalf("dial %s: %v", wssURL, err)
+		}
+		c := newRFBClient(t, conn)
+		if got := c.read(len(rfbGreeting)); !bytes.Equal(got, rfbGreeting) {
+			t.Fatalf("first bytes %q, want the greeting written before the connection %q", got, rfbGreeting)
+		}
+		for _, errc := range d.greets {
+			waitSent(t, errc)
+		}
+
+		after := []byte{0x01, 0x00, 0xff, 0x7f, 'a', 'b'}
+		waitSent(t, peer.send(after))
+		if got := c.read(len(after)); !bytes.Equal(got, after) {
+			t.Errorf("client got %x, want %x", got, after)
+		}
+		fromClient := []byte{0x00, 0x01, 0x02, 0xfe, 0xff, 0x10}
+		c.write(fromClient)
+		eventually(t, "the client's bytes at the dialed side", func() bool {
+			return bytes.Equal(peer.received(), fromClient)
+		})
+
+		// The token's minute passes; the open relay keeps working.
+		e.clk.Advance(2 * time.Minute)
+		e.clk.fire()
+		later := []byte("later")
+		waitSent(t, peer.send(later))
+		if got := c.read(len(later)); !bytes.Equal(got, later) {
+			t.Errorf("client got %q after the token's minute, want %q", got, later)
+		}
+		c.write([]byte{0x42})
+		want := append(append([]byte(nil), fromClient...), 0x42)
+		eventually(t, "the client's byte after the token's minute", func() bool {
+			return bytes.Equal(peer.received(), want)
+		})
+		if peer.isClosed() {
+			t.Fatalf("dialed connection closed after the token's minute")
+		}
+
+		e.svc.CloseServer(8)
+		c.expectClosed()
+		waitPeerClosed(t, peer, "CloseServer")
+	})
+
+	t.Run("LHOST_08_Unused", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			check func(t *testing.T, e *serviceEnv, d *dialFake)
+		}{
+			{name: "expired", check: func(t *testing.T, e *serviceEnv, d *dialFake) {
+				e.issue(t, 9, "vm-9")
+				peer := d.peer(t, "vm-9")
+				e.clk.Advance(61 * time.Second)
+				eventually(t, "the unused dialed connection closed at token expiry", func() bool {
+					e.clk.fire()
+					return peer.isClosed()
+				})
+			}},
+			{name: "close_server", check: func(t *testing.T, e *serviceEnv, d *dialFake) {
+				e.issue(t, 10, "vm-10")
+				peer := d.peer(t, "vm-10")
+				e.svc.CloseServer(10)
+				waitPeerClosed(t, peer, "CloseServer")
+			}},
+			{name: "invalid_state", check: func(t *testing.T, e *serviceEnv, _ *dialFake) {
+				wssURL, password := e.issue(t, 11, "vm-off")
+				if !regexp.MustCompile(`^wss://console\.hetzner\.internal/\?server_id=11&token=`).MatchString(wssURL) {
+					t.Errorf("wss_url %q, want a console URL of server 11", wssURL)
+				}
+				if !regexp.MustCompile(`^[A-Za-z0-9]{8}$`).MatchString(password) {
+					t.Errorf("password %q, want 8 letters and digits", password)
+				}
+				conn, _, err := e.dial(t, wssURL)
+				if err != nil {
+					t.Fatalf("dial %s: %v", wssURL, err)
+				}
+				if err := conn.SetReadDeadline(time.Now().Add(stepTimeout)); err != nil {
+					t.Fatalf("set read deadline: %v", err)
+				}
+				_, err = io.Copy(io.Discard, conn)
+				var ce websocket.CloseError
+				if !errors.As(err, &ce) {
+					t.Fatalf("connection ended with %v, want a close with \"console unavailable\"", err)
+				}
+				if ce.Reason != "console unavailable" {
+					t.Errorf("close reason %q, want %q", ce.Reason, "console unavailable")
+				}
+			}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				d := newDialFake(t, "vm-off")
+				e := newServiceEnv(t, d.withDial)
+				tc.check(t, e, d)
 			})
 		}
 	})

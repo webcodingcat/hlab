@@ -10,10 +10,12 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -195,9 +197,9 @@ func TestConsoleProxy(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
 			defer cancel()
-			c, _, err := websocket.Dial(ctx, local, &websocket.DialOptions{HTTPHeader: originHeader("http://wails.localhost")})
+			c, _, err := websocket.Dial(ctx, local, &websocket.DialOptions{HTTPHeader: originHeader(bridge.ConsoleOrigin)})
 			if err != nil {
-				t.Fatalf("dial %s from origin wails.localhost: %v", local, err)
+				t.Fatalf("dial %s from origin %s: %v", local, bridge.ConsoleOrigin, err)
 			}
 			defer func() { _ = c.CloseNow() }()
 			c.SetReadLimit(-1)
@@ -255,7 +257,7 @@ func TestConsoleProxy(t *testing.T) {
 			if err == nil {
 				ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
 				defer cancel()
-				c, _, err := websocket.Dial(ctx, local, &websocket.DialOptions{HTTPHeader: originHeader("http://wails.localhost")})
+				c, _, err := websocket.Dial(ctx, local, &websocket.DialOptions{HTTPHeader: originHeader(bridge.ConsoleOrigin)})
 				if err == nil {
 					defer func() { _ = c.CloseNow() }()
 					if _, data, err := c.Read(ctx); err == nil {
@@ -284,5 +286,55 @@ func TestConsoleProxy(t *testing.T) {
 				t.Errorf("dial from origin evil.example: status 101, want refused")
 			}
 		})
+	})
+
+	t.Run("LUI_03_Origin", func(t *testing.T) {
+		const port, otherPort = 43117, 43118
+		ca := newTestCA(t, "hlab test CA")
+		up := newConsoleUpstream(t, ca.issue(t, consoleHost))
+		var mu sync.Mutex
+		var asked []string
+		proxy := bridge.NewConsole(bridge.ConsoleDeps{
+			CA:      func(context.Context) ([]byte, error) { return ca.pem, nil },
+			Dial:    dialTo(up.addr, &asked, &mu),
+			Origins: []string{fmt.Sprintf("127.0.0.1:%d", port)},
+		})
+		otherPlatform := "wails://localhost"
+		if runtime.GOOS == "linux" {
+			otherPlatform = "http://wails.localhost"
+		}
+		wssURL := "wss://" + consoleHost + "/?server_id=7&token=0b1e7c9a-4f3d-4c2b-9a8e-1d2c3b4a5f60"
+
+		for _, tc := range []struct {
+			name, origin string
+			admit        bool
+		}{
+			{"console_origin", bridge.ConsoleOrigin, true},
+			{"deps_origin", fmt.Sprintf("http://127.0.0.1:%d", port), true},
+			{"localhost", "http://localhost", false},
+			{"other_platform", otherPlatform, false},
+			{"other_port", fmt.Sprintf("http://127.0.0.1:%d", otherPort), false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				local, err := proxy.Open(wssURL)
+				if err != nil {
+					t.Fatalf("Open(%s): %v", wssURL, err)
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+				defer cancel()
+				c, resp, err := websocket.Dial(ctx, local, &websocket.DialOptions{HTTPHeader: originHeader(tc.origin)})
+				if err == nil {
+					defer func() { _ = c.CloseNow() }()
+				}
+				switch {
+				case tc.admit && err != nil:
+					t.Errorf("dial from origin %s: %v, want admitted", tc.origin, err)
+				case !tc.admit && err == nil:
+					t.Errorf("dial from origin %s: accepted, want refused", tc.origin)
+				case !tc.admit && resp != nil && resp.StatusCode == http.StatusSwitchingProtocols:
+					t.Errorf("dial from origin %s: status 101, want refused", tc.origin)
+				}
+			})
+		}
 	})
 }

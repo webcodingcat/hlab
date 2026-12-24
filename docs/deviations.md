@@ -62,11 +62,15 @@ crash-consistent, like the disk after a power cut; its size is that of
 the uncompressed disk file. Backups ignore the shown backup window: HLab
 makes one backup per server and day at its first hourly check of that
 day, but only while the cloud runs, and days on which it did not run get
-no backup later. Daily and manual backups share seven slots.
+no backup later. Daily and manual backups share seven slots. A command
+sent to a server while its daily backup runs waits until the backup ends
+(seconds, up to about half a minute for large disks under load) instead of
+answering `locked`.
 
 The rescue system is Debian 13 booting from a disk of its own; the
 server's disk stays `/dev/sda`, and what you write to the rescue disk is
-lost. The first rescue takes longer because the rescue disk is prepared.
+lost. On Linux the rescue disk is an extra `/dev/vda` next to the server
+disk `/dev/sda`. The first rescue takes longer because the rescue disk is prepared.
 Rescue ends with the next boot that HLab starts, or after 60 minutes; a
 reboot from inside the guest keeps it enabled. The ISOs are five Ubuntu
 and Debian installer images of HLab's own list, with HLab's own IDs,
@@ -229,7 +233,9 @@ network attachments, alias IPs, subnets and routes for the network;
 targets and services for the load balancer and its target servers;
 record changes for the zone; deleting storage box subaccounts and
 snapshots for the box, so one `tofu destroy` removes a box with all of
-them; and the firewall actions of a new server
+them; the assignment of a new floating or primary IP created with a
+server, network attachments and a server's `change_dns_ptr` beside
+actions that only queue on the server or load balancer; and the firewall actions of a new server
 for the firewall, so servers created together with one firewall all
 succeed. A waiting action shows as `running`, runs in the order sent,
 and its change appears when it succeeds. Actions that change a resource
@@ -256,6 +262,91 @@ HLab sends Hetzner's rate limit headers and counts each project's
 requests against 3600 per hour, but never refuses a request for it unless
 you set a `rate_limit` [fault](guide.md#rate-limits); scripts that would
 run into Hetzner's limit work in HLab.
+
+## Boot firmware
+
+Servers on Windows boot with UEFI and Secure Boot; Hetzner's servers boot
+with BIOS. This difference stays. Servers on Linux boot with BIOS (QEMU's
+SeaBIOS), like Hetzner's.
+
+## Linux host
+
+On Linux the cloud runs with QEMU instead of Hyper-V. Servers need
+`/dev/kvm` for normal speed; without it they start in slow emulation
+(the setting `kvm` in `settings.toml` turns KVM off on purpose). A start
+is refused, with one line per item, while QEMU, `qemu-img`, TAP, bridge VLAN
+filtering or nftables for bridges is missing. QEMU must be 9.0 or newer; with
+an older one, or one whose version cannot be read, the start is refused and
+the message names the version found and the version needed.
+
+The names of the cloud resolve on the host on every Linux setup. HLab
+looks at how the host resolves names and picks one way for each start:
+systemd-resolved (a stub in `/etc/resolv.conf`) gets a rule for the zones
+of the cloud only; NetworkManager, or no manager at all, gets
+`/etc/resolv.conf` replaced by a file that names HLab's DNS server alone,
+and HLab puts it back when the cloud stops (and at the next start after a
+crash); openresolv (`resolvconf`) gets HLab's server as its only name
+server for as long as the cloud runs. With the last two, other names
+resolve through HLab as well, which forwards them to your usual servers.
+When another program rewrites `/etc/resolv.conf` meanwhile, HLab writes its
+file back within a few seconds.
+
+A start is refused, with the error `firewall_blocks`, when a host firewall
+drops the traffic through the bridge (typical with ufw, firewalld or
+Docker, because `br_netfilter` sends bridged traffic through the host
+firewall). HLab waits up to three minutes for the path to open, changes
+nothing on the firewall and prints the command for each firewall it
+finds, for example `sudo ufw route allow in on <bridge> out on <bridge>`.
+Run it and start the cloud again.
+
+The trust switch for the HLab CA works on Linux for the system store
+(`update-ca-trust` with the anchor folder
+`/etc/ca-certificates/trust-source/anchors` on Arch-family systems,
+`update-ca-certificates` with `/usr/local/share/ca-certificates` on Debian
+and Ubuntu). Browsers with their own
+store, such as Firefox and Chromium, do not use it; `hlab ca trust on`
+says so. Saved server
+state works; a saved state that cannot be loaded (for example after a QEMU
+update) is discarded and the server boots from its disk. This is reported
+on the `start_server` action with the error `saved_state_discarded` and in
+the log.
+
+On Linux the server console is served by QEMU's own VNC server, so it
+differs from Windows in four points:
+
+- The VNC password has 8 characters, not 32, because QEMU checks only 8.
+- A console of a server that is off does not connect: the URL is given,
+  but the connection closes until the server runs. Request a new URL after
+  the start.
+- An open console closes when the server powers off or is saved, because
+  its QEMU process ends; on Windows it stays open and shows black.
+- A second `request-console` for the same server replaces the password of
+  the first; connect with the newest URL and password.
+
+The tray program has the same icon states, menu and window content as on
+Windows. It is checked by the automated tray run on the test machine, in fresh
+VMs of CachyOS and Kubuntu 26.04 (KDE Plasma), Ubuntu 26.04 (GNOME), Debian 13
+(Xfce) and Linux Mint 27 (Cinnamon). The package adds the menu entry "HLab"; a program
+built from a working copy is started with `hlab-tray` in a terminal. The
+desktop places the window. On GNOME a single click on the icon is expected to open the
+menu, not the window.
+
+Some desktops show no tray icons: stock Debian GNOME (without the
+extension) and MATE (without the XApp status applet). There the window opens
+at start and shows a notice on top: the AppIndicator extension
+(`gnome-shell-extension-appindicator`, then log in again and turn it on in
+Extensions) on GNOME, the packages `xapp-sn-watcher` and
+`mate-xapp-status-applet` on MATE, a tray that shows StatusNotifierItem
+icons elsewhere. Closing the window keeps HLab running; the menu entry
+"HLab" opens it again. Your user must be in the group `hlab` to
+use the cloud, to read the logs and to save settings from the window; the
+tray and `hlab` tell a user outside the group the command that adds them.
+The change reaches a session only after a new login.
+
+Faults and Storage Boxes work as on Windows. To use a box's share from the
+host, mount it with `mount -t cifs` (package `cifs-utils`); it needs the
+`cifs` module of the running kernel, so reboot after a kernel update before
+the first mount.
 
 ## WSL2
 

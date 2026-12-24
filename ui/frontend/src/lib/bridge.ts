@@ -83,3 +83,13 @@ export function openConsoleWindow(project: string, id: number, name: string): Pr
 export function openConsoleProxy(wssURL: string): Promise<string> {
   return service<string>("Console", "Open", wssURL);
 }
+
+/** clipboardText returns the text on the clipboard, read by the tray; "" when it holds none. */
+export function clipboardText(): Promise<string> {
+  return Call.ByName("main.Windows.ClipboardText") as Promise<string>;
+}
+
+/** trayNotice returns the notice of a desktop without tray icons, read by the tray; "" when there is none. */
+export function trayNotice(): Promise<string> {
+  return Call.ByName("main.Windows.TrayNotice") as Promise<string>;
+}

@@ -21,7 +21,9 @@ import (
 	"github.com/webcodingcat/hlab/internal/platform/platformtest"
 	resactions "github.com/webcodingcat/hlab/internal/resources/actions"
 	"github.com/webcodingcat/hlab/internal/resources/networks"
+	"github.com/webcodingcat/hlab/internal/resource"
 	"github.com/webcodingcat/hlab/internal/resources/servers"
+	"github.com/webcodingcat/hlab/internal/resources/volumes"
 	"github.com/webcodingcat/hlab/internal/store"
 )
 
@@ -44,6 +46,14 @@ type netEnv struct {
 
 func newNetEnv(t *testing.T) *netEnv {
 	t.Helper()
+	return newNetEnvWith(t, false)
+}
+
+// newNetEnvWith is newNetEnv that also mounts the volumes module, wired
+// like the cloud does, when withVolumes is set; volume pushes pass the
+// gate untouched.
+func newNetEnvWith(t *testing.T, withVolumes bool) *netEnv {
+	t.Helper()
 	cat, err := catalog.Load("../../../catalog")
 	if err != nil {
 		t.Fatalf("load shipped catalog: %v", err)
@@ -54,7 +64,21 @@ func newNetEnv(t *testing.T) *netEnv {
 	e.srv = servers.New(d)
 	e.nw = networks.New(networks.Deps{Store: d.Store, Catalog: cat, Servers: e.srv, PushAgent: e.push})
 	e.srv.SetNetworks(e.nw)
-	e.Env = apitest.New(t, e.srv, e.nw, resactions.New())
+	mods := []resource.Module{e.srv, e.nw, resactions.New()}
+	if withVolumes {
+		vol := volumes.New(volumes.Deps{
+			Catalog:    cat,
+			Store:      d.Store,
+			Platform:   e.fake,
+			DataFolder: d.Settings.DataFolder,
+			VMPrefix:   d.Settings.VMPrefix,
+			CheckDisk:  e.srv.CheckDisk,
+			PushAgent:  func(context.Context) error { return nil },
+		})
+		e.srv.SetVolumes(vol)
+		mods = append(mods, vol)
+	}
+	e.Env = apitest.New(t, mods...)
 	return e
 }
 
@@ -603,6 +627,7 @@ func TestNetworks(t *testing.T) {
 	t.Run("CLI-01/members", testMembers)
 	t.Run("CLI-02/queue", testQueue)
 	t.Run("CLI-02/effect", testEffect)
+	t.Run("CLI-02/server_queue", testServerQueue)
 
 	testAttach(t)
 	testContribute(t)
@@ -1017,5 +1042,126 @@ func wantUnchanged(t *testing.T, e *netEnv, server, network int64, routes []rout
 	})
 	if err != nil {
 		t.Fatalf("load records: %v", err)
+	}
+}
+
+// testServerQueue: attach_to_network, detach_from_network and
+// change_alias_ips of a server wait behind a volume attach, which only
+// queues on the server, and answer locked while a power action of the
+// server runs.
+func testServerQueue(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		attached bool // the server is in the network before the action
+		body     func(network int64) map[string]any
+		done     func(t *testing.T, e *netEnv, server, network int64)
+	}{
+		{
+			name: "attach_to_network",
+			body: func(n int64) map[string]any { return map[string]any{"network": n} },
+			done: func(t *testing.T, e *netEnv, s, n int64) { mustPrivateNet(t, e, s, n) },
+		},
+		{
+			name:     "detach_from_network",
+			attached: true,
+			body:     func(n int64) map[string]any { return map[string]any{"network": n} },
+			done: func(t *testing.T, e *netEnv, s, n int64) {
+				if _, ok := privateNet(t, e, s, n); ok {
+					t.Errorf("after detach_from_network: server %d still in network %d", s, n)
+				}
+			},
+		},
+		{
+			name:     "change_alias_ips",
+			attached: true,
+			body:     func(n int64) map[string]any { return map[string]any{"network": n, "alias_ips": []string{"10.0.1.20"}} },
+			done: func(t *testing.T, e *netEnv, s, n int64) {
+				if got := mustPrivateNet(t, e, s, n).AliasIPs; !slices.Equal(got, []string{"10.0.1.20"}) {
+					t.Errorf("after change_alias_ips: alias_ips %v, want [10.0.1.20]", got)
+				}
+			},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newNetEnvWith(t, true)
+			n := createNetwork(t, e, netBody("net", "10.0.0.0/16", "10.0.1.0/24"))
+			s := createServer(t, e, "s", "fsn1", nil)
+			if c.attached {
+				attach(t, e, s, n.ID, nil)
+			}
+
+			// A power action of the server refuses the network action.
+			calls := countCalls(e, "Power")
+			releasePower := e.fake.Block("Power")
+			t.Cleanup(releasePower)
+			power := startedAction(t, serverAction(e, s, "reset", nil), "reset")
+			waitCalls(t, e, "Power", calls+1, "reset")
+			wantError(t, serverAction(e, s, c.name, c.body(n.ID)),
+				http.StatusLocked, "locked", c.name+" while a power action of the server runs")
+			releasePower()
+			waitSuccess(t, e, power, "reset")
+
+			// A volume attach only queues on the server: the network
+			// action waits behind it.
+			vol := createVolume(t, e)
+			calls = countCalls(e, "AttachDisk")
+			releaseAttach := e.fake.Block("AttachDisk")
+			t.Cleanup(releaseAttach)
+			volAttach := startedAction(t, e.Do(http.MethodPost, fmt.Sprintf("/volumes/%d/actions/attach", vol), map[string]any{"server": s}),
+				"attach volume")
+			waitCalls(t, e, "AttachDisk", calls+1, "attach volume")
+			e.gate.Close()
+			a := startedAction(t, serverAction(e, s, c.name, c.body(n.ID)), c.name+" while a volume attaches to the server")
+			releaseAttach()
+			releaseNet := e.gate.Next(t, c.name+" queued behind the volume attach")
+			if got := e.GetAction(volAttach.ID); got.Status != "success" {
+				t.Errorf("volume attach when the queued %s worked: %q, want success", c.name, got.Status)
+			}
+			releaseNet()
+			e.gate.Open()
+			waitSuccess(t, e, a, c.name)
+			c.done(t, e, s, n.ID)
+		})
+	}
+}
+
+// createVolume creates a detached 10 GB volume in fsn1 and waits for it.
+func createVolume(t *testing.T, e *netEnv) int64 {
+	t.Helper()
+	resp := e.Do(http.MethodPost, "/volumes", map[string]any{"name": "vol", "size": 10, "location": "fsn1"})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST /volumes: status %d (%s), want 201", resp.StatusCode, apitest.ErrorCode(t, resp))
+	}
+	var b struct {
+		Volume struct {
+			ID int64 `json:"id"`
+		} `json:"volume"`
+		Action apitest.Action `json:"action"`
+	}
+	apitest.Decode(t, resp, &b)
+	waitSuccess(t, e, b.Action, "create volume")
+	return b.Volume.ID
+}
+
+// countCalls is the number of platform calls of op so far.
+func countCalls(e *netEnv, op string) int {
+	n := 0
+	for _, c := range e.fake.Calls() {
+		if c.Op == op {
+			n++
+		}
+	}
+	return n
+}
+
+// waitCalls waits until the platform saw at least n calls of op.
+func waitCalls(t *testing.T, e *netEnv, op string, n int, what string) {
+	t.Helper()
+	deadline := time.Now().Add(apitest.ActionTimeout)
+	for countCalls(e, op) < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: no %s call within %s", what, op, apitest.ActionTimeout)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

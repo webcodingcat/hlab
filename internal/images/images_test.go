@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,6 +47,7 @@ func newSource(t *testing.T) *source {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /img/"+imageFile, func(w http.ResponseWriter, _ *http.Request) {
 		s.downloads.Add(1)
+		w.Header().Set("Content-Length", strconv.Itoa(len(s.image)))
 		_, _ = w.Write(s.image)
 	})
 	mux.HandleFunc("GET /img/SHA256SUMS", func(w http.ResponseWriter, _ *http.Request) {
@@ -84,10 +86,10 @@ func (s *source) catalog() map[string]images.Source {
 	}
 }
 
-// converter is the Convert callback; it counts its calls and writes dst.
+// converter is the Import callback; it counts its calls and writes dst.
 type converter struct{ calls atomic.Int64 }
 
-func (c *converter) convert(_ context.Context, src, dst string) error {
+func (c *converter) convert(_ context.Context, src, _, dst string) error {
 	c.calls.Add(1)
 	data, err := os.ReadFile(src)
 	if err != nil {
@@ -102,7 +104,8 @@ func newStore(t *testing.T, s *source, c *converter) *images.Store {
 		Dir:     t.TempDir(),
 		Catalog: s.catalog(),
 		HTTP:    s.srv.Client(),
-		Convert: c.convert,
+		Import:  c.convert,
+		Ext:     "vhdx",
 	})
 }
 
@@ -554,5 +557,66 @@ func TestImages(t *testing.T) {
 				}
 			})
 		}
+	})
+
+	t.Run("LIFE_11", func(t *testing.T) {
+		type report struct {
+			name        string
+			done, total int64
+		}
+		var mu sync.Mutex
+		var reports []report
+		ctx := images.WithProgress(context.Background(), func(name string, done, total int64) {
+			mu.Lock()
+			defer mu.Unlock()
+			reports = append(reports, report{name, done, total})
+		})
+		src := newSource(t)
+		size := int64(len(src.image))
+		check := func(t *testing.T, what string) {
+			t.Helper()
+			mu.Lock()
+			got := append([]report(nil), reports...)
+			reports = nil
+			mu.Unlock()
+			if len(got) == 0 {
+				t.Fatalf("%s: no progress report, want at least the one at the end", what)
+			}
+			// The checksum file may report too; the image's last report
+			// carries its full size.
+			lastOf := map[string]report{}
+			for _, r := range got {
+				lastOf[r.name] = r
+			}
+			found := false
+			for name, r := range lastOf {
+				if name != "" && r.done == size && r.total == size {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("%s: reports %+v, want a named download whose last report has done = total = %d", what, got, size)
+			}
+			prev := map[string]int64{}
+			for _, r := range got {
+				if r.done < prev[r.name] {
+					t.Errorf("%s: reports %+v: bytes done of %q go back", what, got, r.name)
+					break
+				}
+				prev[r.name] = r.done
+			}
+		}
+
+		if _, err := newStore(t, src, &converter{}).Ensure(ctx, "debian-13"); err != nil {
+			t.Fatalf("Ensure: %v", err)
+		}
+		check(t, "image download")
+
+		sum := sha256.Sum256(src.image)
+		dst := filepath.Join(t.TempDir(), "file.deb")
+		if err := images.Fetch(ctx, src.srv.Client(), []string{src.srv.URL + "/img/" + imageFile}, hex.EncodeToString(sum[:]), dst); err != nil {
+			t.Fatalf("Fetch: %v", err)
+		}
+		check(t, "Fetch")
 	})
 }

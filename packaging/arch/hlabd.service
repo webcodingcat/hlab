@@ -1,0 +1,12 @@
+[Unit]
+Description=hlab daemon
+After=network-online.target local-fs.target nss-lookup.target systemd-resolved.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+KillMode=mixed
+# No start limit: a systemd reload drops the extension hlabd asks for; hlabd's own steps have deadlines.
+TimeoutStartSec=infinity
+TimeoutStopSec=180
+ExecStart=/usr/bin/hlabd

@@ -8,7 +8,7 @@
 
   // Settings mirrors settings.Settings (json tags equal to the toml keys).
   type Settings = {
-    cloud: { stop_behaviour: string };
+    cloud: { stop_behaviour: string; kvm: boolean };
     network: { public_range: string };
     storage: { data_folder: string };
     resources: { reserve_ram_mb: number; reserve_disk_gb: number };
@@ -229,7 +229,8 @@
       </button>
     </div>
     <p id="trust-risk" class="small muted">
-      Adds the HLab CA certificate to the Windows trust store and to the WSL2 distros; switching off removes it. The CA
+      Adds the HLab CA certificate to the trust store of this host: the Windows store and the WSL2 distros on Windows, the
+      system store on Linux (not browsers with their own store, such as Firefox); switching off removes it. The CA
       cannot be limited to HLab's domains: if its key were stolen while trust is on, it could be used to forge TLS
       certificates for any domain. Keep it off unless you need it.
     </p>

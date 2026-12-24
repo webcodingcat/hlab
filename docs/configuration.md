@@ -19,6 +19,7 @@ lost.
 ```toml
 [cloud]
 stop_behaviour = "save"
+kvm = true
 
 [network]
 public_range = "198.19.0.0/16"
@@ -37,17 +38,25 @@ trust_ca = false
 level = "info"
 ```
 
+On Linux the file is `/etc/hlab/settings.toml` (`/etc/hlab-dev` for the
+development service), writable for the group `hlab`; the default data
+folder is `/var/lib/hlab/data` and the log is `/var/log/hlab/hlabd.log`
+(`hlab-dev` in the names of the development service). The custom catalog
+files below lie in the same config folder, and the shipped catalogs in
+`/usr/share/hlab/catalog` come with the package.
+
 An unknown key or an invalid value stops the start; the message is in the
 log `%ProgramData%\hlab-dev\logs\hlabd.log`.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `[cloud]` `stop_behaviour` | `"save"` | `"save"` or `"shutdown"`: what happens to running servers when the cloud stops or Windows shuts down; see [Stop behaviour](#stop-behaviour). |
+| `[cloud]` `kvm` | `true` | Linux only: `true` lets QEMU use `/dev/kvm` when it is usable; `false` runs servers in slow emulation. |
 | `[network]` `public_range` | `"198.19.0.0/16"` | IPv4 range of the public addresses; see [Public range](#public-range). |
 | `[storage]` `data_folder` | `<data folder>\data` | Folder of the VM disks, seed ISOs, downloaded images and ISOs, snapshots, backups, volumes, the appliance and the storage VM; see [Data folder](#data-folder). |
-| `[resources]` `reserve_ram_mb` | `4096` | RAM in MB kept free for Windows. Creating, starting or changing the type of a server answers `resource_unavailable` when the server's RAM exceeds the host's free RAM minus this reserve. |
+| `[resources]` `reserve_ram_mb` | `4096` | RAM in MB kept free for the host (Windows or Linux). Creating, starting or changing the type of a server answers `resource_unavailable` when the server's RAM exceeds the host's free RAM minus this reserve. |
 | `[resources]` `reserve_disk_gb` | `50` | Disk space in GB kept free in the data folder. Creating, rebuilding or changing the type of a server, creating an image and creating or resizing a volume answer `resource_unavailable` when the disks of all servers and volumes, grown to their full size, would leave less than this free. |
-| `[certificates]` `trust_ca` | `false` | Whether the HLab CA, which signs managed certificates, is in the trust store of Windows and of the WSL2 distributions. Set it with [`hlab ca trust`](commands.md#hlab-ca-trust); while it is `true`, every cloud start adds the CA again. Read the [risk](guide.md#trusting-the-hlab-ca) before you switch it on. |
+| `[certificates]` `trust_ca` | `false` | Whether the HLab CA, which signs managed certificates, is in the trust store of Windows and of the WSL2 distributions, or of the system on Linux. Set it with [`hlab ca trust`](commands.md#hlab-ca-trust); while it is `true`, every cloud start adds the CA again. Read the [risk](guide.md#trusting-the-hlab-ca) before you switch it on. |
 | `[logging]` `level` | `"info"` | `"debug"`, `"info"`, `"warn"` or `"error"`: the level of `hlabd.log`; see [Log files](#log-files). |
 
 ### Stop behaviour
@@ -69,7 +78,7 @@ When Windows shuts down while the cloud runs, Hyper-V itself saves or
 shuts down the appliance and the servers, with the stop behaviour of the
 last `hlab cloud start`. Hyper-V does not accept a new value for running
 VMs, so a changed `stop_behaviour` applies to a Windows shutdown only
-after the next `hlab cloud start`. After the reboot the cloud is stopped;
+after the next `hlab cloud start`. On Linux a shutdown sends hlabd SIGTERM, which stops the cloud with the current `stop_behaviour`, so a changed value applies at once. After the reboot the cloud is stopped;
 `hlab cloud start` resumes or powers on the servers that ran.
 
 ### Public range
@@ -401,7 +410,7 @@ The folder of `[storage]` `data_folder` holds:
 |---|---|
 | `vms` | The configuration files of the server VMs. |
 | `disks` | Server disks and their seed ISOs, and the rescue disk of a server in rescue. |
-| `images` | Downloaded system images as base disks, the rescue base `rescue-v2.vhdx`, and the snapshots and backups of all projects as `image-<id>.vhdx`. |
+| `images` | Downloaded system images as base disks, the rescue base `rescue-v3` (vhdx on Windows, qcow2 on Linux), and the snapshots and backups of all projects as `image-<id>.vhdx`. |
 | `isos` | Downloaded ISOs of `isos.json`, and own ISOs as `own-<id>-<hash>.iso`. |
 | `volumes` | Volume disks as `volume-<id>.vhdx`. |
 | `cache\debs` | Downloaded packages of `appliance-debs.json` and `storage-debs.json`. |

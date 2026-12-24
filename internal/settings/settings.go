@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -30,6 +29,8 @@ type Settings struct {
 // Cloud is the table [cloud].
 type Cloud struct {
 	StopBehaviour string `toml:"stop_behaviour" json:"stop_behaviour"` // "save" | "shutdown"
+	// KVM lets QEMU use /dev/kvm; false runs the VMs without acceleration.
+	KVM bool `toml:"kvm" json:"kvm"`
 }
 
 // Network is the table [network].
@@ -61,9 +62,9 @@ type Logging struct {
 // Defaults returns the settings without a settings file.
 func Defaults() Settings {
 	return Settings{
-		Cloud:     Cloud{StopBehaviour: "save"},
+		Cloud:     Cloud{StopBehaviour: "save", KVM: true},
 		Network:   Network{PublicRange: netip.MustParsePrefix("198.19.0.0/16")},
-		Storage:   Storage{DataFolder: filepath.Join(programData(), profile.Current().DataDirName, "data")},
+		Storage:   Storage{DataFolder: profile.DefaultDataFolder()},
 		Resources: Resources{ReserveRAMMB: 4096, ReserveDiskGB: 50},
 		Logging:   Logging{Level: "info"},
 	}
@@ -114,8 +115,14 @@ func Write(path string, s Settings) error {
 	if err := toml.NewEncoder(&b).Encode(s); err != nil {
 		return fmt.Errorf("encode settings: %w", err)
 	}
+	_, statErr := os.Stat(path)
 	if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if statErr != nil {
+		if err := markNew(path); err != nil {
+			return fmt.Errorf("permissions of %s: %w", path, err)
+		}
 	}
 	return nil
 }
@@ -207,11 +214,4 @@ func validateRange(r netip.Prefix) error {
 		}
 	}
 	return nil
-}
-
-func programData() string {
-	if d := os.Getenv("ProgramData"); d != "" {
-		return d
-	}
-	return `C:\ProgramData`
 }

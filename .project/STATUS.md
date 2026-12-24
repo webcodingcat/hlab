@@ -6,12 +6,19 @@ STATUS: DONE
 
 <!-- One or two sentences per line; details belong in the phase folder. -->
 
-- Milestone: 1
-- Phase: milestone 1 complete; all phases done, tag `wcc-milestone-1` set locally; phase folders 01-29 and B1-B4 removed, the tag keeps them (folder 30 stays for REL-03)
-- Base branch: main
-- Last done: phase 30 merged into main (2026-11-26): private repository `webcodingcat/hlab` created and `main` pushed, CI green on f19f01a (second run, after the WiX EULA step and an SBOX-18 test fix), release workflow in place; full `task e2e` green apart from the known CLI-02/load_balancers flake (three reruns green)
+- Milestone: 2
+- Phase: 43 done (2026-12-23), the last phase of milestone 2. Milestone close (2026-12-24): all end-to-end tests green on f08f128/a026f62 (`task e2e`, `task tm:test` with Linux, desktop and Windows rows); three outside download failures (archive.ubuntu.com, cloud.debian.org) passed three times each when run again. Fixed at the close: the tray check opens the window by the icon, the Kubuntu install wakes the display, failed VM builds stop QEMU, `task e2e` on Windows skips the Linux package tests, storage applies of waiting actions are merged (CLI-07 on Windows), the tmreport test on the Windows CI runner. CI 51589391362 green; tag `wcc-milestone-2` on the milestone branch (not pushed)
+- Leftovers the user may delete: `~/vm/exp43-cloud` (29 GB) and `~/vm/exp43-tray` (72 GB) from phase 43's experiments, `~/vm/fix43-kubuntu` from the Kubuntu repair; the phases' desktop bases are `~/vm/linux-desktop-test` (tests) and, once built, `~/vm/linux-desktop`
+- Windows (2026-12-22): full run in the Windows VM of the test machine on 1a2bc1c: 229 passed, 0 failed, 1 skipped (CAT-03, no hcloud context `HLab`), 1 h 29 min; report `~/vm/windows11-test/reports/windows-1a2bc1c….txt`. The phases' VM is `~/vm/windows11` (not yet created; `~/vm/windows11-test` belongs to `task tm:test`); `~/vm/win11-experiment`, `win11-clean` and `win11-phase44` are experiment leftovers the user may delete
+- Base branch: wcc/milestone-2
+- Release (2026-12-24): all 14 manual checks fit; `main` gets milestone 2 and is published as v0.2.0. Leftover from the DOC-13 check the user may delete: `~/vm/check-doc13` (7.1 GB).
+- Last done: 43 One command (task tm:linux:tray) installs the built package in fresh desktop VMs of CachyOS, Kubuntu, Ubuntu, Linux Mint and Debian, operates the tray there and saves icon, menu, window, console and notice as one HTML sheet; on Debian with Xfce it shows that hlab's names resolve with NetworkManager. The console window now connects at its first try (one click sent two console requests).
 - Released (2026-11-26): `main` holds milestone 1 (3936af8, CI green) and is pushed; v0.1.0 published at https://github.com/webcodingcat/hlab/releases/tag/v0.1.0 with hlab-0.1.0.msi, hlab-setup-0.1.0.exe and SHA256SUMS.txt
-- Next: REL-03 fits (2026-11-26), no manual checks open; /wcc:project plans milestone 2
+- Test machine (2026-12-19): the project runs on the test machine LinuxDev (CachyOS); the packages of SPEC.md "Machine prerequisites", the `task` link, the Ansible collection, Playwright's Chromium and the dev service are installed; `task build`, `task lint`, `task test` pass. The Cloud API description was re-pinned (060d00b; Hetzner had changed it, the old copy was not at hand, so the two were not compared). Full `task e2e` on 060d00b: 281 PASS, 3 failures, 13 skips (e2e 79 min, archpkg 14 min, debpkg 19 min). UI-04 fails without an hcloud context `HLab`: it expects Hetzner's refusal of an invalid token to read "unable to authenticate", Hetzner answers "the token you have provided is invalid". SRV-11 (`hcloud server reboot` failed with "qmp: connection closed") and debian-13 DEB-02 (`hlab cloud start` in the test VM did not finish within 10 minutes while downloading the appliance image, both package VMs in parallel) passed when run alone; F3 settled all three. The desktop session lacks the group `hlab-dev` until the user logs in again (checked 2026-12-20); until then phases and end-to-end tests on the test machine itself are started through `sudo -u saij env PATH="$PATH" HOME="$HOME" bash -c '...'`, which takes the groups anew.
+- Not checked by a main session (2026-12-22): why the e2e deadlock never showed on the user's Windows PC is a guess (timing, speed, number of cores); in plan 44-05 the implementer adjusted a name check of the TM-07 test (the report names leaf subtests such as `API-01/host`), which the phase called intended and the review passed. The release checks in the hand-made test VMs with the installer suite (`task e2e:elevated`) stay on the user's Windows PC. CI for 55dd50d is green
+- The user lifted the pause after phase 44 (2026-12-22): phases 42 and 43 run without a further question. The experiment VMs `win11-experiment`, `win11-clean` and `win11-phase44` are kept
+- Second feasibility experiment done (2026-12-22, EXPERIMENTS.md E179 to E187); phase 42 added E188 to E193 and re-read E185 (most likely a stopped run, not a deadlock). The phases' Linux VMs `~/vm/linux/<system>` exist only for `cachyos` and `mint-27`; `~/vm/linux-test/` belongs to `task tm:test`; installation media are cached in `~/vm/media`. Leftovers of the experiments: `~/vm/exp-linux/` (about 100 GB incl. `seed/` with 12 GB), all VMs shut down
+- Next: all phases of milestone 2 are built
 
 ## Open manual checks
 
@@ -21,6 +28,7 @@ STATUS: DONE
      milestone. -->
 
 - none
+
 
 ## Open decisions
 
@@ -34,5 +42,4 @@ STATUS: DONE
 
 ## If BLOCKED
 
-- Reason: -
-- Decision needed: -
+- none

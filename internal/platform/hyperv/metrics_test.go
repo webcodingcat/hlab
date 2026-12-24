@@ -1,3 +1,5 @@
+//go:build windows
+
 package hyperv
 
 import (
@@ -72,4 +74,5 @@ func TestHyperV(t *testing.T) {
 			t.Errorf("counters for %d VMs, want %d: %+v", len(got), len(want), got)
 		}
 	})
+	t.Run("SRV-07/reset", testReset)
 }

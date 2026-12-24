@@ -4,6 +4,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"time"
@@ -19,8 +20,9 @@ type Platform interface {
 	SetVM(ctx context.Context, name string, spec VMSpec) error // cpu, ram (stopped only)
 	DeleteVM(ctx context.Context, name string) error
 	// SetStopAction sets only the VM's automatic stop action, the action
-	// the host applies to it when Windows shuts down. Hyper-V refuses a
-	// change on a running VM with an InvalidState error.
+	// the host applies to it when the host shuts down. Hyper-V refuses a
+	// change on a running VM with an InvalidState error. It may do
+	// nothing where hlabd itself saves the VMs at host shutdown.
 	SetStopAction(ctx context.Context, name string, a StopAction) error
 	// VMs returns the names of the VMs whose name starts with prefix.
 	VMs(ctx context.Context, prefix string) ([]string, error)
@@ -31,9 +33,13 @@ type Platform interface {
 	AttachNIC(ctx context.Context, vm string, nic NICSpec) error
 	DetachNIC(ctx context.Context, vm, mac string) error
 	// SetNICDeny replaces the MAC deny ACLs (both directions) of the VM's
-	// adapter with MAC mac by deny, running or not; idempotent.
+	// adapter with MAC mac by deny, running or not; idempotent. It and
+	// NICSpec.DenyMACs may do nothing where the segment already isolates
+	// the guests.
 	SetNICDeny(ctx context.Context, vm, mac string, deny []net.HardwareAddr) error
-	// CreateDisk creates a thin VHDX, optionally as a copy of the base from.
+	// CreateDisk creates a thin disk in the platform's format (DiskExt),
+	// optionally as a copy of the base from. A non-zero page83 is the
+	// disk identifier the guest sees (where the platform can set it).
 	CreateDisk(ctx context.Context, path string, sizeBytes int64, from string, page83 [16]byte) error
 	// CreateChildDisk creates the differencing VHDX path on the VHDX parent
 	// with a new disk identifier.
@@ -47,9 +53,17 @@ type Platform interface {
 	// hard disk drive of vm, read in one call (cloud start cleanup, E37).
 	// NotFound when vm does not exist or path is not attached to it.
 	SetDiskIOPS(ctx context.Context, vm, path string, max int) error
-	// CompactDisk shrinks the detached dynamic VHDX path to the blocks in
-	// use (Optimize-VHD -Mode Full).
+	// CompactDisk shrinks the detached dynamic disk path to the blocks in
+	// use (Hyper-V: Optimize-VHD -Mode Full). It may do nothing.
 	CompactDisk(ctx context.Context, path string) error
+	// DiskExt is the extension of this platform's disk files without the
+	// dot: "vhdx" (Hyper-V) or "qcow2" (QEMU). Shared code builds every
+	// disk file name with it and never writes ".vhdx" itself.
+	DiskExt() string
+	// ImportImage writes the base disk dst (extension DiskExt) from the
+	// verified download src, whose format is "raw" or "qcow2". Hyper-V
+	// converts as before (qcow2 to raw in Go, VHD footer, Convert-VHD).
+	ImportImage(ctx context.Context, src, format, dst string) error
 	// SetDVD sets the DVD drive on SCSI controller 1: slot 0 cidata, slot 1
 	// user ISO; "" ejects.
 	SetDVD(ctx context.Context, vm string, slot int, iso string) error
@@ -69,6 +83,15 @@ type Console interface {
 	// OpenConsole opens the screen, keyboard and mouse of VM vm; one per
 	// open RFB connection. NotFound when the VM does not exist.
 	OpenConsole(ctx context.Context, vm string) (ConsoleConn, error)
+}
+
+// ConsoleDialer is a hypervisor that serves RFB itself (QEMU's VNC).
+type ConsoleDialer interface {
+	// DialConsole sets a fresh VNC password of vm, valid for one minute,
+	// and connects to its RFB server; conn starts with the server's
+	// ProtocolVersion. NotFound for an unknown VM, InvalidState when it
+	// does not run.
+	DialConsole(ctx context.Context, vm string) (conn net.Conn, password string, err error)
 }
 
 // ConsoleConn is one open console of a VM. Calls are serialized by the
@@ -112,6 +135,9 @@ type VMSpec struct {
 	DynamicMemory bool   // dynamic memory, minimum DynamicMemoryMinMB; false: static
 	Folder        string // VM configuration folder in the data folder
 	StopAction    StopAction
+	// UserNet adds one more NIC on QEMU's user-mode network (Linux only,
+	// the appliance's uplink); Hyper-V ignores it.
+	UserNet bool
 }
 
 // DynamicMemoryMinMB is the minimum memory of a VM with dynamic memory.
@@ -212,8 +238,9 @@ func (s VMState) String() string {
 	return fmt.Sprintf("VMState(%d)", int(s))
 }
 
-// Segment is where a network adapter is connected: the public PVLAN
-// (isolated port), a private network's access VLAN 2..4092 or the trunk.
+// Segment is where a network adapter is connected: the public segment
+// (isolated port; a PVLAN on Hyper-V), a private network's access VLAN
+// 2..4092 or the trunk.
 // Promiscuous (with PublicPVLAN) makes the adapter the PVLAN's promiscuous
 // port; only the appliance's public adapter uses it. Trunk carries VLANs
 // 2..4092 tagged with native VLAN 0; only the appliance's second adapter
@@ -239,9 +266,11 @@ func SegmentFor(location string, networkID int64) Segment {
 
 // NICSpec describes a network adapter.
 type NICSpec struct {
-	MAC      net.HardwareAddr
-	Segment  Segment
-	DenyMACs []net.HardwareAddr // other members of the same private network
+	MAC     net.HardwareAddr
+	Segment Segment
+	// DenyMACs are the other members of the same private network; a
+	// platform whose segment already isolates guests may ignore them.
+	DenyMACs []net.HardwareAddr
 }
 
 // BootDevice is one entry of the boot order: Kind "disk" (Slot = LUN) or
@@ -269,7 +298,20 @@ type Resources struct {
 	MemoryMB, FreeMemoryMB int64
 	LogicalCPUs            int
 	FreeDiskBytes          int64
+	// Accelerated is false when VMs run without hardware acceleration (QEMU
+	// without KVM); Hyper-V is always accelerated.
+	Accelerated bool
 }
+
+// Accelerator is implemented by a platform whose VMs can run without
+// hardware acceleration. UseKVM(false) forbids KVM at the next start.
+type Accelerator interface {
+	UseKVM(on bool)
+}
+
+// ErrStateDiscarded is wrapped in the error of a PowerStart whose saved state
+// could not be loaded: the VM was booted from disk instead and is running.
+var ErrStateDiscarded = errors.New("saved state discarded, booted from disk")
 
 // ErrorKind classifies a platform error; the action worker maps it to a
 // Hetzner error code.

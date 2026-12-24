@@ -36,6 +36,7 @@ import (
 	resactions "github.com/webcodingcat/hlab/internal/resources/actions"
 	"github.com/webcodingcat/hlab/internal/resources/firewalls"
 	"github.com/webcodingcat/hlab/internal/resources/networks"
+	"github.com/webcodingcat/hlab/internal/resources/primaryips"
 	"github.com/webcodingcat/hlab/internal/resources/servers"
 	"github.com/webcodingcat/hlab/internal/resources/sshkeys"
 	"github.com/webcodingcat/hlab/internal/shacrypt"
@@ -1060,6 +1061,120 @@ func TestServers(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("CLI-02/dns_ptr_queue", func(t *testing.T) {
+		fake := platformtest.NewFake()
+		gate := apitest.NewPushGate(t)
+		env := newRDNSFirewallEnv(t, fake, gate)
+		id := createdServer(t, env, "rdns", nil)
+		resp := env.Do(http.MethodGet, fmt.Sprintf("/servers/%d", id), nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /servers/%d: status %d, want 200", id, resp.StatusCode)
+		}
+		var sv struct {
+			Server struct {
+				PublicNet struct {
+					IPv4 *struct {
+						IP     string `json:"ip"`
+						DNSPtr string `json:"dns_ptr"`
+					} `json:"ipv4"`
+				} `json:"public_net"`
+			} `json:"server"`
+		}
+		apitest.Decode(t, resp, &sv)
+		if sv.Server.PublicNet.IPv4 == nil {
+			t.Fatalf("server %d has no public IPv4", id)
+		}
+		ip := sv.Server.PublicNet.IPv4.IP
+		ptr := func(name string) map[string]any { return map[string]any{"ip": ip, "dns_ptr": name} }
+
+		// A power action of the server refuses change_dns_ptr.
+		release := block(t, fake, "Power")
+		power, _ := startAction(t, env, id, "reset", nil)
+		wantError(t, postAction(env, id, "change_dns_ptr", ptr("locked.example.com")),
+			http.StatusLocked, "locked", "change_dns_ptr while a power action of the server runs")
+		release()
+		if a := env.WaitAction(power); a.Status != "success" {
+			t.Fatalf("reset: action %q %+v, want success", a.Status, a.Error)
+		}
+
+		// A firewall apply only queues on the server: change_dns_ptr waits
+		// behind it.
+		resp = env.Do(http.MethodPost, "/firewalls", map[string]any{"name": "fw"})
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST /firewalls: status %d (%s), want 201", resp.StatusCode, apitest.ErrorCode(t, resp))
+		}
+		var fw struct {
+			Firewall struct {
+				ID int64 `json:"id"`
+			} `json:"firewall"`
+		}
+		apitest.Decode(t, resp, &fw)
+		gate.Close()
+		resp = env.Do(http.MethodPost, fmt.Sprintf("/firewalls/%d/actions/apply_to_resources", fw.Firewall.ID), map[string]any{
+			"apply_to": []any{map[string]any{"type": "server", "server": map[string]any{"id": id}}},
+		})
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("apply_to_resources: status %d (%s), want 201", resp.StatusCode, apitest.ErrorCode(t, resp))
+		}
+		var applied struct {
+			Actions []apitest.Action `json:"actions"`
+		}
+		apitest.Decode(t, resp, &applied)
+		if len(applied.Actions) == 0 {
+			t.Fatalf("apply_to_resources: no action")
+		}
+		releaseApply := gate.Next(t, "apply_to_resources")
+		dns, _ := startAction(t, env, id, "change_dns_ptr", ptr("web.example.com"))
+		releaseApply()
+		releaseDNS := gate.Next(t, "change_dns_ptr queued behind apply_to_resources")
+		for _, a := range applied.Actions {
+			if got := env.GetAction(a.ID); got.Status != "success" {
+				t.Errorf("apply_to_resources action %d when the queued change_dns_ptr worked: %q, want success", a.ID, got.Status)
+			}
+		}
+		releaseDNS()
+		gate.Open()
+		if a := env.WaitAction(dns); a.Status != "success" {
+			t.Fatalf("change_dns_ptr: action %q %+v, want success", a.Status, a.Error)
+		}
+		resp = env.Do(http.MethodGet, fmt.Sprintf("/servers/%d", id), nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /servers/%d: status %d, want 200", id, resp.StatusCode)
+		}
+		apitest.Decode(t, resp, &sv)
+		if got := sv.Server.PublicNet.IPv4; got == nil || got.DNSPtr != "web.example.com" {
+			t.Errorf("after change_dns_ptr: public_net.ipv4 %+v, want dns_ptr web.example.com", got)
+		}
+	})
+}
+
+// newRDNSFirewallEnv mounts the servers, primary IPs and firewalls modules
+// on the shipped catalog and platform p, wired like the cloud does; every
+// agent push waits at gate.
+func newRDNSFirewallEnv(t *testing.T, p platform.Platform, gate *apitest.PushGate) *apitest.Env {
+	t.Helper()
+	cat, err := catalog.Load("../../../catalog")
+	if err != nil {
+		t.Fatalf("load shipped catalog: %v", err)
+	}
+	d := apitest.ServersDeps(t, cat, p)
+	d.PushAgent = gate.Wait
+	srv := servers.New(d)
+	pip := primaryips.New(primaryips.Deps{
+		Store:       d.Store,
+		Catalog:     cat,
+		PublicRange: d.PublicRange,
+		Servers:     srv,
+		PushAgent:   d.PushAgent,
+	})
+	srv.SetPublicIPs(pip)
+	srv.OnDelete(pip.ServerDeleted)
+	srv.SetDNSPtrs(pip)
+	fw := firewalls.New(firewalls.Deps{Store: d.Store, PushAgent: d.PushAgent})
+	srv.SetFirewalls(fw)
+	srv.OnDelete(fw.ServerDeleted)
+	return apitest.New(t, srv, pip, fw, resactions.New())
 }
 
 // newNetworkFirewallEnv mounts the servers, networks and firewalls modules

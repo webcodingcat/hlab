@@ -50,6 +50,7 @@ var (
 var (
 	appSizes   = []int{16, 20, 24, 32, 48, 256}
 	stateSizes = []int{16, 20, 24, 32}
+	pngSize    = 64 // the state icons of the Linux tray
 	programs   = []string{"hlab-tray", "hlab", "hlabd"}
 )
 
@@ -71,6 +72,7 @@ func Generate(root string) error {
 	if err := write(filepath.Join(iconDir, "app.ico"), appICO); err != nil {
 		return err
 	}
+	app64 := drawApp(pngSize)
 	for _, st := range states {
 		frames := map[int]*image.NRGBA{}
 		for _, s := range stateSizes {
@@ -81,6 +83,13 @@ func Generate(root string) error {
 			return err
 		}
 		if err := write(filepath.Join(iconDir, st.name+".ico"), ico); err != nil {
+			return err
+		}
+		var b bytes.Buffer
+		if err := png.Encode(&b, withDot(app64, st.dot)); err != nil {
+			return err
+		}
+		if err := write(filepath.Join(iconDir, st.name+".png"), b.Bytes()); err != nil {
 			return err
 		}
 	}

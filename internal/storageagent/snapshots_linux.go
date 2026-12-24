@@ -91,14 +91,19 @@ func (a *Agent) deleteSnapshotJob(ctx context.Context, job agentapi.StorageJob) 
 
 // deleteSnapshot removes the snapshot subvolume name of box and, after the
 // deletion finished, the stale qgroups, then checks the accounting (E18).
+//
+// Every subvolume deletion of the agent uses -c: it commits and wakes the
+// btrfs cleaner, so the following "subvolume sync" returns at once instead
+// of waiting for the cleaner's 30 s round (every apply and job is serial,
+// so each wait would hold up all other actions of the storage VM).
 func (a *Agent) deleteSnapshot(ctx context.Context, box, name string) error {
-	if _, err := run(ctx, "btrfs", "subvolume", "delete", filepath.Join(a.o.Root, snapshotDir, box, name)); err != nil {
+	if _, err := run(ctx, "btrfs", "subvolume", "delete", "-c", filepath.Join(a.o.Root, snapshotDir, box, name)); err != nil {
 		return err
 	}
 	if _, err := run(ctx, "btrfs", "subvolume", "sync", a.o.Root); err != nil {
 		return err
 	}
-	if _, err := run(ctx, "btrfs", "qgroup", "clear-stale", a.o.Root); err != nil {
+	if err := a.clearStale(ctx); err != nil {
 		return err
 	}
 	return a.checkQuota(ctx)

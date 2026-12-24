@@ -10,7 +10,7 @@ or a browser), `none` (wiring or configuration the tests around it cover),
 
 "Client" means the unmodified hcloud CLI, OpenTofu provider
 hetznercloud/hcloud and Ansible collection hetzner.hcloud in the versions
-pinned in SPEC.md. "Hetzner behaviour" means the behaviour described in the
+SPEC.md names, or newer ones of the same major version. "Hetzner behaviour" means the behaviour described in the
 frozen OpenAPI description and Hetzner's API documentation.
 
 ## Milestone 1
@@ -71,7 +71,7 @@ resource types.
 - SRV-10 reset root password sets a new root password on a running server that works for SSH login (goal 2) [e2e]
 - SRV-11 enable rescue boots a Linux rescue system that does not run from the server disk, with the given SSH keys and the returned root password; the server disk stays `/dev/sda`; after disable and reboot the installed system runs (goal 2) [e2e]
 - SRV-12 create image (snapshot) stores the server's disk as an image; a server created from it boots with the same content (goal 2) [e2e]
-- SRV-13 a server with backups enabled gets one backup per day while the cloud runs; the oldest beyond 7 is deleted (goal 2) [unit]
+- SRV-13 a server with backups enabled gets one backup per day while the cloud runs; the oldest beyond 7 is deleted; a command of the user is not refused with `locked` because such an automatic backup runs (goal 2) [unit]
 - SRV-14 create image with type backup creates a manual backup of a server with backups enabled (goal 2) [unit]
 - SRV-15 attach ISO inserts the ISO into the server's virtual DVD drive and the server boots from it after reset; detach ISO removes it (goal 2) [e2e]
 - SRV-16 deleting a server removes its VM and disk and releases its IPs, except primary IPs with `auto_delete` false (goal 4) [e2e]
@@ -313,11 +313,131 @@ of IDEA.md rather than a numbered goal.
 - DOC-07 README and guides are understandable for their audience, and the help texts name only views and buttons that exist [manual]
 - DOC-08 `docs/development/release-checks.md` describes how to set up the two test VMs of the release checks with the repository's scripts, which the developer runs (Hyper-V, fresh Windows, nested virtualization; one with the development tools for the elevated installer suite, one without them for the user's flow), and what runs in which [manual]
 
+## Milestone 2
+
+The Linux host with QEMU: Arch Linux and CachyOS with KDE Plasma, and the
+Debian family (checked on Debian 13, Ubuntu 26.04, Kubuntu 26.04 and Linux
+Mint 27 with GNOME, KDE Plasma, Cinnamon and Xfce;
+`decisions/linux-releases.md`). "The end-to-end
+requirements of milestone 1 for X hold on a Linux host" means: the
+end-to-end tests of those categories pass unchanged in what they check
+against a cloud on Linux; requirements about WSL2, NRPT, `net use`, the
+Windows installer and Windows itself are left out, their Linux
+counterparts are listed here.
+
+### Two platforms (`PLAT`)
+
+- PLAT-01 the service, the management command and the tray build for Windows and for Linux from one code base, and the fast tests pass on both (goal 3) [none]
+- PLAT-02 after the restructuring for two platforms every end-to-end test of milestone 1 still passes on Windows with Hyper-V (goal 2) [e2e]
+- PLAT-03 a state written by v0.1.0 on Windows is read unchanged by the new version, without a migration (goal 3) [unit]
+
+### Linux host (`LHOST`)
+
+- LHOST-01 on Linux the cloud starts with QEMU alone, without libvirt, and uses KVM when `/dev/kvm` is usable (goal 2) [e2e]
+- LHOST-02 without KVM the cloud starts with emulation, `hlab cloud status` and the tray say that it runs slower, and a server boots and is reachable (goal 2) [e2e]
+- LHOST-03 on Linux the cloud refuses to start and names exactly what is missing when QEMU, `qemu-img` or a needed kernel feature is not available (goal 3) [unit]
+- LHOST-04 the Linux host reaches the API at `http://api.hetzner.internal/v1` and a server via SSH, and a guest cannot reach another guest directly even with a hand-made route (goal 2) [e2e]
+- LHOST-05 on Linux servers reach the internet outbound while hlab changes neither the host's forwarding settings nor the configuration of the user's firewall (goal 2) [e2e]
+- LHOST-06 the end-to-end requirements of milestone 1 for catalog, servers, SSH keys, metadata and volumes hold on a Linux host (goal 2) [e2e]
+- LHOST-07 the end-to-end requirements of milestone 1 for private networks, primary and floating IPs, reverse DNS, firewalls, load balancers, certificates and DNS zones hold on a Linux host, with the host in place of host and WSL2 (goal 2) [e2e]
+- LHOST-08 the end-to-end requirements of milestone 1 for the server console, fault injection, Storage Boxes and the MCP server hold on a Linux host (goals 2, 5, 6) [e2e]
+- LHOST-09 when a firewall of the host (ufw, firewalld) blocks hlab, cloud start names the firewall and the command that allows hlab, and changes nothing itself (goal 3) [unit]
+- LHOST-10 the Linux host mounts a box's share `backup` and a subaccount's share over SMB and reads and writes them (goal 2) [e2e]
+- LHOST-11 on Linux every server boots with legacy BIOS, as Hetzner's x86 cloud servers do, so a guest has no `/sys/firmware/efi` (goal 2) [e2e]
+
+### Linux names and trust (`LDNS`)
+
+- LDNS-01 with systemd-resolved, names of hlab zones and `*.hetzner.internal` resolve on the host while the cloud runs, all other names keep their resolver, and stop removes the entries (goals 2, 4) [e2e]
+- LDNS-02 hlab detects how the host resolves names in the order systemd-resolved, NetworkManager, resolvconf, plain `/etc/resolv.conf`, and uses the first that applies (goal 3) [unit]
+- LDNS-03 where the host cannot split by domain, `/etc/resolv.conf` points to hlab while the cloud runs, hlab forwards all other names, and stop (or the next start after a crash) restores the file exactly (goal 4) [unit]
+- LDNS-04 the trust switch adds the hlab CA to the trust store of the Linux system and removes it again (goal 2) [e2e]
+
+### Linux lifecycle and rights (`LLIFE`)
+
+- LLIFE-01 a member of the group `hlab` starts and stops the cloud and uses `hlab` and the tray without a password, and for a user outside the group `sudo hlab` works (goal 3) [e2e]
+- LLIFE-02 for a user outside the group `hlab`, `hlab` and the tray name the group and the command to join it (goal 3) [unit]
+- LLIFE-03 on Linux stop with "save" saves the state of running servers and start resumes them, stop with "shutdown" shuts them down and start powers them on, and afterwards all resources still work (goal 3) [e2e]
+- LLIFE-04 a saved server state that cannot be loaded, for example after an update of QEMU, makes the server boot from its disk, and the action and the log say so (goal 3) [unit]
+- LLIFE-05 shutting the Linux machine down with a running cloud follows the stop behaviour; after the reboot the cloud is stopped (goal 3) [manual]
+- LLIFE-06 the cloud never starts with the Linux machine (goal 3) [none]
+- LLIFE-07 on Linux stopping the cloud removes the network interfaces, routes, DNS entries and firewall rules it added; starting adds them again (goal 4) [e2e]
+- LIFE-11 on Windows and Linux `hlab cloud start` prints each step of the start as it happens, downloads with their progress, and ends when the cloud runs (exit code 0) or the start fails or is refused (exit code 1, with the reason); Ctrl+C ends only the display and the cloud goes on starting (goal 3) [unit]
+
+### Tray on Linux (`LUI`)
+
+- LUI-01 on KDE Plasma under Wayland the tray program starts, shows its icon with the cloud status in the system tray and opens its window (goal 3) [e2e]
+- LUI-02 every view of the tray console works against the service on Linux, checked through the same bridge the tray window uses (goal 3) [e2e]
+- LUI-03 the console window of the tray shows a server's screen on Linux and takes keyboard and mouse input (goal 2) [e2e]
+- LUI-04 tray icon, menu, window and console window look and feel right on KDE Plasma 6 under Wayland (goal 3) [manual]
+- UI-19 on Windows and Linux the console window's button "Paste text" types the text of the clipboard into the server as characters of a US keyboard, whatever keyboard the user has, and the window says that the server expects a US keyboard (goal 3) [e2e]
+
+### Linux package (`LPKG`)
+
+- LPKG-01 `pacman -U` of the package file installs hlab with its dependencies on a fresh Arch Linux, creates the group `hlab` without members, adds a menu entry for the tray and prints how to join the group (goal 3) [e2e]
+- LPKG-02 installing a newer package over an older one keeps settings and state (goal 3) [e2e]
+- LPKG-03 `pacman -R` stops the cloud and removes VMs, network interfaces, routes, DNS entries, firewall rules, the service and the CA from the trust store; it keeps the user data and prints the one command that deletes them (goal 4) [e2e]
+- LPKG-04 after `pacman -R` and the printed command no file of hlab remains on the machine; only the group `hlab` stays, as is usual on Arch (goal 4) [e2e]
+- LPKG-05 a pushed tag `vX.Y.Z` also builds `hlab-X.Y.Z-1-x86_64.pkg.tar.zst` in the hosted CI and publishes it with the Windows files and its checksum in the GitHub release (goal 3) [none]
+- LPKG-06 every push to `main` and to a milestone branch and every pull request against `main` runs build, fast tests and linter for Linux as well as for Windows, and from phase 37, which adds that job, the package build (goal 3) [none]
+
+### Debian family (`DEB`)
+
+- DEB-01 `apt install ./hlab_X.Y.Z-1_amd64.deb` installs hlab with its dependencies on a fresh Debian 13 and on a fresh Ubuntu 26.04, creates the group `hlab` without members, adds a menu entry for the tray and prints how to join the group (goal 3) [e2e]
+- DEB-02 on Debian 13 and on Ubuntu 26.04 a member of the group `hlab` starts the cloud from the installed package, a server boots and is reachable via SSH from the host under its name, and stopping the cloud removes the network interfaces, routes, DNS entries and firewall rules (goals 2, 4) [e2e]
+- DEB-03 installing a newer `.deb` over an older one keeps settings and state (goal 3) [e2e]
+- DEB-04 `apt remove` stops the cloud and removes VMs, network interfaces, routes, DNS entries, firewall rules, the service and the CA from the trust store; it keeps the user data (goal 4) [e2e]
+- DEB-05 `apt purge` also deletes the user data; afterwards no file of hlab remains on the machine, only the group `hlab` (goal 4) [e2e]
+- DEB-06 on Debian 13 and Ubuntu 26.04 the trust switch adds the hlab CA to the trust store of the system and removes it again (goal 2) [e2e]
+- DEB-07 when QEMU on the host is older than the minimum version, as can happen with an hlab built from source, the cloud refuses to start and names the version it found and the version it needs (goal 3) [unit]
+- DEB-08 a pushed tag `vX.Y.Z` also builds `hlab_X.Y.Z-1_amd64.deb` in the hosted CI, built on the oldest checked system so that its programs start on every system whose components meet the minimums, and publishes it with the other files and its checksum in the GitHub release (goal 3) [none]
+- DEB-09 every push to `main` and to a milestone branch and every pull request against `main` also builds the `.deb` (goal 3) [none]
+- DEB-11 the dependencies written into the `.deb` carry the minimum version of every component, and the one for QEMU is the same minimum the check at cloud start uses, so `apt` refuses the installation and names the component where one is too old (goal 3) [unit]
+- DEB-10 every end-to-end test of the Linux host passes on the test machine in a development VM of each checked system (CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13, Linux Mint 27) set up as the developer guide says; the tray test of LUI-01 runs where the desktop is KDE Plasma, and the package tests run once, directly on the test machine (goal 2) [e2e]
+
+### Tray on Debian-family desktops (`DUI`)
+
+From phase 43 Claude goes through DUI-01 to DUI-04 on the test machine
+(TM-03) and the user's part is the look at the screenshot sheet (TM-04).
+
+- DUI-01 on Ubuntu 26.04 with GNOME, tray icon with the cloud status, menu, window with its icon, console window and, for a user outside the group `hlab`, the notice with the command to join work and look right, under the session the desktop starts by default (goal 3) [manual]
+- DUI-02 the same on Kubuntu 26.04 with KDE Plasma (goal 3) [manual]
+- DUI-03 the same on Linux Mint 27 with Cinnamon (goal 3) [manual]
+- DUI-04 the same on Debian 13 with Xfce; that the names of hlab resolve there with the desktop's NetworkManager is TM-05 (goal 3) [manual]
+- DUI-05 when the desktop offers no place for a tray icon, the tray program opens its window directly and names what has to be installed for the icon (goal 3) [unit]
+
+### Test machine (`TM`)
+
+The test machine is a physical PC with CachyOS that belongs to Claude
+alone. Windows is part of it: the Windows end-to-end tests run in a
+Windows 11 VM on it (TM-06 to TM-08).
+
+- TM-01 on the test machine one command creates a development VM of a named checked system from the distribution's own image or installer and sets it up as the developer guide says, without a person (goal 3) [e2e]
+- TM-02 one command runs the full end-to-end tests of the Linux host for a commit in the development VMs of all checked systems, several at a time as the memory allows, and ends with one report that names per system the tests that passed, failed and were skipped (goal 2) [e2e]
+- TM-03 one command creates a fresh desktop VM of each checked desktop (CachyOS and Kubuntu 26.04 with KDE Plasma, Ubuntu 26.04 with GNOME, Linux Mint 27 with Cinnamon, Debian 13 with Xfce) without development tools, installs the built package as a user would, operates the tray there and saves a screenshot of the tray icon with the cloud status, the menu, the window, the console window and the notice for a user outside the group `hlab` (goal 3) [e2e]
+- TM-04 the screenshots of all desktops come out as one sheet, a single file with desktop and step named at each picture; the user's look at it before a release is the manual check of LUI and DUI (goal 3) [e2e]
+- TM-05 on Debian 13 with Xfce the same run shows that hlab's names resolve on the host with the desktop's NetworkManager (goal 3) [e2e]
+- TM-06 on the test machine one command creates a Windows 11 development VM from the unmodified Windows 11 ISO the user put on its disk: Windows installed with Hyper-V and WSL2, the development tools, the repository built and the dev service registered, without a person (goal 3) [e2e]
+- TM-07 one command runs the full Windows end-to-end tests for a commit of the checkout on the test machine in that VM, pushed or not, and ends with a report in the form of TM-02 that names the tests that passed, failed and were skipped (goal 2) [e2e]
+- TM-08 every end-to-end test of the Windows host passes on the test machine in the Windows VM (goal 2) [e2e]
+
+### Clients on Linux (`LCLI`)
+
+- LCLI-01 on a Linux host each client passes the same per-resource runs as on Windows with only its endpoint changed, Ansible running natively (goal 1) [e2e]
+- LCLI-02 on a Linux host each client builds the example environment of the success criterion, it is reachable via SSH from the host, and the client deletes it completely (goal 1) [e2e]
+
+### Documentation (`DOC`)
+
+- DOC-09 README, guides and help texts say for every step that differs between Windows and Linux what to do on each: installation, the group `hlab`, removal, the known differences, and end-to-end tests against QEMU in the developer guide; like the other documentation rows it holds at the close of every phase, measured against what is built so far [manual]
+- DOC-10 `docs/development/release-checks.md` describes the checks on the test machine before a release: the commands that create its VMs and run the full tests on Linux and, from phase 44, on Windows in the Windows VM, the tray check, the screenshot sheet, and what is still done by hand in a fresh VM: shutdown with a running cloud and removal; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
+- DOC-11 the README lists the checked Linux systems and desktops, and the components hlab needs on Linux with their minimum versions, saying where a version is only the lowest one checked; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
+- DOC-12 the developer guide describes how to set up a development machine on each checked system (CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13, Linux Mint 27) with commands to copy, which are the commands the test machine runs, and how to set up a test machine of one's own (CachyOS on real hardware, what it needs, the rights, and from phase 44 the Windows VM with the Windows 11 ISO it needs); like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
+- DOC-13 the developer guide describes building and installing hlab from source on Linux, with the minimum versions of the components, for systems the packages do not serve; like the other documentation rows it holds at the close of every phase, measured against what is built so far (goal 3) [manual]
+
 ## Later
 
 What the target vision in IDEA.md will need, not built yet.
 
-- LINUX-01 run hlab with the tray on Linux with KVM/libvirt
+- LINUX-02 run hlab on Linux distributions of other families, and check further desktops (for example MATE)
 
 ## Out of scope
 
@@ -531,3 +651,71 @@ What the target vision in IDEA.md will need, not built yet.
 | DOC-06 | all | x |
 | DOC-07 | all | x |
 | DOC-08 | 16 | x |
+| PLAT-01 | 31 | x |
+| PLAT-02 | 38 | x |
+| PLAT-03 | 31 | x |
+| LHOST-01 | 32 | x |
+| LHOST-02 | 33 | x |
+| LHOST-03 | 32 | x |
+| LHOST-04 | 32 | x |
+| LHOST-05 | 32 | x |
+| LHOST-06 | 33 | x |
+| LHOST-07 | 34 | x |
+| LHOST-08 | 35 | x |
+| LHOST-09 | 34 | x |
+| LHOST-10 | 35 | x |
+| LHOST-11 | 33 | x |
+| LDNS-01 | 32 | x |
+| LDNS-02 | 34 | x |
+| LDNS-03 | 34 | x |
+| LDNS-04 | 34 | x |
+| LLIFE-01 | 37 | x |
+| LLIFE-02 | 37 | x |
+| LLIFE-03 | 33 | x |
+| LLIFE-04 | 33 | x |
+| LLIFE-05 | 37 | x |
+| LLIFE-06 | 37 | x |
+| LLIFE-07 | 32 | x |
+| LIFE-11 | F2 | x |
+| LUI-01 | 36 | x |
+| LUI-02 | 36 | x |
+| LUI-03 | 36 | x |
+| LUI-04 | 36 | x |
+| UI-19 | F2 | x |
+| LPKG-01 | 37 | x |
+| LPKG-02 | 37 | x |
+| LPKG-03 | 37 | x |
+| LPKG-04 | 37 | x |
+| LPKG-05 | 37 | x |
+| LPKG-06 | 31 | x |
+| LCLI-01 | 38 | x |
+| LCLI-02 | 38 | x |
+| DOC-09 | all |  |
+| DOC-10 | 38 | x |
+| DEB-01 | 39 | x |
+| DEB-02 | 40 | x |
+| DEB-03 | 39 | x |
+| DEB-04 | 39 | x |
+| DEB-05 | 39 | x |
+| DEB-06 | 39 | x |
+| DEB-07 | 40 | x |
+| DEB-08 | 39 | x |
+| DEB-09 | 39 | x |
+| DEB-10 | 42 | x |
+| DUI-01 | 41 | x |
+| DUI-02 | 41 | x |
+| DUI-03 | 41 | x |
+| DUI-04 | 41 | x |
+| DUI-05 | 41 | x |
+| DOC-11 | 41 | x |
+| DOC-12 | 41 | x |
+| DEB-11 | 39 | x |
+| DOC-13 | 41 | x |
+| TM-01 | 42 | x |
+| TM-02 | 42 | x |
+| TM-03 | 43 | x |
+| TM-04 | 43 | x |
+| TM-05 | 43 | x |
+| TM-06 | 44 | x |
+| TM-07 | 44 | x |
+| TM-08 | 44 | x |

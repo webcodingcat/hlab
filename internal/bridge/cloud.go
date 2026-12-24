@@ -3,8 +3,10 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,7 +29,7 @@ const statusTimeout = 5 * time.Second
 
 // State is the state of the cloud as the tray shows it.
 type State struct {
-	State          string                `json:"state"` // stopped|starting|running|stopping|refused
+	State          string                `json:"state"` // stopped|starting|running|stopping|refused|not_in_group
 	Problems       []cloudstatus.Problem `json:"problems"`
 	Refused        *cloudstatus.Problem  `json:"refused,omitempty"`
 	Error          string                `json:"error,omitempty"` // failed start
@@ -36,6 +38,9 @@ type State struct {
 	// Faults is the number of active faults of all projects from GET
 	// /status; 0 unless running, a lost connection keeps the last count.
 	Faults int `json:"faults"`
+	// Group and JoinCommand are set with "not_in_group".
+	Group       string `json:"group,omitempty"`
+	JoinCommand string `json:"join_command,omitempty"`
 }
 
 // CloudDeps are the dependencies of a Cloud.
@@ -45,6 +50,9 @@ type CloudDeps struct {
 	StatusFile string
 	Interval   time.Duration // 2 s; tests shorten it
 	OnChange   func(State)   // tray icon/menu and the "cloud" event
+	// Membership reports the profile's group, the current user and whether
+	// the user may use the service; nil (Windows) means always allowed.
+	Membership func() (group, user string, member bool)
 }
 
 // Cloud polls the state of the cloud and starts and stops it.
@@ -93,6 +101,9 @@ func (c *Cloud) Status() State {
 // discard an incompatible state. Once the call is accepted the state is
 // "starting" at once.
 func (c *Cloud) Start(discard bool) error {
+	if s, user, ok := c.outsideGroup(); ok {
+		return errors.New(sysint.GroupHint(s.Group, user))
+	}
 	var params []string
 	if discard {
 		params = append(params, discardParam)
@@ -107,11 +118,27 @@ func (c *Cloud) Start(discard bool) error {
 // Stop asks the service manager to stop the cloud. Once the call is
 // accepted the state is "stopping" at once.
 func (c *Cloud) Stop() error {
+	if s, user, ok := c.outsideGroup(); ok {
+		return errors.New(sysint.GroupHint(s.Group, user))
+	}
 	if err := c.d.Service.Stop(context.Background()); err != nil {
 		return err
 	}
 	c.pending(sysint.StateStopping)
 	return nil
+}
+
+// outsideGroup returns the not_in_group state, and the user name, when the
+// user may not use the service.
+func (c *Cloud) outsideGroup() (s State, user string, outside bool) {
+	if c.d.Membership == nil {
+		return s, "", false
+	}
+	group, user, member := c.d.Membership()
+	if member {
+		return s, "", false
+	}
+	return State{State: "not_in_group", Problems: []cloudstatus.Problem{}, Group: group, JoinCommand: sysint.JoinCommand(group, user)}, user, true
 }
 
 // pending records state after an accepted Start or Stop and drops the
@@ -148,6 +175,10 @@ func (c *Cloud) poll(ctx context.Context) {
 	c.mu.Lock()
 	gen := c.gen
 	c.mu.Unlock()
+	if s, _, ok := c.outsideGroup(); ok {
+		c.record(s, 0, false, gen)
+		return
+	}
 	scm, err := c.d.Service.State(ctx)
 	if err != nil {
 		return
@@ -253,8 +284,12 @@ func Tray(s State) TrayModel {
 		return TrayModel{Icon: icon, Tooltip: "HLab: " + status, Status: status, CloudItem: item, CloudAction: action, Faults: s.Faults}
 	}
 	switch {
+	case s.State == "not_in_group":
+		return m("error", "Your user is not in the group "+s.Group, itemStart, "")
 	case s.State == sysint.StateRunning && s.ConnectionLost:
 		return m("error", "Connection to the cloud service lost", itemStop, actionStop)
+	case s.State == sysint.StateRunning && slices.ContainsFunc(s.Problems, func(p cloudstatus.Problem) bool { return p.Code == "kvm_missing" }):
+		return m("running", "Cloud running without KVM, servers run slower", itemStop, actionStop)
 	case s.State == sysint.StateRunning:
 		return m("running", "Cloud running", itemStop, actionStop)
 	case s.State == sysint.StateStarting:

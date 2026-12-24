@@ -1,16 +1,14 @@
-//go:build windows
-
 package cloud
 
 import (
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 
 	"github.com/webcodingcat/hlab/internal/console"
 	"github.com/webcodingcat/hlab/internal/platform"
+	"github.com/webcodingcat/hlab/internal/resources/servers"
 )
 
 // consoleHost is the name in the console URLs; the agent's DNS answers it
@@ -28,30 +26,34 @@ func (c *Cloud) newConsole() error {
 	if err != nil {
 		return fmt.Errorf("console certificate: %w", err)
 	}
-	pc, ok := c.plat.(platform.Console)
-	if !ok {
-		return errors.New("platform has no console")
+	cfg := console.Config{Host: consoleHost, Cert: cert}
+	if pd, ok := c.plat.(platform.ConsoleDialer); ok {
+		cfg.Dial = pd.DialConsole
+	} else if pc, ok := c.plat.(platform.Console); ok {
+		cfg.Open = pc.OpenConsole
+	} else {
+		slog.Warn("the platform has no console; request_console is not available")
+		return nil
 	}
-	c.console = console.New(console.Config{
-		Host: consoleHost,
-		Cert: cert,
-		Open: pc.OpenConsole,
-	})
+	c.console = console.New(cfg)
 	return nil
 }
 
 // serveConsole serves the console on its transit address.
 func (c *Cloud) serveConsole() error {
-	ln, err := net.Listen("tcp4", c.addrs.ConsoleListen.String())
+	if c.console == nil {
+		return nil
+	}
+	ln, err := net.Listen("tcp4", c.uplink.ConsoleListen.String())
 	if err != nil {
-		return fmt.Errorf("listen on %s: %w", c.addrs.ConsoleListen, err)
+		return fmt.Errorf("listen on %s: %w", c.uplink.ConsoleListen, err)
 	}
 	go func(s *console.Service) {
 		if err := s.Serve(ln); err != nil {
 			slog.Error("server ended", "server", "console", "err", err)
 		}
 	}(c.console)
-	slog.Info("console listening", "addr", c.addrs.ConsoleListen.String())
+	slog.Info("console listening", "addr", c.uplink.ConsoleListen.String())
 	return nil
 }
 
@@ -64,4 +66,12 @@ func (c *Cloud) closeConsole() {
 		slog.Warn("close the console", "err", err)
 	}
 	c.console = nil
+}
+
+// consoleOf returns s as the servers' Console, a nil interface without one.
+func consoleOf(s *console.Service) servers.Console {
+	if s == nil {
+		return nil
+	}
+	return s
 }

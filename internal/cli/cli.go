@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -46,6 +47,15 @@ type IO struct {
 	// LogDir is the folder of hlabd.log, read by `hlab logs` while the
 	// cloud is stopped; "" reads nothing.
 	LogDir string
+	// NotPermittedHint is printed instead of an error that is
+	// sysint.ErrNotPermitted; "" prints the error.
+	NotPermittedHint string
+	// OutIsTerminal reports whether w is a terminal (download progress
+	// updates in place there); nil means never.
+	OutIsTerminal func(w io.Writer) bool
+	// StartGrace is how long `cloud start` waits for a stopped service to
+	// write a status before it gives up; 0 means 30 s. Tests set it short.
+	StartGrace time.Duration
 }
 
 // Command is one command with its flags, for the documentation.
@@ -148,7 +158,11 @@ func Run(ctx context.Context, args []string, sys IO) int {
 	c.ctx = ctx
 	c.io = sys
 	if err := cmd.run(c); err != nil {
-		_, _ = fmt.Fprintf(sys.Stderr, "hlab: %v\n", err)
+		if sys.NotPermittedHint != "" && errors.Is(err, sysint.ErrNotPermitted) {
+			_, _ = fmt.Fprintf(sys.Stderr, "hlab: %s\n", sys.NotPermittedHint)
+		} else {
+			_, _ = fmt.Fprintf(sys.Stderr, "hlab: %v\n", err)
+		}
 		if errors.As(err, new(usageError)) {
 			return exitUsage
 		}
@@ -327,17 +341,6 @@ func pathEscape(s string) string { return url.PathEscape(s) }
 
 type serviceState struct {
 	State string `json:"state"`
-}
-
-func cloudStart(c *call) error {
-	var params []string
-	if c.flags[discardParam] == "true" {
-		params = append(params, discardParam)
-	}
-	if err := c.io.Service.Start(c.ctx, params...); err != nil {
-		return err
-	}
-	return c.out(serviceState{"starting"}, "the cloud is starting\n")
 }
 
 func cloudStop(c *call) error {
@@ -605,6 +608,9 @@ func caTrust(c *call) error {
 	text := "the HLab CA is no longer trusted on this host\n"
 	if body.On {
 		text = "the HLab CA is trusted on this host\n"
+		if runtime.GOOS == "linux" {
+			text += "browsers with their own certificate store (Firefox, Chromium) do not use the system store\n"
+		}
 	}
 	return c.out(body, text)
 }

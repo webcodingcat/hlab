@@ -41,3 +41,42 @@ func (*TrayTest) State() bridge.TrayModel { return tray.state() }
 // is active) or the cloud item's current label ("Start cloud", "Stop
 // cloud"); a label the menu does not show is an error.
 func (*TrayTest) Click(item string) error { return tray.click(item) }
+
+// setClipboard puts text on the clipboard; the server build keeps it in
+// memory instead.
+var setClipboard = func(text string) {
+	consoleWindows.mu.Lock()
+	app := consoleWindows.app
+	consoleWindows.mu.Unlock()
+	app.Clipboard.SetText(text)
+}
+
+// SetClipboard sets the text the console window's "Paste text" reads.
+func (*TrayTest) SetClipboard(text string) { setClipboard(text) }
+
+// OpenWindow is a console window the tray holds open.
+type OpenWindow struct {
+	Title string `json:"title"` // "Console: <name>"
+	URL   string `json:"url"`   // "/#/server-console/<project>/<id>"
+}
+
+// Windows lists the console windows the tray holds open, in no order.
+func (*TrayTest) Windows() []OpenWindow {
+	open := consoleWindows.list()
+	out := make([]OpenWindow, 0, len(open))
+	for _, o := range open {
+		out = append(out, OpenWindow{Title: o.title, URL: o.url})
+	}
+	return out
+}
+
+// list returns the open console windows, in no order.
+func (w *Windows) list() []openWindow {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make([]openWindow, 0, len(w.opened))
+	for _, o := range w.opened {
+		out = append(out, o)
+	}
+	return out
+}

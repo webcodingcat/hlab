@@ -1,5 +1,3 @@
-//go:build windows
-
 package cloud
 
 import (
@@ -46,9 +44,13 @@ func (c *Cloud) storageDir() string {
 	return filepath.Join(c.set.Storage.DataFolder, "storage")
 }
 
-func (c *Cloud) storageSystemDisk() string { return filepath.Join(c.storageDir(), "system.vhdx") }
-func (c *Cloud) storageDataDisk() string   { return filepath.Join(c.storageDir(), "data.vhdx") }
-func (c *Cloud) storageISO() string        { return filepath.Join(c.storageDir(), "cidata.iso") }
+func (c *Cloud) storageSystemDisk() string {
+	return filepath.Join(c.storageDir(), "system."+c.plat.DiskExt())
+}
+func (c *Cloud) storageDataDisk() string {
+	return filepath.Join(c.storageDir(), "data."+c.plat.DiskExt())
+}
+func (c *Cloud) storageISO() string { return filepath.Join(c.storageDir(), "cidata.iso") }
 
 // storageSecret returns the storage agent's bearer secret, creating it once.
 func (c *Cloud) storageSecret() (string, error) { return c.kvSecret(storageSecretKey) }
@@ -102,7 +104,9 @@ func (c *Cloud) ensureStorageVM(ctx context.Context) error {
 	default:
 		return err
 	}
-	if err := c.plat.Power(ctx, name, platform.PowerStart); err != nil {
+	if err := c.plat.Power(ctx, name, platform.PowerStart); errors.Is(err, platform.ErrStateDiscarded) {
+		slog.Warn("saved state discarded, booted from its disk", "vm", name, "err", err)
+	} else if err != nil {
 		return err
 	}
 	slog.Info("storage VM started", "vm", name)
@@ -186,7 +190,7 @@ func (c *Cloud) writeStorageISO(ctx context.Context) error {
 	files[appliance.AgentFile] = agentBin
 	files[appliance.SecretFile] = []byte(secret + "\n")
 	files[appliance.TransitFile] = []byte(addr.String() + "\n")
-	if err := os.MkdirAll(c.storageDir(), 0o750); err != nil {
+	if err := os.MkdirAll(c.storageDir(), 0o755); err != nil {
 		return err
 	}
 	if err := os.Remove(c.storageISO()); err != nil && !errors.Is(err, os.ErrNotExist) {

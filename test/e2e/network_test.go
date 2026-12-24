@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,8 +17,14 @@ import (
 )
 
 // netFixtureUsers is the number of rows using the shared network fixture
-// (NET-02, NET-03, NET-04, HOST-01, FIP-02).
-const netFixtureUsers = 5
+// (NET-02, NET-03, NET-04, FIP-02, and HOST-01 on Windows; on Linux HOST-01
+// skips, LHOST-04 covers it).
+var netFixtureUsers = func() int {
+	if runtime.GOOS == "linux" {
+		return 4
+	}
+	return 5
+}()
 
 // member is a server of the network fixture with its private address as
 // the API shows it and the guest's interfaces.

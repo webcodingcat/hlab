@@ -1,5 +1,3 @@
-//go:build windows
-
 // Package cloud starts and stops one hlab cloud inside hlabd: settings,
 // host checks, state, switch, appliance, host networking, agent document,
 // the Hetzner API on the transit address and the management pipe.
@@ -16,6 +14,8 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,16 +26,15 @@ import (
 	"github.com/webcodingcat/hlab/internal/api"
 	"github.com/webcodingcat/hlab/internal/ca"
 	"github.com/webcodingcat/hlab/internal/catalog"
+	"github.com/webcodingcat/hlab/internal/cloudstatus"
 	"github.com/webcodingcat/hlab/internal/console"
 	"github.com/webcodingcat/hlab/internal/dnszone"
 	"github.com/webcodingcat/hlab/internal/faults"
 	"github.com/webcodingcat/hlab/internal/hostnet"
-	hnwin "github.com/webcodingcat/hlab/internal/hostnet/windows"
 	"github.com/webcodingcat/hlab/internal/images"
 	"github.com/webcodingcat/hlab/internal/metrics"
 	"github.com/webcodingcat/hlab/internal/mgmt"
 	"github.com/webcodingcat/hlab/internal/platform"
-	"github.com/webcodingcat/hlab/internal/platform/hyperv"
 	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/resource"
 	actionsres "github.com/webcodingcat/hlab/internal/resources/actions"
@@ -63,7 +62,6 @@ import (
 	"github.com/webcodingcat/hlab/internal/settings"
 	"github.com/webcodingcat/hlab/internal/store"
 	"github.com/webcodingcat/hlab/internal/sysint"
-	syswin "github.com/webcodingcat/hlab/internal/sysint/windows"
 	"github.com/webcodingcat/hlab/internal/transit"
 	"github.com/webcodingcat/hlab/internal/version"
 )
@@ -104,6 +102,8 @@ type Deps struct {
 	Paths sysint.Paths
 	// Level is set to logging.level of the settings at start.
 	Level *slog.LevelVar
+	// Host gives the platform packages of the operating system.
+	Host Host
 }
 
 // Cloud is one cloud of the current profile. Start and Stop are called one
@@ -114,10 +114,12 @@ type Cloud struct {
 
 	set      settings.Settings
 	addrs    transit.Addrs // transit addresses of set's public range
-	net      *hnwin.HostNet
+	uplink   Uplink        // how the appliance reaches hlabd
+	net      hostnet.HostNet
 	netCfg   hostnet.Config
 	problems []hostnet.Problem // non-fatal problems of Check
 	netUp    bool
+	stopWSL  func() // cancels the WSL watcher and waits for it; nil when none runs
 
 	st     *store.Store
 	plat   platform.Platform
@@ -129,6 +131,12 @@ type Cloud struct {
 	// would otherwise miss a snapshot a job takes meanwhile.
 	storage   *agentclient.StorageClient
 	storageMu sync.Mutex
+	// storageAsked counts the calls of applyStorage (atomic); storageDone,
+	// under storageMu, is the count at the store read of the last
+	// successful apply, so a waiting call whose change that apply already
+	// read returns without an apply of its own.
+	storageAsked atomic.Uint64
+	storageDone  uint64
 	// stopStorage ends the start's background apply of the storage VM.
 	stopStorage func()
 	acts        *actions.Manager
@@ -169,6 +177,12 @@ type Cloud struct {
 	// start). Tests replace both.
 	startTimeout time.Duration
 	startSteps   func(ctx context.Context, params []string) error
+
+	// statusMu guards steps and download, the steps of this start and the
+	// download running now, which every status file carries.
+	statusMu sync.Mutex
+	steps    []string
+	download *cloudstatus.Download
 }
 
 // New returns a stopped cloud.
@@ -189,6 +203,9 @@ type status struct {
 	State   string   `json:"state"` // "starting", "running", "refused", "stopped"
 	Problem *problem `json:"problem,omitempty"`
 	Error   string   `json:"error,omitempty"`
+
+	Steps    []string              `json:"steps,omitempty"`
+	Download *cloudstatus.Download `json:"download,omitempty"`
 }
 
 // problem is a problem of hostnet.Check in the status file.
@@ -208,6 +225,9 @@ func (r *refusal) Error() string { return "refused: " + r.p.Code + ": " + r.p.Me
 // and returns the error. A start that does not finish within startTimeout
 // fails with an error wrapping context.DeadlineExceeded.
 func (c *Cloud) Start(ctx context.Context, params []string) error {
+	c.statusMu.Lock()
+	c.steps, c.download = nil, nil
+	c.statusMu.Unlock()
 	c.writeStatus(status{State: "starting"})
 	steps := c.startSteps
 	if steps == nil {
@@ -228,7 +248,11 @@ func (c *Cloud) Start(ctx context.Context, params []string) error {
 		return nil
 	}
 	var r *refusal
-	if errors.As(err, &r) {
+	var pe *hostnet.ProblemError
+	if errors.As(err, &pe) {
+		r = &refusal{pe.Problem}
+	}
+	if r != nil || errors.As(err, &r) {
 		slog.Error("cloud start refused", "code", r.p.Code, "message", r.p.Message)
 		c.writeStatus(status{State: "refused", Problem: &problem{Code: r.p.Code, Message: r.p.Message, Fatal: r.p.Fatal}})
 		if terr := c.teardown(context.WithoutCancel(ctx), sysint.StopRequested); terr != nil {
@@ -244,13 +268,37 @@ func (c *Cloud) Start(ctx context.Context, params []string) error {
 	return err
 }
 
+// step records the step of the start that begins now in the status file.
+func (c *Cloud) step(s string) {
+	c.statusMu.Lock()
+	c.steps = append(c.steps, s)
+	c.download = nil
+	c.statusMu.Unlock()
+	c.writeStatus(status{State: "starting"})
+}
+
+// progress records a running download; the first report of a download is
+// also a step.
+func (c *Cloud) progress(name string, done, total int64) {
+	c.statusMu.Lock()
+	first := c.download == nil || c.download.Name != name
+	if first {
+		c.steps = append(c.steps, "downloading "+name)
+	}
+	c.download = &cloudstatus.Download{Name: name, Done: done, Total: total}
+	c.statusMu.Unlock()
+	c.writeStatus(status{State: "starting"})
+}
+
 func (c *Cloud) start(ctx context.Context, params []string) error {
+	c.step("checking the host")
 	set, err := settings.Load(filepath.Join(c.d.Paths.Config, "settings.toml"))
 	if err != nil {
 		return err
 	}
 	c.set = set
 	c.addrs = transit.For(set.Network.PublicRange)
+	c.uplink = c.d.Host.Uplink(c.addrs)
 	var l slog.Level
 	if err := l.UnmarshalText([]byte(set.Logging.Level)); err == nil {
 		c.d.Level.Set(l)
@@ -266,23 +314,39 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		ApplianceAddr: c.addrs.Appliance,
 		SwitchName:    c.tag,
 		BaseZones:     base,
+		Agent:         c.addrs.Agent,
 	}
-	c.net = hnwin.New(hnwin.Options{StateDir: c.d.Paths.State})
+	c.net = c.d.Host.NewHostNet(c.d.Paths.State)
 	c.problems = nil
+	var fatal *hostnet.Problem
+	var fatalMsgs []string
 	for _, p := range c.net.Check(ctx, c.netCfg) {
 		if p.Fatal {
-			return &refusal{p}
+			if fatal == nil {
+				q := p
+				fatal = &q
+			}
+			fatalMsgs = append(fatalMsgs, p.Message)
+			continue
 		}
 		slog.Warn("host problem", "code", p.Code, "message", p.Message)
 		c.problems = append(c.problems, p)
+	}
+	if fatal != nil {
+		fatal.Message = strings.Join(fatalMsgs, "\n")
+		return &refusal{*fatal}
 	}
 
 	if err := os.MkdirAll(set.Storage.DataFolder, 0o750); err != nil {
 		return err
 	}
-	if c.plat, err = hyperv.New(hyperv.Options{DataDir: set.Storage.DataFolder, SwitchName: c.tag}); err != nil {
+	if c.plat, err = c.d.Host.NewPlatform(set.Storage.DataFolder, c.tag); err != nil {
 		return err
 	}
+	if err := c.applyKVM(ctx); err != nil {
+		return err
+	}
+	c.step("opening the state")
 	if err := c.openState(ctx, params); err != nil {
 		return err
 	}
@@ -307,16 +371,11 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 		c.cat.ReloadOwn(customFile)
 	}
 	c.cat.ReloadOwnStorageBoxTypes(filepath.Join(c.d.Paths.Config, catalog.OwnStorageBoxTypesFile))
-	conv, ok := c.plat.(interface {
-		ConvertToDynamic(ctx context.Context, src, dst string) error
-	})
-	if !ok {
-		return errors.New("platform cannot convert images")
-	}
 	c.images = images.New(images.Options{
 		Dir:           filepath.Join(set.Storage.DataFolder, "images"),
 		Catalog:       c.cat.ImageSources(),
-		Convert:       conv.ConvertToDynamic,
+		Import:        c.plat.ImportImage,
+		Ext:           c.plat.DiskExt(),
 		ISOs:          c.cat.ISOSources(),
 		ISOSource:     c.cat.ISOSourceByCacheName,
 		ISODir:        filepath.Join(set.Storage.DataFolder, "isos"),
@@ -325,6 +384,7 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	})
 	c.loadOwnISOs(ctx)
 
+	c.step("creating the network")
 	if err := c.plat.EnsureSwitch(ctx, platform.SwitchSpec{Name: c.tag, PVLANPrimary: pvlanPrimary, PVLANSecondary: pvlanSecondary}); err != nil {
 		return err
 	}
@@ -332,15 +392,19 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.startAppliance(ctx, secret); err != nil {
+	c.step("starting the appliance")
+	if err := c.startAppliance(images.WithProgress(ctx, c.progress), secret); err != nil {
 		return err
 	}
 
+	c.step("setting up the host network")
 	c.netUp = true // Up may stop half way; Down removes what it added
 	if err := c.net.Up(ctx, c.netCfg); err != nil {
 		return err
 	}
+	c.startWSLWatch()
 
+	c.step("starting the API")
 	if err := c.openCA(ctx); err != nil {
 		return err
 	}
@@ -384,11 +448,13 @@ func (c *Cloud) start(ctx context.Context, params []string) error {
 	if err != nil {
 		return fmt.Errorf("first agent document push: %w", err)
 	}
+	c.step("restoring the servers")
 	restoreCtx, cancel := context.WithTimeout(ctx, restoreTimeout)
 	c.restore(restoreCtx)
 	cancel()
 	c.startStorage(ctx)
 
+	c.step("starting the management API")
 	if err := c.serveManagement(router); err != nil {
 		return err
 	}
@@ -451,7 +517,7 @@ func (c *Cloud) modules() []resource.Module {
 		ExtraDisks:     volumeDisks,
 		RescueSeedHold: rescueSeedHold,
 		SeedHold:       seedHold,
-		Console:        c.console,
+		Console:        consoleOf(c.console),
 		EndFaults:      c.endFaults,
 		FaultActive:    c.faultActive,
 		EndFault:       c.endFault,
@@ -497,7 +563,7 @@ func (c *Cloud) modules() []resource.Module {
 	srv.OnDelete(lb.ServerDeleted)
 	srv.SetLoadBalancers(lb.ForServer)
 	certs := certificates.New(certificates.Deps{Store: c.st, CA: c.ca, PushAgent: c.PushAgent, UsedBy: lb.UsedBy})
-	zns := zones.New(zones.Deps{Store: c.st, PushAgent: c.PushAgent, SetZones: c.net.SetZones, Shadow: c.shadow})
+	zns := zones.New(zones.Deps{Store: c.st, PushAgent: c.PushAgent, SetZones: func(ctx context.Context, z []string) error { return c.net.SetZones(ctx, z) }, Shadow: c.shadow})
 	// Order of the agent document: servers writes the public metadata
 	// entries, networks adds the members' private entries, and volumes then
 	// sets the volumes of every entry, public and private. Firewalls sets
@@ -508,7 +574,7 @@ func (c *Cloud) modules() []resource.Module {
 		datacenters.New(),
 		servertypes.New(c.cat),
 		pricing.New(c.cat),
-		imagesres.NewModule(imagesres.Deps{Catalog: c.cat, DataFolder: c.set.Storage.DataFolder, Store: c.st}),
+		imagesres.NewModule(imagesres.Deps{Catalog: c.cat, DataFolder: c.set.Storage.DataFolder, DiskExt: c.diskExt(), Store: c.st}),
 		isos.New(c.cat),
 		sshkeys.New(),
 		placementgroups.New(),
@@ -585,8 +651,11 @@ func (c *Cloud) PushAgent(ctx context.Context) error {
 	defer c.pushMu.Unlock()
 	doc := agentapi.Config{
 		PublicRange: c.set.Network.PublicRange,
-		API:         agentapi.APIProxy{Listen: c.addrs.APIProxy, Backend: c.addrs.APIListen},
-		Console:     agentapi.ConsoleForward{Listen: c.addrs.ConsoleProxy, Backend: c.addrs.ConsoleListen},
+		API:         agentapi.APIProxy{Listen: c.addrs.APIProxy, Backend: c.uplink.APIBackend},
+		Console:     agentapi.ConsoleForward{Listen: c.addrs.ConsoleProxy, Backend: c.uplink.ConsoleBackend},
+	}
+	if c.uplink.UserNet {
+		doc.Uplink = userNetMAC
 	}
 	doc.Upstream = c.hostDNS(ctx)
 	err := c.st.Tx(func(tx store.Tx) error {
@@ -625,12 +694,12 @@ func (c *Cloud) serveAPI(ctx context.Context, h http.Handler) error {
 	defer t.Stop()
 	for {
 		var err error
-		ln, err = net.Listen("tcp4", c.addrs.APIListen.String())
+		ln, err = net.Listen("tcp4", c.uplink.APIListen.String())
 		if err == nil {
 			break
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("listen on %s: %w", c.addrs.APIListen, err)
+			return fmt.Errorf("listen on %s: %w", c.uplink.APIListen, err)
 		}
 		select {
 		case <-ctx.Done():
@@ -640,13 +709,13 @@ func (c *Cloud) serveAPI(ctx context.Context, h http.Handler) error {
 	}
 	c.apiSrv = &http.Server{Handler: h, ReadHeaderTimeout: 30 * time.Second}
 	go serve(c.apiSrv, ln, "api")
-	slog.Info("API listening", "addr", c.addrs.APIListen.String())
+	slog.Info("API listening", "addr", c.uplink.APIListen.String())
 	return nil
 }
 
 // serveManagement serves the management API on the pipe of the profile.
 func (c *Cloud) serveManagement(apiHandler http.Handler) error {
-	ln, err := syswin.ListenManagement()
+	ln, err := c.d.Host.Listen()
 	if err != nil {
 		return fmt.Errorf("listen on the management pipe: %w", err)
 	}
@@ -712,6 +781,9 @@ func (c *Cloud) mgmtStatus() mgmt.Status {
 func (c *Cloud) Stop(ctx context.Context, reason sysint.StopReason) error {
 	slog.Info("cloud stopping", "reason", reason.String())
 	err := c.teardown(ctx, reason)
+	c.statusMu.Lock()
+	c.steps, c.download = nil, nil
+	c.statusMu.Unlock()
 	c.writeStatus(status{State: sysint.StateStopped})
 	if err != nil {
 		slog.Error("cloud stopped with errors", "err", err)
@@ -772,6 +844,7 @@ func (c *Cloud) teardown(ctx context.Context, reason sysint.StopReason) error {
 	}
 	c.applianceOn = false
 
+	c.stopWSLWatch()
 	if c.netUp {
 		if err := c.net.Down(ctx); err != nil {
 			errs = append(errs, err)
@@ -793,6 +866,13 @@ func (c *Cloud) teardown(ctx context.Context, reason sysint.StopReason) error {
 
 // writeStatus replaces the status file; a failure is only logged.
 func (c *Cloud) writeStatus(s status) {
+	c.statusMu.Lock()
+	defer c.statusMu.Unlock()
+	s.Steps = slices.Clone(c.steps)
+	if c.download != nil {
+		d := *c.download
+		s.Download = &d
+	}
 	data, err := json.Marshal(s)
 	if err == nil {
 		path := filepath.Join(c.d.Paths.State, statusFile)
@@ -803,5 +883,67 @@ func (c *Cloud) writeStatus(s status) {
 	}
 	if err != nil {
 		slog.Error("write status file", "err", err)
+	}
+}
+
+// diskExt is the disk extension of the platform; empty while there is none
+// (the route list is built without one).
+func (c *Cloud) diskExt() string {
+	if c.plat == nil {
+		return ""
+	}
+	return c.plat.DiskExt()
+}
+
+// problemKVMMissing is the non-fatal problem of a platform whose VMs run
+// without hardware acceleration.
+const problemKVMMissing = "kvm_missing"
+
+// applyKVM passes the setting [cloud] kvm to a platform that can run without
+// KVM and adds the problem kvm_missing when the VMs will not be accelerated.
+func (c *Cloud) applyKVM(ctx context.Context) error {
+	a, ok := c.plat.(platform.Accelerator)
+	if !ok {
+		return nil
+	}
+	a.UseKVM(c.set.Cloud.KVM)
+	res, err := c.plat.HostResources(ctx)
+	if err != nil {
+		return fmt.Errorf("read the host resources: %w", err)
+	}
+	if res.Accelerated {
+		return nil
+	}
+	cause := "/dev/kvm is not usable"
+	if !c.set.Cloud.KVM {
+		cause = "kvm = false in settings.toml"
+	}
+	msg := cause + ", servers run slower"
+	slog.Warn("host problem", "code", problemKVMMissing, "message", msg)
+	c.problems = append(c.problems, hostnet.Problem{Code: problemKVMMissing, Message: msg})
+	return nil
+}
+
+// startWSLWatch lets the host network enable forwarding on a WSL adapter
+// that appears while the cloud runs.
+func (c *Cloud) startWSLWatch() {
+	c.stopWSLWatch()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.net.WatchWSL(ctx, nil)
+	}()
+	c.stopWSL = func() {
+		cancel()
+		<-done
+	}
+}
+
+// stopWSLWatch ends the watcher; it must run before every hostnet Down.
+func (c *Cloud) stopWSLWatch() {
+	if c.stopWSL != nil {
+		c.stopWSL()
+		c.stopWSL = nil
 	}
 }

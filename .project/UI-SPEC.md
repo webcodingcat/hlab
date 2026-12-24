@@ -64,8 +64,11 @@ everywhere.
 - Server console: the server's actions menu entry "Console" opens a
   separate window titled "Console: <server name>" that fills it with the
   server's screen (noVNC, scaled to the window), a top bar with the
-  connection state and a "Send Ctrl+Alt+Del" button; when the connection
-  ends the window says so and offers "Reconnect".
+  connection state, a "Paste text" button, a "Send Ctrl+Alt+Del" button
+  and the short hint that the server expects a US keyboard; "Paste text"
+  types the clipboard's text into the server as characters of a US
+  keyboard and is disabled while not connected; when the connection ends
+  the window says so and offers "Reconnect".
 - Form: labelled fields in one column, inline validation message under the
   field (error colour), Hetzner's field error messages from `details.fields`
   shown under the matching field; submit button at the bottom right.
@@ -254,6 +257,28 @@ everywhere.
   lost); while it starts, stops or its state is being checked it is
   disabled and reads "Starting cloud…", "Stopping cloud…" or "Checking
   cloud…".
+
+### On a Linux host
+
+The views are the same on both hosts. Four things appear only on Linux,
+in the building blocks that exist:
+
+- Outside the group `hlab` the tray menu and the window show, instead of
+  the cloud status, a notice: "Your user is not in the group hlab", with
+  the command `sudo usermod -aG hlab <user>` to copy and the hint to log
+  in again (LLIFE-02). Start and stop are disabled.
+- Without KVM the status line of the cloud carries the addition "without
+  KVM, servers run slower" as a warning, in the tray menu and in the
+  overview (LHOST-02).
+- Next to the trust switch a hint says that browsers with a certificate
+  store of their own (Firefox) may need the CA imported by hand (LDNS-04).
+- On a desktop without a place for tray icons the main window opens at
+  the start of the tray program with a notice on top: "Your desktop
+  shows no tray icon. Install … to get one.",
+  naming the AppIndicator extension on GNOME and the status applet on
+  MATE, and a general sentence elsewhere (DUI-05). The notice can be
+  closed; closing the window ends nothing, the menu entry of the tray
+  program opens it again.
 
 ## Behaviour
 

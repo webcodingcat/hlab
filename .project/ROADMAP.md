@@ -10,6 +10,11 @@
 
 Done: phases 01–30, B1–B4; tag wcc-milestone-1; version v0.1.0
 
+## Milestone 2: Linux host
+
+Done: phases 31–44, B5, F1–F3; tag wcc-milestone-2; version v0.2.0
+
 ## Later
 
-- Linux host with KVM/libvirt, including the tray
+- Linux hosts of other distribution families, and further checked
+  desktops (for example MATE)

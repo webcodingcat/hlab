@@ -132,11 +132,11 @@ func (a *Agent) rollbackData(ctx context.Context, b agentapi.Box, n int, job age
 		if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if _, err := run(ctx, "btrfs", "subvolume", "delete", p); err != nil {
+		if _, err := run(ctx, "btrfs", "subvolume", "delete", "-c", p); err != nil {
 			return err
 		}
 	}
-	if _, err := run(ctx, "btrfs", "subvolume", "delete", old); err != nil {
+	if _, err := run(ctx, "btrfs", "subvolume", "delete", "-c", old); err != nil {
 		return err
 	}
 	sctx, cancel := context.WithTimeout(ctx, rollbackSyncWait)
@@ -144,7 +144,7 @@ func (a *Agent) rollbackData(ctx context.Context, b agentapi.Box, n int, job age
 	if _, err := run(sctx, "btrfs", "subvolume", "sync", a.o.Root); err != nil {
 		return err
 	}
-	if _, err := run(ctx, "btrfs", "qgroup", "clear-stale", a.o.Root); err != nil {
+	if err := a.clearStale(ctx); err != nil {
 		return err
 	}
 	return a.checkQuota(ctx)

@@ -1,5 +1,3 @@
-//go:build windows
-
 package cloud
 
 import (
@@ -9,8 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"time"
-
-	"golang.org/x/sys/windows"
 
 	"github.com/webcodingcat/hlab/internal/agentapi"
 	"github.com/webcodingcat/hlab/internal/agentclient"
@@ -67,9 +63,27 @@ func (c *Cloud) storageDeps() storageboxes.Deps {
 // storage MAC through only with it), ensures the VM, waits for the storage
 // agent and pushes the storage document. It returns after the agent
 // applied it.
+// Calls queue for one apply at a time; a call that finds an apply done
+// whose store read came after the call began returns at once, as that
+// apply carried the call's change. Otherwise under many actions each
+// waited for one full apply per action ahead of it.
 func (c *Cloud) applyStorage(ctx context.Context) error {
+	ticket := c.storageAsked.Add(1)
 	c.storageMu.Lock()
 	defer c.storageMu.Unlock()
+	if c.storageDone >= ticket {
+		return nil
+	}
+	read := c.storageAsked.Load()
+	if err := c.applyStorageLocked(ctx); err != nil {
+		return err
+	}
+	c.storageDone = read
+	return nil
+}
+
+// applyStorageLocked is applyStorage under storageMu.
+func (c *Cloud) applyStorageLocked(ctx context.Context) error {
 	var boxes []agentapi.Box
 	err := c.st.Tx(func(tx store.Tx) error {
 		var err error
@@ -117,12 +131,8 @@ func (c *Cloud) applyStorage(ctx context.Context) error {
 
 // freeBytes returns the free bytes of the host drive of the data folder.
 func (c *Cloud) freeBytes() (uint64, error) {
-	dir, err := windows.UTF16PtrFromString(c.set.Storage.DataFolder)
+	free, err := c.d.Host.FreeDisk(c.set.Storage.DataFolder)
 	if err != nil {
-		return 0, err
-	}
-	var avail, total, free uint64
-	if err := windows.GetDiskFreeSpaceEx(dir, &avail, &total, &free); err != nil {
 		return 0, fmt.Errorf("free space of %s: %w", c.set.Storage.DataFolder, err)
 	}
 	return free, nil

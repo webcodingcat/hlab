@@ -29,7 +29,1588 @@ Keep entries short and their titles telling: phases find the entries
 they need by their titles and do not read this file in full. Details belong
 in ARCHITECTURE.md or the plan.
 
+## 2026-12-23 LDNS-01/running skips where systemd-resolved is not active
+
+- Type: decision
+- Phase: phase 42
+- What: the row LDNS-01/running skips with "systemd-resolved is not active on this host" on hosts without it, such as Debian 13 on NetworkManager alone.
+- Why: LDNS-01 promises name resolution with systemd-resolved; installing it in the Debian VM would contradict TM-05 and DUI-04, which expect Debian on NetworkManager.
+- Cost of change: low
+
+## 2026-12-23 Guest environment fixes: Debian VM uses a public DNS server, CachyOS VM gets a UTF-8 locale
+
+- Type: decision
+- Phase: phase 42
+- What: the Debian test VM sets 1.1.1.1 in NetworkManager after its install, and the CachyOS post-install script generates `en_US.UTF-8` for the system and the Plasma session.
+- Why: the nested user-network DNS 10.0.2.3 is also the appliance's slirp DNS and loops once hlab takes over resolv.conf; the CachyOS installer leaves an ISO-8859-1 locale that Ansible refuses. Neither is a product fix: a real host has neither condition.
+- Cost of change: low
+
+## 2026-12-22 `tm:linux:create` runs the guide's blocks as setup and build, rebuilds the seed on each create
+
+- Type: decision
+- Phase: phase 42
+- What: `create.sh` splits `tmguide`'s output at blank lines, runs every block but the last as setup (each tried twice, with `LANG`/`LC_ALL=C.UTF-8`) and the last as the build, and rebuilds the seed tar into `~/vm/cache/seed.tar` on every create under `flock`.
+- Why: the guide stays the single source; a fresh seed carries what the test machine downloaded since, at about one minute's cost; Ansible refuses a non-UTF-8 locale over SSH on CachyOS.
+- Cost of change: low
+
+## 2026-12-22 Linux test-machine commands: `tm:linux:create -- <system>` and `tm:linux:e2e`
+
+- Type: decision
+- Phase: phase 42
+- What: `task tm:linux:create -- <system>` builds one development VM, `task tm:linux:e2e` runs the full suite in all five (fewer with `HLAB_TM_LINUX_SYSTEMS`), refuses with exit 2 and the create command when a VM is missing, and ends like the Windows commands (`stages.log`, `ready:`/`report:` as the last line).
+- Why: it follows the phase-44 pattern, so one set of rules covers both test-machine families.
+- Cost of change: low
+
+## 2026-12-22 Linux VM names, ports and folders
+
+- Type: decision
+- Phase: phase 42
+- What: the systems are `cachyos`, `kubuntu-26.04`, `ubuntu-26.04`, `debian-13`, `mint-27` with SSH ports 2241 to 2245; VMs live in `~/vm/linux/<system>`, the tests' VMs in `~/vm/linux-test/<system>`.
+- Why: fixed ports let two VMs run side by side, separate test VMs keep the phases' VMs intact, as with Windows.
+- Cost of change: low
+
+## 2026-12-22 The developer guide's marked command blocks are the setup the create command runs
+
+- Type: decision
+- Phase: phase 42
+- What: command blocks in `docs/development/setup.md` marked `<!-- tm: <systems> -->` are run in order in the VM by `tools/tmguide`, with the clone step replaced by handing over the local HEAD.
+- Why: the guide and the test machine cannot drift apart when one is the source of the other.
+- Cost of change: low
+
+## 2026-12-22 Linux run reports: one per system plus a combined report
+
+- Type: decision
+- Phase: phase 42
+- What: tmreport writes one report per system and a combined `linux-<sha>.txt` holding all of them; it is passed only if every system passed, aborted if any aborted, else failed (exit 0, 3, 1).
+- Why: one file answers "is this commit green on Linux", the single reports stay for details.
+- Cost of change: low
+
+## 2026-12-22 Package tests stay on the test machine; the guests run `e2e:suite`
+
+- Type: decision
+- Phase: phase 42
+- What: a new `task e2e:suite` runs only `test/e2e`, `task e2e` calls it and then the package tests, and the package tests run once as `task e2e:package` on the test machine itself, not in the guests; the Arch and Debian package tests have their own limits of 35 and 90 minutes.
+- Why: the package tests build their own VMs and need not run five times nested.
+- Cost of change: low
+
+## 2026-12-22 Guest runs: two VMs at a time, started in the desktop session with `systemd-run --user`
+
+- Type: decision
+- Phase: phase 42
+- What: at most two development VMs (24 GB, 8 vCPUs) run at once; the suite in a guest starts over SSH with `systemd-run --user` (E192), `-json -timeout 240m`, with a 5 h deadline per system.
+- Why: two fit the 62 GB of the test machine (E185), and only the session's environment lets the tray rows reach the desktop.
+- Cost of change: low
+
+## 2026-12-22 A fresh Linux VM is seeded with the test machine's downloaded images
+
+- Type: decision
+- Phase: phase 42
+- What: the create command packs `images/`, `isos/` and `cache/debs/` of `/var/lib/hlab-dev/data` with `sudo -n` into a tar attached read-only once (E193), skipped with a note without the folder or `sudo -n`; the same reboot gives the session the group `hlab-dev`.
+- Why: it saves 15 to 30 minutes of downloads per VM and is the fastest way measured.
+- Cost of change: low
+
+## 2026-12-22 Linux installation media: pinned by name, CachyOS by SHA-256, Debian netboot from `current`
+
+- Type: decision
+- Phase: phase 42
+- What: Ubuntu, Kubuntu and Mint are pinned by file name with a fallback host, CachyOS by name and SHA-256 with a stop naming the pin when it is gone, Debian netboot is taken from `current` and checked against its sums at run time; media are cached in `~/vm/media` (E188).
+- Why: CachyOS and Debian prune their old files, the others keep them.
+- Cost of change: low
+
+## 2026-12-22 LUI-01 skips outside KDE Plasma
+
+- Type: decision
+- Phase: phase 42
+- What: LUI-01 skips with a reason when the session's desktop is not KDE Plasma and still fails when there is no desktop session.
+- Why: DEB-10 runs the tray test only on Plasma; a failure on the other desktops says nothing.
+- Cost of change: low
+
+## 2026-12-22 Linux guest setup details: no ufw change, wait for apt locks
+
+- Type: decision
+- Phase: phase 42
+- What: the CachyOS guest keeps its ufw rules (E191), the setup waits for free apt/dpkg locks and retries `apt-get update` with a deadline (E190), Mint's update manager stays unconfirmed.
+- Why: these are the smallest steps the experiments showed are needed.
+- Cost of change: low
+
+## 2026-12-22 `tm:test` runs with a 900-minute limit
+
+- Type: decision
+- Phase: phase 42
+- What: `task tm:test` gets `-timeout 900m`, TM-01 creates two VMs at a time, and the Linux rows run one at a time with `-run` (all of `TestTestMachineLinux` together exceeds the limit).
+- Why: the DEB-10 full run on five systems takes about 6 to 7 hours, the longest single row.
+- Cost of change: low
+
+## 2026-12-19 Linux: systemd sets no limit on the start of the cloud
+
+- Type: decision
+- Phase: phase F3
+- What: the service unit of the packages and of the development setup has `TimeoutStartSec=infinity`; hlabd's own steps keep their deadlines.
+- Why: a reload of systemd (a package update does one) during a long first start drops the extension hlabd asks for, and systemd then ends the start; shown with a stand-in service, and it fits the DEB-02 failures of phases 41 and F3.
+- Cost of change: low
+
+## 2026-12-19 F3: the two intermittent failures are proven by unit tests
+
+- Type: decision
+- Phase: phase F3
+- What: SRV-11 and CLI-04 each get a unit test that brings about the exact moment of the failure; their end-to-end tests run only at the close, with those of shutdown, cloud stop and Storage Boxes, and the longest wait for an agent push is measured there.
+- Why: both failures are intermittent, so a green end-to-end run proves little.
+- Cost of change: low
+
+## 2026-12-19 Linux: a VM whose control connection just closed counts as off once its process ended
+
+- Type: assumption
+- Phase: phase F3
+- What: when QEMU has closed its QMP connection but its process has not ended yet, asking for the state waits up to 10 s for the end and then answers off; a VM whose process has ended no longer counts as running.
+- Why: SRV-11 failed with "qmp: connection closed" because the poll of a reboot out of rescue met exactly that moment.
+- Cost of change: low
+
+## 2026-12-19 Storage box actions have workers of their own
+
+- Type: assumption
+- Phase: phase F3
+- What: actions on storage boxes, their snapshots and subaccounts run on a second pool of four workers; all other actions keep the first pool of four, and locks and order stay.
+- Why: storage box actions wait for each other while holding a worker, so four of them stopped every other action for up to a minute (CLI-04).
+- Cost of change: low
+
+## 2026-12-19 UI-04 test without an hcloud context checks hlab's own words
+
+- Type: assumption
+- Phase: phase F3
+- What: the test expects the dialog to stay open with "the Hetzner API answered 401", not the text Hetzner adds.
+- Why: Hetzner changed its wording; the user decided that only the test is adjusted.
+- Cost of change: low
+
+## 2026-12-19 Package tests: 20 minutes for the first cloud start
+
+- Type: assumption
+- Phase: phase F3
+- What: the limit of the first `hlab cloud start` in a package test VM goes from 10 to 20 minutes, for the Debian and the Arch package tests; later starts keep 5 minutes.
+- Why: with two VMs downloading the image at once the start took up to 10m37s; the user asked for about twice the longest run.
+- Cost of change: low
+
+## 2026-12-19 Developer guide: Kubuntu tools as commands instead of a table
+
+- Type: assumption
+- Phase: phase F3
+- What: the section "Kubuntu 26.04" has one block of commands per tool in running order with the minimum versions beside them, and installs Playwright's Chromium only after the frontend packages.
+- Why: the user asked for commands to paste, and without the pinned Playwright `npx` fetched the browser of another version.
+- Cost of change: low
+
+## 2026-12-19 A test machine for Claude replaces the user's development VMs
+
+- Type: change
+- Phase: change
+- What: The user provides a physical PC (Intel, 64 GB RAM) with CachyOS for Claude alone; it replaces the Kubuntu development VM, the CachyOS development VM and the hand-made test VMs, every checked system including CachyOS is tested there in a VM Claude creates, so all systems are tested the same way, and v0.2.0 waits for it. The `.deb` keeps its automatic package test in a Debian and an Ubuntu cloud image.
+- Why: The user found the manual checks of milestone 2 "very stressful" and prefers moving the release to doing them by hand again.
+- Cost of change: medium
+- Replaces: 2026-12-18 The second Linux development machine is Kubuntu 26.04; 2026-12-18 Debian-family check: package test, hand checks and one full e2e run on Ubuntu; 2026-12-16 Manual Linux checks run in a fresh VM on the Windows host
+
+## 2026-12-19 Test machine: full run on all five systems, tray by screenshots, sudo without a password
+
+- Type: change
+- Phase: change
+- What: The full end-to-end run happens in a VM of CachyOS, Kubuntu 26.04, Ubuntu 26.04, Debian 13 and Linux Mint 27 (released); Claude checks the tray on every desktop by operating it and taking screenshots, and the user looks at one sheet of them before a release; Claude Code runs on the test machine itself and may use `sudo` there without a password; the Windows experiment comes first, and Windows joins the matrix if it works.
+- Why: The user's answers of 2026-12-19: all systems are to be tested the same, a last look of a few minutes stays with the user, and no step on that machine should wait for them.
+- Cost of change: medium
+
+## 2026-12-19 Test machine: the tray test of LUI-01 runs only on KDE Plasma, the package tests once on the machine itself
+
+- Type: decision
+- Phase: change
+- What: In the full run of a system whose desktop is not KDE Plasma the tray test of LUI-01 is left out and the desktop VM of phase 43 covers the tray; `test/archpkg` and `test/debpkg` run once on the test machine, not inside each development VM.
+- Why: LUI-01 drives KWin and promises KDE Plasma only, and a package test VM inside a development VM would be three levels deep, which failed on the Kubuntu VM.
+- Cost of change: low
+
+## 2026-12-19 Windows on the test machine is tried before it is promised
+
+- Type: change
+- Phase: change
+- What: Whether the Windows end-to-end tests run in a Windows VM on the test machine, and how much of its setup runs without a person, is settled by a feasibility experiment on that machine before any requirement promises it.
+- Why: The user expects it to work and wants to know how automated it can be; Hyper-V and WSL2 inside a KVM guest are not verified.
+- Cost of change: low
+
+## 2026-12-19 Linux tray: icon counts as shown only with a registered StatusNotifier host
+
+- Type: decision
+- Phase: phase 41
+- What: The tray counts its icon as shown only when a session bus answers, `org.kde.StatusNotifierWatcher` has an owner and its `IsStatusNotifierHostRegistered` is true, polled every 250 ms for up to 5 s after start.
+- Why: The property alone is hard-coded true on most desktops and the name alone can belong to a watcher with nothing behind it (phase 41 research).
+- Cost of change: low
+
+## 2026-12-19 Linux tray: desktop told apart by XDG_CURRENT_DESKTOP elements
+
+- Type: decision
+- Phase: phase 41
+- What: `XDG_CURRENT_DESKTOP` is split on `:` and compared case-insensitively; MATE wins over GNOME, so `MATE:GNOME` gets the MATE notice and `ubuntu:GNOME` counts as GNOME.
+- Why: The values differ per distribution, and only the elements are reliable.
+- Cost of change: low
+
+## 2026-12-19 Linux tray: notice texts for a desktop without tray icons
+
+- Type: decision
+- Phase: phase 41
+- What: The notice keeps the UI-SPEC pattern "Your desktop shows no tray icon. Install … to get one." and names `gnome-shell-extension-appindicator` (log in again, turn it on in Extensions) on GNOME, `xapp-sn-watcher` and `mate-xapp-status-applet` (add the applet to the panel) on MATE, and a general sentence elsewhere, followed by "Closing this window keeps HLab running; the menu entry HLab opens it again."; closing the notice hides it until the next start.
+- Why: These are the packages that give each desktop a StatusNotifier host on Debian 13 and Ubuntu 26.04.
+- Cost of change: low
+
+## 2026-12-19 Linux tray: a tray installed later shows up without a restart
+
+- Type: decision
+- Phase: phase 41
+- What: The window already opens at every start, so a desktop without a tray only adds the notice; Wails registers the icon by itself once a watcher appears, and the notice stays until closed.
+- Why: Wails v3.1.0 re-registers when a watcher appears or restarts (E154).
+- Cost of change: low
+
+## 2026-12-19 Linux tray: no tray icon without a session bus
+
+- Type: decision
+- Phase: phase 41
+- What: Without a session bus the tray creates no tray icon and skips every later icon or menu update.
+- Why: Wails v3.1.0 panics on the first SetIcon otherwise (E155).
+- Cost of change: low
+
+## 2026-12-19 Linux: window icon under X11 through StartupWMClass=hlab-tray and an icon named like the app ID
+
+- Type: decision
+- Phase: phase 41
+- What: The tray's `.desktop` file gets `StartupWMClass=hlab-tray`, and the icon is also installed as `com.webcodingcat.hlab-tray` in hicolor.
+- Why: GTK4's X11 window class is `hlab-tray` (E156), and GTK4 sets a window icon only from an icon named like the application ID (E157).
+- Cost of change: low
+
+## 2026-12-19 Linux packages reload NetworkManager's configuration
+
+- Type: decision
+- Phase: phase 41
+- What: The .deb and the Arch package run `nmcli general reload conf` after install and after removal when NetworkManager is active, ignoring failures.
+- Why: Otherwise the drop-in `90-hlab.conf` takes effect only after a NetworkManager restart or reboot (E160).
+- Cost of change: low
+
+## 2026-12-19 Building hlab from source on Linux is documented with plain commands
+
+- Type: decision
+- Phase: phase 41
+- What: The guide for building from source gives manual `go build` and `install` commands; no new Taskfile target or install script.
+- Why: DOC-13 asks for a guide, not for a new build tool.
+- Cost of change: low
+
+## 2026-12-19 Linux tray: e2e server build never shows the tray notice
+
+- Type: decision
+- Phase: phase 41
+- What: The window's test server build always answers that the tray icon is shown, so Playwright tests and screenshots are unaffected.
+- Why: The notice depends on the desktop session, which the browser tests do not have.
+- Cost of change: low
+
+## 2026-12-19 Linux: QEMU minimum refused at cloud start
+
+- Type: decision
+- Phase: phase 40
+- What: the start check refuses a QEMU older than `qemu.MinVersion` and one whose version cannot be read with the new fatal problem code `qemu_too_old`, naming the version found and 9.0; `ParseVersion` and `AtLeast` sit next to `MinVersion` in platform/qemu.
+- Why: DEB-07; an unreadable version cannot be shown to be enough, and hostnet/linux already imports platform/qemu.
+- Cost of change: low
+
+## 2026-12-19 Linux: DEB-02 test drives the cloud through an ssh tunnel
+
+- Type: decision
+- Phase: phase 40
+- What: DEB-02 creates token, key, a `cpx02` server from `debian-13`, zone `deb02.test` and record `deb02` from the outer host through `ssh -L` to `api.hetzner.internal` (`pkgvm.VM.Forward`), reaches the server as `deb02.deb02.test` within 8 minutes, and deletes server and zone before the stop; the package VMs boot with an 80G overlay (`pkgvm.Config.DiskSize`) and the `test/debpkg` timeout stays 90m (full run 21 min with both images in parallel, about 43 min when the host runs them one after another).
+- Why: the server needs more disk than the 20G overlay under the default reserve (E150), the server reuses the appliance image (E151), and the tunnel works on both images (E152).
+- Cost of change: low
+
+## 2026-12-19 Linux: LHOST-10 mounts through the dev mount wrapper
+
+- Type: decision
+- Phase: phase 40
+- What: dev-setup.sh installs a root-owned wrapper `/usr/local/libexec/hlab-dev-mount` that mounts only `-t cifs` below `/run/hlab-dev/mnt` (names with `/` or a leading dot refused), sudoers allows it without arguments, `--remove` deletes it; LHOST-10 uses the wrapper when it exists and otherwise the old `sudo -n /usr/bin/mount -t cifs -o credentials=<file>,uid=,gid= //<server>/<share> /run/hlab-dev/mnt/<dir>`, and first fails with "reboot after the kernel update" when the running kernel cannot load cifs.
+- Why: sudo-rs on Ubuntu 26.04 rejects argument wildcards in sudoers (E147, E148), and a kernel updated without reboot has no cifs module (E101).
+- Cost of change: low
+- Replaces: 2026-12-16 Linux: LHOST-10 mounts with sudo mount -t cifs and checks the cifs module first
+
+## 2026-12-19 Linux: Arch package built in rootless podman where makepkg is missing
+
+- Type: decision
+- Phase: phase 40
+- What: `tools/package -format arch` builds in `archlinux:base-devel` under rootless podman with `--userns=keep-id:uid=1000,gid=1000 --user 0 --passwd=false` when `makepkg` is missing, and test/archpkg accepts podman in place of makepkg.
+- Why: the Kubuntu development machine has no makepkg, and plain keep-id breaks file ownership for uids other than 1000 (E149).
+- Cost of change: low
+
+## 2026-12-19 Documentation of the Kubuntu development machine in phase 40
+
+- Type: decision
+- Phase: phase 40
+- What: phase 40 documents the Kubuntu 26.04 machine in the developer setup guide (tool sources from vendor routes where apt is too old, rerun dev-setup.sh on a machine set up earlier) and the QEMU refusal in README, deviations and commands; building from source stays in phase 41.
+- Why: success criterion 3 of phase 40; ROADMAP lists DOC-13 under phase 41.
+- Cost of change: low
+
+## 2026-12-19 Linux: QEMU machine layout
+
+- Type: decision
+- Phase: phase 39
+- What: new QEMU VMs use machine `pc-q35-9.0` (the type of the minimum QEMU 9.0; existing VMs keep the type in their `vm.json`), 8 PCIe root ports (the last kept for the rescue disk of phase 33), and `vm.json` written atomically.
+- Why: QEMU 10.0 (Debian 13) and 10.2 (Ubuntu 26.04) reject `pc-q35-11.1`; a fixed layout keeps hot plug and rescue predictable (E67).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: QEMU machine layout
+
+## 2026-12-19 Linux: QMP through `-mon`
+
+- Type: decision
+- Phase: phase 39
+- What: QEMU gets its QMP monitor through `-chardev socket,...,server=on,wait=off` plus `-mon chardev=qmp0,mode=control` instead of `-object monitor-qmp`.
+- Why: `-object monitor-qmp` exists only from QEMU 11, the minimum is 9.0; QEMU 11.1 logs `-mon` as deprecated.
+- Cost of change: low
+
+## 2026-12-18 needrestart file in the `.deb`
+
+- Type: decision
+- Phase: phase 39
+- What: The `.deb` ships the conffile `/etc/needrestart/conf.d/hlab.conf`, which tells needrestart not to restart hlabd.service.
+- Why: Without it an `apt upgrade` on Ubuntu restarts hlabd.service and stops a running cloud (E143).
+- Cost of change: low
+
+## 2026-12-18 Purge list names the caller's and the group members' tray folders
+
+- Type: decision
+- Phase: phase 39
+- What: The purge list holds the tray folders of the user who ran sudo (`SUDO_USER`, else the login uid) and of every member of the group hlab.
+- Why: DEB-05 needs the members' tray folders gone after `apt purge`, and the scripts know the caller (E144).
+- Cost of change: low
+
+## 2026-12-18 Purge of a data folder outside /var/lib/hlab
+
+- Type: decision
+- Phase: phase 39
+- What: If the data folder lies outside /var/lib/hlab, purge deletes only hlab's own subfolders there and the folder itself only if empty, and never `/` or a relative path.
+- Why: A data folder set to a home folder must not cost the user's files, as on Windows.
+- Cost of change: low
+
+## 2026-12-18 Purge list file /var/lib/hlab/purge-paths
+
+- Type: decision
+- Phase: phase 39
+- What: The purge list is an internal file with one `rm-rf <path>` or `rmdir <path>` line per entry; without it `postrm purge` deletes only /etc/hlab, /var/lib/hlab and /var/log/hlab.
+- Why: The simplest format a shell postrm can read safely.
+- Cost of change: low
+
+## 2026-12-18 `uninstall-cleanup --purge-list`
+
+- Type: decision
+- Phase: phase 39
+- What: `hlabd uninstall-cleanup` gets the option `--purge-list <file>`, passed by the `.deb`, with which it writes the list and prints that `sudo apt purge hlab` deletes the kept data; without it the Arch behaviour is unchanged.
+- Why: Debian deletes kept data through purge, Arch through the printed command.
+- Cost of change: low
+
+## 2026-12-18 TrustCA chooses the trust tool by presence
+
+- Type: decision
+- Phase: phase 39
+- What: TrustCA prefers `update-ca-trust`, falls back to `update-ca-certificates`, and reports an error naming both if neither exists.
+- Why: Arch has the first, the Debian family the second (E146).
+- Cost of change: low
+
+## 2026-12-18 Package targets per format
+
+- Type: decision
+- Phase: phase 39
+- What: `task package` builds both packages, `package:arch` and `package:deb` one each; `tools/package` gets `-format arch|deb` (default arch) and `-here` that builds in the current environment; `scripts/ci-arch-package.sh` calls `package:arch`.
+- Why: The Arch CI container then never needs podman.
+- Cost of change: low
+
+## 2026-12-18 Prepared podman image for the `.deb` build
+
+- Type: decision
+- Phase: phase 39
+- What: The local `.deb` build runs in a reused image `localhost/hlab-debbuild:<go version>-<hash>` from `packaging/deb/Containerfile` and `packaging/deb/build-deps.sh` (CI uses the same package list), with Go from go.dev checked by SHA-256, the host Go caches mounted, and dpkg-deb's default xz compression.
+- Why: Saves about a minute per build (E139); xz needs nothing newer than any dpkg.
+- Cost of change: low
+
+## 2026-12-18 Arch package in a container moves to phase 40
+
+- Type: decision
+- Phase: phase 39
+- What: Building the Arch package in a container on machines without `makepkg` (ARCHITECTURE "Package") is built in phase 40 with the Kubuntu development machine, using `--userns=keep-id --user 0 --passwd=false` (E140).
+- Why: Phase 40 adapts the test harness for that machine; phase 39 still runs on CachyOS with makepkg.
+- Cost of change: low
+
+## 2026-12-18 Debian package tests per image
+
+- Type: decision
+- Phase: phase 39
+- What: The Debian and Ubuntu package tests run in parallel only when the host has free memory for two 8 GiB VMs plus a margin, are named `TestDebPackage/<image>/DEB-0n`, give the install 6 min on Debian and 3 min on Ubuntu, and run no `apt upgrade` first.
+- Why: Measured install times and memory (E141, E142).
+- Cost of change: low
+
+## 2026-12-18 Shared package VM harness test/pkgvm
+
+- Type: decision
+- Phase: phase 39
+- What: The VM harness of test/archpkg moves into the shared package test/pkgvm, used by test/archpkg and test/debpkg.
+- Why: Shared helpers are used, not copied.
+- Cost of change: low
+
+## 2026-12-18 Debian-family documentation split over phases 39 to 41
+
+- Type: decision
+- Phase: phase 39
+- What: Phase 39 documents installing, removing and purging with apt, the checked systems with minimum versions, podman, the package targets and tests, and the `.deb` in releasing; `building-from-source.md` (DOC-13) and the Kubuntu machine guide (DOC-12) follow in phases 40 and 41.
+- Why: The QEMU start check they describe is built in phase 40.
+- Cost of change: low
+
+## 2026-12-18 Debian package: dpkg-deb in a debian:13 container, podman on development machines
+
+- Type: decision
+- Phase: change
+- What: the one `.deb` is built with `dpkg-deb` in a `debian:13` container, run by podman locally and as a container job in CI, and the minimum GTK4 is 4.14; rejected: a `debian:12` container (the tray does not compile against its GTK 4.8, E132), nfpm (one more tool for what `dpkg-deb` does), debhelper (a Debian developer toolchain for a package of ready binaries), building on the CI runner or the development machine directly (their newer glibc would stop the tray on Debian 13) (`research/linux-distributions.md`, E132 to E136).
+- Why: the oldest checked system sets the glibc floor, and one container gives the same package locally, in the tests and in the release.
+- Cost of change: low
+
+## 2026-12-18 apt purge deletes the folders that the cleanup at removal wrote down
+
+- Type: decision
+- Phase: change
+- What: `hlabd uninstall-cleanup` writes the folders of the user data to `/var/lib/hlab/purge-paths` at `apt remove`, and `postrm purge` deletes exactly these and that file.
+- Why: the user data can lie in a place the settings name, and after the removal no program of hlab is left to read them.
+- Cost of change: low
+
+## 2026-12-18 Linux floor is component versions; Debian family checked on four releases
+
+- Type: change
+- Phase: change
+- What: v0.2.0 is checked on Debian 13, Ubuntu 26.04, Kubuntu 26.04 and Linux Mint 27; the floor is the version of the components (the `.deb` declares every minimum as a dependency, QEMU 9.0 included; hlab also checks QEMU at cloud start, for an hlab built from source, which the documentation gets a guide for), other systems that meet it are "should work, not checked", hlab never refuses a system by name, and no second way to save the server state is built (`decisions/linux-releases.md`, answers Q33). IDEA.md, REQUIREMENTS.md (DEB-01 to DEB-11, DUI-01 to DUI-05, DOC-11 to DOC-13) and ROADMAP.md (phases 39 to 41) are changed; SPEC.md and ARCHITECTURE.md follow once the user has confirmed the draft.
+- Why: the user, after a clarification session: start with the current releases and widen on demand, without locking anyone out by name.
+- Cost of change: low
+
+## 2026-12-18 Debian-family desktops: GNOME, Cinnamon and Xfce checked, MATE not
+
+- Type: change
+- Phase: change
+- What: besides KDE Plasma the tray counts as supported on GNOME, Cinnamon and Xfce, each checked by hand in a fresh VM; where a desktop shows no tray icon (stock Debian GNOME, MATE) hlab-tray opens its window directly and names the missing package, and MATE is "should work, not checked".
+- Why: the user chose this from three options; KDE, Xfce, Cinnamon and Ubuntu's GNOME show a StatusNotifierItem out of the box, Debian's GNOME and MATE do not (`research/linux-distributions.md`).
+- Cost of change: low
+
+## 2026-12-18 `apt remove` keeps the user data, `apt purge` deletes them
+
+- Type: assumption
+- Phase: change
+- What: on Debian-family systems removing the package keeps the user data and purging it deletes them, in place of the delete command the Arch package prints.
+- Why: this is the convention there and gives the user the choice pacman cannot offer; told to the user on 2026-12-18 without objection so far.
+- Cost of change: low
+
+## 2026-12-17 Ctrl+C before the start was requested says the cloud was not started
+
+- Type: decision
+- Phase: phase F2
+- What: when `hlab cloud start` is interrupted while it still waits for a stop to finish, it says the cloud was not started and exits 1; after the start was requested it says the cloud goes on starting.
+- Why: the start has not been asked for yet, so "goes on starting" would be untrue.
+- Cost of change: low
+
+## 2026-12-17 A download step is recorded on its first progress report
+
+- Type: decision
+- Phase: phase F2
+- What: hlabd records the step "downloading <file name>" when the download sends its first progress report, so an image already in the cache adds no step; stopping clears the steps.
+- Why: a cached image is not downloaded, and a step that does not happen would mislead the user.
+- Cost of change: low
+
+## 2026-12-17 Linux: tray app id is com.webcodingcat.hlab-tray for both profiles
+
+- Type: decision
+- Phase: phase F2
+- What: `LinuxOptions.ApplicationID` is `com.webcodingcat.hlab-tray` in the dev and the release tray, the package ships `com.webcodingcat.hlab-tray.desktop`, and `ProgramName` stays `hlab-tray` so the WebKit folders do not move.
+- Why: Under GTK4 the window's Wayland app_id is the application id and Plasma takes the window icon from `<app_id>.desktop` (E119, E120); one id is enough because only the UniqueID makes instances hand over (E121).
+- Cost of change: medium
+- Replaces: 2026-12-16 Linux: tray window app_id is hlab-tray
+
+## 2026-12-17 LUI-01 proves the app id equals the shipped .desktop file name
+
+- Type: decision
+- Phase: phase F2
+- What: The native LUI-01 test reads the window's `desktopFileName` through the KWin script and compares it with the base name of the .desktop file in packaging/arch; the visible icon stays with the manual check LUI-04.
+- Why: KWin sets `desktopFileName` from the app_id but the shown icon cannot be read (E122).
+- Cost of change: low
+
+## 2026-12-17 No test row for the Linux ServiceControl.Start change
+
+- Type: decision
+- Phase: phase F2
+- What: Linux `ServiceControl.Start` returning once systemd accepted the job has no row of its own; the CLI rows use a fake and the full Linux `task e2e` covers the real path.
+- Why: The real path needs the system bus, which only the end-to-end environment has.
+- Cost of change: low
+
+## 2026-12-17 hlabd hands start steps over in status.json
+
+- Type: decision
+- Phase: phase F2
+- What: status.json gains `steps` (every step of the current start) and `download` (name, done, total of the running download).
+- Why: A polling client must miss no step; the fields only add to the status file.
+- Cost of change: low
+
+## 2026-12-17 How `hlab cloud start` ends its watch
+
+- Type: decision
+- Phase: phase F2
+- What: It has no time limit of its own (hlabd's 1-hour start deadline ends it); it exits 0 when the cloud runs or already ran, 1 on a failed start, 1 with a hint to `hlab logs` when the service stopped and wrote no status within 30 s, and 1 with "the cloud goes on starting" on Ctrl+C.
+- Why: Keeps the documented exit codes 0, 1 and 2.
+- Cost of change: low
+
+## 2026-12-17 `hlab cloud start` off a terminal prints one line per step
+
+- Type: decision
+- Phase: phase F2
+- What: Without a terminal each step is one line and download percentages are left out; `cli.IO` gains `OutIsTerminal`.
+- Why: ARCHITECTURE asks for plain lines off a terminal.
+- Cost of change: low
+
+## 2026-12-17 How "Paste text" types
+
+- Type: decision
+- Phase: phase F2
+- What: The clipboard is read in Go only; every character is sent at its US scan-code position with an explicit ShiftLeft, 12 ms after each key event, with CapsLock pressed before and after when noVNC reports it on; newline becomes Enter, tab becomes Tab; characters without a US key and an empty clipboard are named in the top bar.
+- Why: `navigator.clipboard` is denied or prompts in the webviews (E124), QEMU adds no Shift, drops fast events and needs CapsLock handled (E126 to E128).
+- Cost of change: low
+
+## 2026-12-17 UI-19 end-to-end test compares the typed text in the guest
+
+- Type: decision
+- Phase: phase F2
+- What: The guest reads tty1 into a file which the test compares over SSH, on both hosts; on Linux the server-mode build sets the clipboard through `TrayTest.SetClipboard`.
+- Why: Only the guest can show that every character arrived right.
+- Cost of change: low
+
+## 2026-12-17 No e2e call of `hlab cloud start` is adjusted
+
+- Type: decision
+- Phase: phase F2
+- What: Every e2e call already allows 10 minutes and polls afterwards; F2-04 raises a limit only if a full start takes longer.
+- Why: The new watch ends when the cloud runs, which fits the existing limits.
+- Cost of change: low
+
+## 2026-12-17 `hlab cloud start` shows its steps until the cloud runs
+
+- Type: change
+- Phase: change
+- What: on Windows and Linux `hlab cloud start` stays open, prints each step of the start as it happens (downloads with their progress) and ends when the cloud runs or the start fails; Ctrl+C ends only the display, the cloud goes on starting. It replaces "the command returns at once"; scripts wait until the cloud is ready. Built in the next feedback phase, with its requirement and the documentation.
+- Why: during the check in the Linux test VM the command printed nothing for 1 min 46 s and the user thought the machine hangs; the user chose the steps over an immediate return.
+- Cost of change: low
+
+## 2026-12-17 Console window types pasted text
+
+- Type: change
+- Phase: change
+- What: the console window gets a button "Paste text" that types the text of the clipboard into the server as characters of a US keyboard layout, and a short hint that the server expects a US keyboard, on Windows and Linux. Typed keys still pass through as physical keys ("Console keyboard: physical keys and characters"). Built in the next feedback phase, with its requirement, UI-SPEC.md and the documentation.
+- Why: on a German keyboard Y and Z are swapped, so the user could not type a server's random root password in the check of the console.
+- Cost of change: low
+
+## 2026-12-17 Upgrade to wcc 0.40.3
+
+- Type: approval
+- Phase: upgrade
+- What: project files brought from wcc 0.40.1 to 0.40.3: version line only; templates and migrations are unchanged.
+- Why: the skills of the installed version search for these keys and rules
+- Cost of change: low
+
+## 2026-12-17 Hyper-V reset through CIM with retry and boot-time check
+
+- Type: decision
+- Phase: phase F1
+- What: a server reset on Hyper-V requires a Running VM and calls `Msvm_ComputerSystem.RequestStateChange(11)` instead of `Restart-VM -Force`, retries answer 32775 every 100 ms for up to 10 s, polls a 4096 job for up to 30 s, and counts as done when the VM's boot time (now minus Uptime) lies after the start; the loop is in Go with injected calls so a unit table tests the race outcomes.
+- Why: `Restart-VM` hangs 300 s when it meets the guest's own reboot, the CIM call never hangs (E115, E116).
+- Cost of change: low
+
+## 2026-12-17 Storage VM sshd access follows system groups
+
+- Type: decision
+- Phase: phase F1
+- What: the storage VM's `sshd_config` names no account; access follows the groups hlab-login, hlab-ssh, hlab-ssh-ro, hlab-write and hlab-internal, which the agent sets with `gpasswd -M` before writing the config, so sshd reloads only at the first apply after a start or when PublicRange or HostNet change; `sshd.go` loses its linux build tag and exports `SSHDConfig` and `SSHDGroups` so the unit row runs on Windows.
+- Why: every sshd reload refuses new connections for about 10 ms, group changes take effect without one, and sshd keeps its MaxStartups and per-source protection (E117, E118).
+- Cost of change: low
+
+## 2026-12-17 F1 proofs: unit table for the reset race, SBOX-13 from a dev server
+
+- Type: decision
+- Phase: phase F1
+- What: the reset race gets no new e2e test (the 50 to 110 ms window cannot be hit on purpose), only a unit table and a rerun of SRV-07; the SBOX-13 refusal check loops connects from a dev cloud server of its own and needs one server slot.
+- Why: OpenSSH's per-source penalties would block the shared WSL2 address for the other storage box rows, and a Windows client hides refused connects.
+- Cost of change: low
+
+## 2026-12-17 Q32: the two rare errors of the Windows run are fixed before milestone 2 ends
+
+- Type: change
+- Phase: change
+- What: feedback phase F1 fixes the reset that reports a failure although Hyper-V carried it out (SRV-07) and the SSH connection to a storage box refused while other boxes are created (SBOX-13); a full Windows `task e2e` follows and settles PLAT-02.
+- Why: the user chose to fix both instead of only repeating the full run.
+- Cost of change: low
+
+## 2026-12-16 Deviations document up to about 350 lines
+
+- Type: change
+- Phase: phase B5
+- What: SPEC.md "Documentation" D4 allows `docs/deviations.md` about 350 lines at most instead of 250.
+- Why: the document now covers two hosts and the extra lines are needed by DOC-09; the user's answer to Q31.
+- Cost of change: low
+
+## 2026-12-16 StartAside for actions that wait beside sibling actions
+
+- Type: decision
+- Phase: phase B5
+- What: a new `Manager.StartAside` answers `locked` only while a running action holds a refused resource as its own and waits behind actions that merely queue on it; `Start`, `StartAll` and `StartQueued` keep their checks.
+- Why: changing `StartQueued` for everyone would let zone-level actions queue behind record changes and change the Q19 refusals.
+- Cost of change: medium
+
+## 2026-12-16 Automatic backup is a background action
+
+- Type: decision
+- Phase: phase B5
+- What: the daily backup's `create_image` starts with `Manager.StartBackground`, which no lock check counts, and a user's command on the server waits behind the running backup instead of cancelling it; held resources and the background mark live in the manager's memory only.
+- Why: E114 measured 5 to 35 s per backup, within every client's wait (hcloud-go unlimited, Ansible about 2 min), and no schema change or cancel mechanism is needed.
+- Cost of change: low
+
+## 2026-12-16 Waiting beside siblings is limited to attachments, rDNS and IP creates
+
+- Type: decision
+- Phase: phase B5
+- What: network attach/detach/alias of servers and load balancers, server `change_dns_ptr`, and floating or primary IP creates with a server wait behind sibling actions; power, rebuild, change type, delete and a second network action of the same server or load balancer still answer `locked`.
+- Why: API-13 and Q19 keep refusing really conflicting commands, and research showed OpenTofu retries none or too few of the waiting resources.
+- Cost of change: low
+
+## 2026-12-16 B5 waiting tested by unit rows, proven end to end by the full run
+
+- Type: decision
+- Phase: phase B5
+- What: the new waiting gets unit rows under CLI-02 and SRV-13 and no new e2e rows; the existing client rows and the full Linux `task e2e` at the close are the end-to-end proof.
+- Why: this follows the earlier decisions on queue rows.
+- Cost of change: low
+
+## 2026-12-16 Backlog phase B5
+
+- Type: change
+- Phase: change
+- What: the user took the two backlog items about 423 `locked` (client rows under load, the automatic daily backup) into phase B5 after phase 38; SRV-13 now says that an automatic backup never makes a user's command fail.
+- Why: both can hit normal work, and a fix after the user's Windows run would mean running it twice.
+- Cost of change: low
+
+## 2026-12-16 LCLI rows reuse the milestone 1 client test names
+
+- Type: decision
+- Phase: phase 38
+- What: LCLI-01 and LCLI-02 are proven by the existing subtests CLI-01 to CLI-07 running on Linux, without LCLI IDs in their names.
+- Why: The requirement promises that exactly these tests pass on Linux, as LHOST-06 and LHOST-07 did before.
+- Cost of change: low
+
+## 2026-12-16 Windows-only e2e rows say why they skip on Linux
+
+- Type: decision
+- Phase: phase 38
+- What: Milestone 1 rows that never run on Linux skip with "Windows only; <covering Linux row> covers it on Linux" (HOST-03: "WSL2 only; ...") from a map in the Linux e2e harness instead of "not on Linux yet".
+- Why: After this phase every remaining skip is permanent and should say why.
+- Cost of change: low
+
+## 2026-12-16 Windows e2e harness checked on Linux with go vet
+
+- Type: decision
+- Phase: phase 38
+- What: Before the user's Windows run, `GOOS=windows go vet -tags e2e ./test/e2e/...` checks the Windows harness; the Taskfile is unchanged.
+- Why: `task lint` does not set the e2e tag and this is the only cheap check on Linux.
+- Cost of change: low
+
+## 2026-12-16 Client rows failing only with 423 locked stay as they are
+
+- Type: decision
+- Phase: phase 38
+- What: A client row that fails only with 423 `locked` under full load and passes alone is noted against the open backlog items, not changed.
+- Why: These are known backlog items, and weakening a row is not allowed.
+- Cost of change: low
+
+## 2026-12-16 e2e time limit raised only when a full Linux run nears it
+
+- Type: decision
+- Phase: phase 38
+- What: The 120-minute limit of `task e2e` changes only if the full Linux run comes near it, to about twice that run.
+- Why: The limit follows the last full run.
+- Cost of change: low
+
+## 2026-12-16 Linux test VM guide checks unconfirmed facts on first boot
+
+- Type: decision
+- Phase: phase 38
+- What: The release checks guide states no unconfirmed fact about the CachyOS test VM as true; Wayland, `/dev/kvm`, ufw, sshd and VM-to-VM reach are first-boot checks with command and expected output, and the package is copied with `scp`, not `Copy-VMFile`.
+- Why: Research could not confirm these defaults, and the Hyper-V file copy daemon has no unit in the Arch package.
+- Cost of change: low
+
 <!-- Entries follow below this line, newest first. -->
+
+## 2026-12-16 Linux: the tray treats a failed group lookup as membership
+
+- Type: decision
+- Phase: phase 37
+- What: If `linux.InGroup` fails, the tray counts the user as a member and lets the service manager's own refusal show.
+- Why: A lookup error must not lock a member out; the service errors still name the group.
+- Cost of change: low
+
+## 2026-12-16 Linux: `tools/package` runs makepkg with `--nodeps`
+
+- Type: decision
+- Phase: phase 37
+- What: `tools/package` stages release binaries and runs makepkg with `--nodeps`, the PKGBUILD reading `HLAB_VERSION` and `HLAB_STAGING` from the environment.
+- Why: The build host and the CI container need no runtime dependencies such as qemu or webkitgtk to pack the files.
+- Cost of change: low
+
+## 2026-12-16 Linux: `hlabd uninstall-cleanup` prints the delete command, no data flag
+
+- Type: decision
+- Phase: phase 37
+- What: `pre_remove` runs the cleanup, which prints the one delete command, naming the data folder too when it lies outside `/var/lib/hlab`; `post_remove` prints nothing and the Linux cleanup has no `--delete-data`.
+- Why: Only hlabd can still read the settings during removal, and `pacman -R` always keeps the data, so no requirement needs the flag.
+- Cost of change: low
+
+## 2026-12-16 Linux: group membership counts from the process's groups
+
+- Type: decision
+- Phase: phase 37
+- What: `hlab` and the tray show the group hint on any "not permitted" error, a refused socket included, with `sudo usermod -aG <group> <user>`; the tray counts a user as member only if the group is among its process groups (root always).
+- Why: polkit sees a new member at once but the socket only after a new login (E57), so the hint must stay until then.
+- Cost of change: low
+
+## 2026-12-16 Linux: `task package` and `tools/package` build the release package
+
+- Type: decision
+- Phase: phase 37
+- What: `tools/package` builds release-profile binaries and `task package` runs `makepkg`; without VERSION the version is 0.0.0, a tagged release passes the tag's version.
+- Why: `task build` builds the dev profile, and pacman needs a numeric version.
+- Cost of change: low
+
+## 2026-12-16 Linux: package tests in `test/archpkg`, run by `task e2e:package` and after `test/e2e` in `task e2e`
+
+- Type: decision
+- Phase: phase 37
+- What: The package tests boot an Arch cloud image VM (SeaBIOS, 4 vCPU, 6 GiB, 20 GiB overlay, seed from `internal/cidata`, image cached 7 days, `pacman -Syu` before each install) and run one after the other with the dev cloud tests.
+- Why: The 6 GiB VM must not run beside the dev cloud's tests, and E109 to E111 give the setup and deadlines.
+- Cost of change: low
+
+## 2026-12-16 Linux: package tests show LLIFE-01 with `hlab` and keep data through a project
+
+- Type: decision
+- Phase: phase 37
+- What: LLIFE-01 is shown with `hlab` only, LPKG-02 checks state through the appliance and a project without a server, and LPKG-04 creates the tray's per-user folders before the removal instead of starting the tray.
+- Why: The tray uses the same service control and socket and is covered by the LUI rows; a server would need an image download inside the VM.
+- Cost of change: low
+
+## 2026-12-16 Linux: CI builds the package with one script in `archlinux:base-devel`
+
+- Type: decision
+- Phase: phase 37
+- What: `scripts/ci-arch-package.sh` builds the package as user `builder` with Arch's go and nodejs, called by `ci.yml` and by `release.yml`, which is split into windows, arch and publish jobs with one `SHA256SUMS.txt` and only publish allowed to write.
+- Why: The cgo tray needs Arch's gtk4 and webkitgtk-6.0, and one script keeps CI and release equal.
+- Cost of change: low
+
+## 2026-12-16 Linux: the tray's menu entry is "HLab" with a scalable hicolor icon
+
+- Type: decision
+- Phase: phase 37
+- What: `hlab-tray.desktop` is named "HLab", `Icon=hlab-tray`, and `app-icon.svg` is installed as the scalable hicolor icon `hlab-tray`.
+- Why: UI-SPEC names the product HLab, and Plasma takes the window icon from the desktop file named after the app_id (E108).
+- Cost of change: low
+
+## 2026-12-16 Linux: what "no file of hlab remains" covers after removal
+
+- Type: decision
+- Phase: phase 37
+- What: `hlabd uninstall-cleanup` removes the trust anchor (with `update-ca-trust`) and `/run/hlab`, the printed command also deletes the calling user's `~/.cache/hlab-tray` and `~/.local/share/hlab-tray`, and the pacman log, the journal and the kept group's line in `/etc/group` are not files of hlab.
+- Why: E113 found exactly these leftovers; system logs belong to the system, and a root scriptlet cannot reach every home folder.
+- Cost of change: low
+
+## 2026-12-16 Linux: a host shutdown stops the cloud like `hlab cloud stop`
+
+- Type: decision
+- Phase: phase 37
+- What: On Linux hlabd stops with `StopRequested` at a host shutdown too; `StopHostShutdown`, which skips halting the VMs, stays Windows only.
+- Why: Only Hyper-V saves the VMs by itself; on Linux skipping the halt would break LLIFE-05.
+- Cost of change: low
+
+## 2026-12-16 Linux: hlabd sets group and mode of config, catalog and log folders at start
+
+- Type: decision
+- Phase: phase 36
+- What: At every start hlabd makes the config folder, its `catalog` folder and the log folder `root:<group>` with setgid, their files 0664 (config) and 0640 (logs), and writes an updated catalog as 0664.
+- Why: The tray read a 0600 catalog and a `root:root` log and failed (UI-04, UI-06, UI-10, UI-14, UI-16 on Linux); this also repairs files left by older versions, as ARCHITECTURE "Profiles on Linux" requires.
+- Cost of change: low
+
+## 2026-12-16 Linux: tray test build uses Wails server mode
+
+- Type: decision
+- Phase: phase 36
+- What: On Linux the tray's e2e build is `-tags e2e,server` with `CGO_ENABLED=0` on 127.0.0.1 at the port in `HLAB_E2E_SERVER_PORT`, starts the cloud poll directly, admits the origin `127.0.0.1:<port>` at the console proxy, and the Playwright fixture launches its own Chromium and posts bound calls to `/wails/runtime`; Windows keeps the CDP path.
+- Why: Server mode serves the frontend and bound services to a browser, but never fires ApplicationStarted and duplicates events when a second runtime is imported (E102, E103).
+- Cost of change: low
+
+## 2026-12-16 Linux: LUI-01 is one native test in the Plasma session
+
+- Type: decision
+- Phase: phase 36
+- What: One e2e test starts the GUI e2e build in the user's Plasma Wayland session, reads the tray item over D-Bus with godbus, finds the window through a KWin script, and drives stop, start, Open HLab, Activate and Quit; without a Plasma session the row fails and says why.
+- Why: Only this proves that the icon appears in Plasma's tray and opens the window (E104, E106, E107).
+- Cost of change: low
+
+## 2026-12-16 Linux: tray works around Wails v3.1.0 tray bugs
+
+- Type: decision
+- Phase: phase 36
+- What: On Linux the tray sets the label HLab before Run, hands the menu over again with SetMenu instead of menu.Update, sets the tooltip before setting the icon again after every change, uses 64 px PNG state icons generated by `task icons`, and hides a visible unfocused window before showing it.
+- Why: Wails freezes the dbusmenu after Update, accepts only PNG, never signals a new tooltip, and KWin does not raise a shown window without an activation token (E104, E105, E107).
+- Cost of change: low
+
+## 2026-12-16 Linux: tray UI rows run on Linux
+
+- Type: decision
+- Phase: phase 36
+- What: LUI-02 is shown by UI-02, 03, 04, 05, 06, 10, 11, 12, 13, 14, 16 and 17 running on Linux; UI-01 and UI-15 stay Windows-only with LUI-01 and LUI-03 as their Linux counterparts.
+- Why: The same pattern as phases 34 and 35 ports milestone 1 rows instead of copying them.
+- Cost of change: low
+
+## 2026-12-16 Linux: TrayTest lists the open console windows
+
+- Type: decision
+- Phase: phase 36
+- What: In the e2e build `TrayTest.Windows()` lists the console windows the tray holds open, and the LUI-03 spec opens that route in a browser page.
+- Why: Server mode opens no real windows, so the test needs the route the window would load.
+- Cost of change: low
+
+## 2026-12-16 Console proxy compares the whole tray origin
+
+- Type: decision
+- Phase: phase 36
+- What: The console proxy admits the tray origin with its scheme: `wails://localhost` on Linux, `http://wails.localhost` on Windows.
+- Why: Wails serves the frontend under a different origin per platform; comparing the scheme is stricter, and the next Windows run checks UI-15 with it.
+- Cost of change: low
+
+## 2026-12-16 Linux: tray KVM warning checked end to end
+
+- Type: decision
+- Phase: phase 36
+- What: The tray part of LHOST-02 is the e2e row `LHOST-02/tray`.
+- Why: Phase 36 brings the Linux tray end-to-end harness.
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: tray KVM warning checked by unit tests until phase 36
+
+## 2026-12-16 Linux: a link already gone counts as deleted at stop
+
+- Type: decision
+- Phase: phase 36
+- What: The netlink delete maps "link not found" and ENODEV to `ErrLinkGone`, which the host network cleanup treats as deleted; every other error is still returned.
+- Why: Deleting one end of a veth pair removes the other, so hlabd ended every stop with exit status 1 and systemd showed the unit failed.
+- Cost of change: low
+
+## 2026-12-16 Linux: CompactDisk rewrites the detached qcow2
+
+- Type: decision
+- Phase: phase 35
+- What: On QEMU `CompactDisk` rewrites the detached disk with `qemu-img convert` to a temp file and renames it over the original.
+- Why: Trimmed qcow2 files keep their L2 tables, and SBOX-03/compact needs the file to shrink on Linux.
+- Cost of change: low
+
+## 2026-12-16 Linux: qcow2 disks of 1 TiB or more get 2 MiB clusters
+
+- Type: decision
+- Phase: phase 35
+- What: A new qcow2 disk without parent of 1 TiB or more is created with `cluster_size=2M`.
+- Why: With 64 KiB clusters the guest's fstrim over a 64 TiB Storage Box data disk allocated about 8 GB of L2 tables and ran past its timeout.
+- Cost of change: low
+
+## 2026-12-16 Linux settings files keep their mode when hlabd rewrites them
+
+- Type: decision
+- Phase: phase 35
+- What: On Linux `settings.Save` copies the mode and group of the file it replaces, and a new settings or own-types file gets 0664 regardless of the umask.
+- Why: ARCHITECTURE documents `/etc/hlab` files as 0664 for the tray, but every rewrite by hlabd left settings.toml at 0600 root.
+- Cost of change: low
+
+## 2026-12-16 Linux: SBOX-22 stays Windows-only, LHOST-10 is its Linux counterpart
+
+- Type: decision
+- Phase: phase 35
+- What: The host SMB mount row SBOX-22 (net use) runs only on Windows, and LHOST-10 covers the mount on Linux.
+- Why: net use has no Linux counterpart.
+- Cost of change: low
+
+## 2026-12-16 Linux: host probes in e2e rows read only what a normal user can
+
+- Type: decision
+- Phase: phase 35
+- What: On Linux FAULT-09 takes disk and LUN from vm.json, FAULT-10/restart checks fio above 1000 IOPS, FAULT-06/restart checks ping and SSH of the fixture servers, SBOX-03/compact measures allocated blocks, host ping is Linux ping and FAULT-11's host SMB check uses smbclient.
+- Why: The Windows probes read Hyper-V state that has no unprivileged QEMU counterpart.
+- Cost of change: low
+
+## 2026-12-16 Linux: e2e sharedWSL is a login bash on the host
+
+- Type: decision
+- Phase: phase 35
+- What: In the Linux end-to-end tests sharedWSL is a login bash on the host, so the Storage Box protocol checks written for WSL2 run from the host, hostWSL stays nil and systemTool drops a ".exe" suffix.
+- Why: The Linux host has the same client tools that WSL2 provides on Windows.
+- Cost of change: low
+
+## 2026-12-16 Linux: older saved VM states resume without a console picture
+
+- Type: decision
+- Phase: phase 35
+- What: A VM state saved before the display device existed resumes without a console picture until the guest reboots.
+- Why: The Linux host was never released, so no user has such a state (E90).
+- Cost of change: low
+
+## 2026-12-16 A second request_console replaces the earlier password
+
+- Type: decision
+- Phase: phase 35
+- What: On Linux a second request_console for the same server sets a new password, so an earlier URL not yet connected fails authentication while open consoles stay.
+- Why: QEMU has one VNC password per VM (E88).
+- Cost of change: low
+
+## 2026-12-16 Console of a stopped server closes with "console unavailable"
+
+- Type: decision
+- Phase: phase 35
+- What: For a server whose VM is not running, request_console still returns a URL and a password, and connecting closes with "console unavailable".
+- Why: The response shape stays the same on every platform; the user requests a new console once the server runs.
+- Cost of change: low
+
+## 2026-12-16 Linux: disk limits by block_set_io_throttle, re-applied after every start
+
+- Type: decision
+- Phase: phase 35
+- What: SetDiskIOPS calls block_set_io_throttle on `dev-<id>` with iops=max, iops_size=8192 and all other limits 0 (0 removes the limit), keeps the limits in memory per VM and disk and re-applies them after every QEMU start before cont and after a disk is plugged in again; an unknown VM or disk gives NotFound.
+- Why: QEMU drops the limit on re-add and restart and only accepts the qdev id (E91-E96).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: SetDiskIOPS with 0 is a no-op until phase 35
+
+## 2026-12-16 Console relay passes the VNC stream through unparsed
+
+- Type: decision
+- Phase: phase 35
+- What: The console service holds the dialed connection with its token and relays it byte for byte; an unused connection is closed when its token expires after one minute, at CloseServer and at Close.
+- Why: QEMU's VNC server has no handshake timeout and sends only the encodings the client asks for (E87, E89).
+- Cost of change: low
+
+## 2026-12-16 Linux: console password of 8 characters, expiring after 60 s
+
+- Type: decision
+- Phase: phase 35
+- What: DialConsole on QEMU sets a random 8-character VNC password, calls expire_password with +60 and dials vnc.sock at request_console time; Windows stays at 32 characters.
+- Why: VNC authentication uses at most 8 characters (E53, E88).
+- Cost of change: low
+
+## 2026-12-16 Linux: every QEMU VM has std VGA, a USB tablet and VNC on a Unix socket
+
+- Type: decision
+- Phase: phase 35
+- What: Every QEMU VM gets std VGA at pcie.0 0x1, qemu-xhci at 0x2 with usb-tablet and VNC on `<vm folder>/vnc.sock` with password=on, as fixed parts of the command line not stored in vm.json; the cloud no longer starts without a console on Linux.
+- Why: virtio-vga needs an extra package and bochs-display leaves Ubuntu black (E85, E86, E90).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: the cloud runs without a console until phase 35
+
+## 2026-12-16 Linux: openresolv entry recorded in hostnet-restore.json
+
+- Type: decision
+- Phase: phase 34
+- What: In resolvconf mode hlab writes a record with `resolvconf: true` to hostnet-restore.json, so the next start after a crash runs `resolvconf -f -d <tag>-host`.
+- Why: The existing restore file already covers crash cleanup, so no second state file is needed.
+- Cost of change: low
+
+## 2026-12-16 Linux: resolver modes told apart in a fixed order
+
+- Type: decision
+- Phase: phase 34
+- What: hlab checks systemd-resolved, then NetworkManager (only when it is on the bus and the file is its symlink or carries its header), then openresolv (only with its own version string and header), then a plain file; systemd's and Debian's resolvconf never count as resolvconf mode.
+- Why: NetworkManager's header alone is a weak sign and systemd's resolvconf stand-in only talks to resolved.
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: only systemd-resolved name resolution in phase 32
+
+## 2026-12-16 Linux: without resolved, hlab replaces /etc/resolv.conf while the cloud runs
+
+- Type: decision
+- Phase: phase 34
+- What: In NetworkManager and plain-file mode hlab writes a regular /etc/resolv.conf naming only 198.19.0.1, records the original (content and mode, symlink target, or absence) in hostnet-restore.json, rewrites it every 5 s if another program changed it, and restores the original exactly at stop or at the next start after a crash.
+- Why: NetworkManager overwrites a foreign file at its next DNS update, and a symlink into hlab's folders would not be readable by every user.
+- Cost of change: medium
+
+## 2026-12-16 Linux: openresolv gets one exclusive hlab entry
+
+- Type: decision
+- Phase: phase 34
+- What: With openresolv hlab adds one exclusive entry (resolvconf -x -a <tag>-host) and removes it at stop or after a crash (resolvconf -f -d), without a rewrite loop.
+- Why: openresolv regenerates the file from its entries itself.
+- Cost of change: low
+
+## 2026-12-16 Linux: appliance forwards to the original nameservers outside resolved mode
+
+- Type: decision
+- Phase: phase 34
+- What: Outside systemd-resolved mode the appliance forwards other names to the IPv4 nameservers of the original resolver file; 127.0.0.1 is reached as 10.0.2.2, other loopback addresses and IPv6 servers are left out.
+- Why: E49 showed the appliance reaches the host through QEMU's user network at 10.0.2.2.
+- Cost of change: low
+
+## 2026-12-16 Linux: a resolver file hlab cannot take over fails the start
+
+- Type: decision
+- Phase: phase 34
+- What: If hlab cannot take over the resolver file (for example an immutable /etc/resolv.conf), the start fails and the file is restored; the interim status problem names_not_resolved is removed.
+- Why: Names must resolve on the host (LDNS-02, LDNS-03), and the interim problem has no caller left.
+- Cost of change: low
+
+## 2026-12-16 Linux: host firewall found by a TCP probe across the bridge
+
+- Type: decision
+- Phase: phase 34
+- What: When bridge-nf-call-iptables is 1, hlab tries TCP to the agent every 2 s for up to 3 minutes after the appliance starts and before any name is changed; if it never connects or is refused, the start is refused with firewall_blocks, naming the ufw command (E60), the firewalld trusted-zone command (untested), a DOCKER-USER ACCEPT rule (not kept across reboots) or br_netfilter, and saying hlab changed nothing.
+- Why: A probe sees every firewall the same way, and only ufw's rule could be confirmed on a machine.
+- Cost of change: medium
+- Replaces: 2026-12-15 Linux: no host firewall check before phase 34
+
+## 2026-12-16 Linux: Up can return a status problem, Config carries the agent address
+
+- Type: decision
+- Phase: phase 34
+- What: A new hostnet.ProblemError returned by Up is shown like a fatal Check problem (status refused), and hostnet.Config gains an Agent address field.
+- Why: The firewall probe runs during Up and needs the agent's address; both changes are additive.
+- Cost of change: low
+
+## 2026-12-16 Linux: trust switch writes a trust anchor
+
+- Type: decision
+- Phase: phase 34
+- What: The trust switch on Linux writes <tag>-ca.crt into /etc/ca-certificates/trust-source/anchors and runs update-ca-trust; hlab ca trust on adds that browsers with their own certificate store do not use it, and the tray's Settings text names both hosts in one sentence.
+- Why: This is the system trust store on Arch, confirmed on the target machine.
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: trust switch reports not available until phase 34
+
+## 2026-12-16 Linux: LHOST-07 shown by milestone 1 rows run on Linux
+
+- Type: decision
+- Phase: phase 34
+- What: LHOST-07 is shown by running NET-02/03/04, PIP-02, FIP-02, FW-02/03, DNS-02, RDNS-02 and LB-02 to LB-05 on Linux with their WSL2 parts skipped; DNS-03 and CERT-04 stay Windows-only, with LDNS-01 and LDNS-04 as Linux counterparts.
+- Why: The same tests prove the same behaviour on both hosts, as in phase 33.
+- Cost of change: low
+
+## 2026-12-16 Upgrade to wcc 0.40.1
+
+- Type: approval
+- Phase: upgrade
+- What: project files brought from wcc 0.40.0 to 0.40.1: only the version line; templates and migrations did not change.
+- Why: the skills of the installed version search for these keys and rules
+- Cost of change: low
+
+## 2026-12-16 Linux: leftover UEFI files are deleted at start
+
+- Type: decision
+- Phase: phase 33
+- What: `qemu.New` deletes `<data>/firmware/` and every VM's `OVMF_VARS.fd` left by earlier versions.
+- Why: Nothing hlab wrote for UEFI should stay behind after the switch to legacy BIOS.
+- Cost of change: low
+
+## 2026-12-16 Linux: saved states from UEFI are discarded, disks need no migration
+
+- Type: decision
+- Phase: phase 33
+- What: A state saved under UEFI no longer matches the device set and is discarded through the LLIFE-04 path, the VM boots from its disk.
+- Why: Disks first booted under UEFI boot under SeaBIOS (E78), so no migration is needed.
+- Cost of change: low
+
+## 2026-12-16 Linux: no start check for SeaBIOS
+
+- Type: decision
+- Phase: phase 33
+- What: The Linux start check has no firmware check any more; SeaBIOS comes with QEMU (Arch: `seabios`, a dependency of `qemu-system-x86`).
+- Why: LHOST-03 no longer names firmware.
+- Cost of change: low
+
+## 2026-12-16 Linux: no strict boot
+
+- Type: decision
+- Phase: phase 33
+- What: QEMU runs without `-boot strict=on`, so a VM whose boot devices all fail falls through to the NIC's iPXE ROM for about 10 s.
+- Why: No requirement asks for strict boot (E81).
+- Cost of change: low
+
+## 2026-12-16 Servers boot with legacy BIOS on Linux, Windows stays on Generation 2 (Q30)
+
+- Type: change
+- Phase: change
+- What: on the Linux host every VM boots with legacy BIOS through QEMU's own SeaBIOS instead of UEFI, and hlab no longer needs or copies UEFI firmware there; Windows keeps Generation 2 VMs, so UEFI with Secure Boot, and is not changed.
+- Why: the user checked real Hetzner cloud servers, which run with BIOS only, Debian 13 included (E77); it also avoids the crash of rocky-8 and alma-8 under Arch's UEFI firmware (E75). On Windows the user decided that Generation 2 VMs are needed; every image boots there, and the difference to Hetzner is a documented deviation.
+- Cost of change: high
+- Replaces: 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
+
+## 2026-12-16 Linux: rescue disk as virtio-blk, guests kept off the user network, saved state renamed into place
+
+- Type: decision
+- Phase: spec
+- What: the rescue disk is a virtio-blk device (`/dev/vda`) whose boot index, like every disk's and DVD's, is its position in the boot order plus 1 instead of a SCSI disk at LUN 63; the agent masquerades guest traffic on the user-mode uplink and drops forwarded packets to `10.0.2.0/24`; a saved state is written to `state.tmp` and renamed, and a QEMU process that ends while loading counts as a failed load.
+- Why: the parts of the replaced entry of 2026-12-14 that still hold (E49, E52, E54); the layout chosen for UEFI stays under BIOS so the guest sees the same disks.
+- Cost of change: medium
+- Replaces: 2026-12-14 Linux: no Secure Boot, rescue disk as virtio-blk, guests kept off the user network
+
+## 2026-12-16 Linux: every QEMU VM has COM1 on a null backend
+
+- Type: decision
+- Phase: phase 33
+- What: Every QEMU VM gets COM1 with its output discarded (`-serial null`).
+- Why: Debian 12 hangs at boot without a serial port (E76), the same reason Hyper-V VMs get COM1; it is no debug channel.
+- Cost of change: low
+
+## 2026-12-15 Linux: the data folder belongs to the service group
+
+- Type: decision
+- Phase: phase 33
+- What: On Linux hlabd keeps the data folder at `root:<service group>` (`hlab` or `hlab-dev`) mode 0750, like `/var/lib/hlab`, so members of the group can read the VM folders.
+- Why: The end-to-end tests run without root as members of the group and read `vm.json`; the files inside are already world-readable, only the folder itself was `root:root`.
+- Cost of change: low
+
+## 2026-12-15 Linux: saved state checked by accelerator, CPU, machine type and file, not QEMU version
+
+- Type: decision
+- Phase: phase 33
+- What: A saved state is loaded only when accelerator, CPU model, machine type, file and size match; the QEMU version is not compared, a failed load (deadlines: save 10 min, load 2 min) boots from disk.
+- Why: A QEMU update that breaks a load is caught by the load outcome and falls back to the disk boot that LLIFE-04 asks for.
+- Cost of change: low
+
+## 2026-12-15 Linux: user ISO drive at scsi-id=1, lun 0
+
+- Type: decision
+- Phase: phase 33
+- What: DVD slot 1 is a `scsi-cd` at `scsi-id=1,lun=0`, always on the command line and empty until a medium goes in, with its boot index following the server's boot order (applied on a running VM by `qom-set` and the next reset).
+- Why: The firmware never boots LUN 101, LUN 1-7 collides with volume LUNs and `ide-cd` cannot be hot-plugged (E71, E72); vm.json keeps its format.
+- Cost of change: low
+
+## 2026-12-15 Linux: settings key [cloud] kvm
+
+- Type: decision
+- Phase: phase 33
+- What: `settings.toml` gets an optional `[cloud] kvm` key, default true and ignored on Windows; false runs every VM emulated.
+- Why: LHOST-02 must be shown end to end without root on a machine whose `/dev/kvm` works, and settings.toml is group-writable while the service unit is not.
+- Cost of change: medium
+
+## 2026-12-15 Linux: KVM or emulation chosen at every VM start
+
+- Type: decision
+- Phase: phase 33
+- What: The accelerator is chosen at every VM start, not at creation, and written to vm.json so the saved-state check can compare it.
+- Why: The appliance and existing servers were created under KVM and must follow a host whose KVM changed.
+- Cost of change: low
+
+## 2026-12-15 Linux: a discarded saved state is reported on the start action
+
+- Type: decision
+- Phase: phase 33
+- What: A discarded saved state leaves the server running as a boot, logs a warning and records a finished `start_server` action with error code `saved_state_discarded` and a message that it booted from its disk; the appliance and storage VM only log it.
+- Why: LLIFE-04 asks for the action and the log, and Hetzner actions carry a message only as an error.
+- Cost of change: low
+
+## 2026-12-15 Linux: volume identity from the disk file name
+
+- Type: decision
+- Phase: phase 33
+- What: The QEMU platform derives a volume's identity from its disk file name through `disks.VolumeID(path)` instead of a sidecar file.
+- Why: No extra file state and no orphans after a volume is deleted.
+- Cost of change: low
+
+## 2026-12-15 Linux: LIFE end-to-end rows without Windows host checks
+
+- Type: decision
+- Phase: phase 33
+- What: LIFE-02, LIFE-03, LIFE-04 and LIFE-04/netplan_private run on Linux with the full fixture except SBOX-07 (phase 35) and skip their Windows host checks; LIFE-07 stays Windows-only.
+- Why: The Linux LLIFE-07 row already covers the host checks there.
+- Cost of change: low
+
+## 2026-12-15 Linux: CAT-03 runs as part of LHOST-06
+
+- Type: decision
+- Phase: phase 33
+- What: The end-to-end row of CAT-03 is ported as the catalog part of LHOST-06.
+- Why: LHOST-06 promises images and ISOs work as on Windows.
+- Cost of change: low
+
+## 2026-12-15 Linux: e2e helpers that compile everywhere stay in the shared harness file
+
+- Type: decision
+- Phase: phase 32
+- What: `powershellJSON`, `services`, `isElevated`, `vmDisks`, `vmExists` and the askpass helpers stay in `test/e2e/main_test.go` because they compile on Linux; only what does not compile (winio, service guards, elevation check) moved into `host_windows_test.go`, and the rows ported to Linux in later phases split them when they need to.
+- Why: moving them now touches about ten row files without changing what any test checks.
+- Cost of change: low
+
+## 2026-12-15 Linux: Down deletes only routes on the profile's own links
+
+- Type: decision
+- Phase: phase 32
+- What: route protocol 98 marks hlab routes of every profile, so `hostnet.Down` on Linux deletes only protocol-98 routes whose link carries the profile's tag.
+- Why: stopping the dev profile must not remove a route of the installed profile.
+- Cost of change: low
+
+## 2026-12-15 Linux: hlabd runs the cloud as a systemd service
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux hlabd runs the cloud with QEMU and the Linux host networking, and `hlab cloud start`/`stop` and the tray control it through systemd over D-Bus; sysint on Linux holds Paths, the socket dialer and listener, a signal loop with sd_notify and the systemd service control.
+- Why: Phase 32 brings the Linux skeleton (LHOST-01, LLIFE-07).
+- Cost of change: low
+- Replaces: 2026-12-15 Linux: programs build but refuse to run a cloud until phase 32; 2026-12-15 Linux: sysint/linux starts with paths, socket dialer and a refusing service control
+
+## 2026-12-15 Linux: start parameters pass through a file
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux `hlab` and the tray write start parameters (such as the confirmation to discard state) to a group-writable file `start-params` in the config folder, which hlabd reads and deletes at start.
+- Why: systemd's StartUnit cannot pass arguments to a service.
+- Cost of change: low
+
+## 2026-12-15 Linux: cloud stop removes everything with the profile's tag
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux `hostnet.Down` removes the bridge, the host veth pair, leftover TAPs, protocol-98 routes, resolver link settings and the profile's bridge nftables table, found by tag without a state file; cloud stop calls only `hostnet.Down`.
+- Why: Calling DeleteSwitch at stop would delete the Hyper-V switch on Windows.
+- Cost of change: low
+
+## 2026-12-15 Linux: appliance uplink through QEMU's user network
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux the appliance gets a third NIC on QEMU's user network (DHCP via `cidata.Interface.DHCP4`), `cloud.Host.Uplink` carries the listen and backend addresses, resolved mode uses 10.0.2.3:53 as upstream, and the agent masquerades out of that NIC in its own table `ip hlab_uplink` when `agentapi.Config.Uplink` is set.
+- Why: E49 and E65 confirm the user-network uplink; an empty Uplink leaves Windows unchanged.
+- Cost of change: low
+
+## 2026-12-15 Linux: host-touching calls go through small interfaces
+
+- Type: decision
+- Phase: phase 32
+- What: The bridge nftables table, the netlink calls and the resolver calls go through small interfaces (`qemu.NFT`, `hostnet/linux.NetOps`, `Resolver`) so unit tests prove hlab touches only its own table and Down works without a state file.
+- Why: A normal user cannot list nftables rules, so the end-to-end tests cannot see them.
+- Cost of change: low
+
+## 2026-12-15 Linux: which platform methods refuse in phase 32
+
+- Type: decision
+- Phase: phase 32
+- What: In phase 32 only hot disk attach, DVD slot 1, PowerSave, ResizeDisk, Snapshot and SetDiskIOPS return "not supported on Linux yet"; cold disk attach is built because appliance and servers boot from it.
+- Why: The rest belongs to phases 33 to 35.
+- Cost of change: low
+
+## 2026-12-15 Linux: e2e harness refuses root and checks the group
+
+- Type: decision
+- Phase: phase 32
+- What: On Linux the end-to-end harness refuses to run as root, checks membership of `hlab-dev`, snapshots forwarding settings and firewall file times before starting the cloud, and skips milestone 1 rows not yet ported with "not on Linux yet (phase 33-38)" from one list.
+- Why: LHOST-04 requires running without root; later phases port the remaining rows.
+- Cost of change: low
+
+## 2026-12-15 On Linux the cloud start waits for the cloud and may take minutes
+
+- Type: assumption
+- Phase: phase 32
+- What: On Linux `hlab cloud start` waits until the cloud runs or has failed, as on Windows; the first start downloads the Debian image and can take several minutes.
+- Why: Same behaviour as on Windows; the first boot of the appliance is slow by nature.
+- Cost of change: low
+
+## 2026-12-15 Linux: missing prerequisites refuse the start one line each
+
+- Type: assumption
+- Phase: phase 32
+- What: A start with missing QEMU, qemu-img, TAP, bridge VLAN filtering or nftables for bridges is refused with one line per item naming the Arch package or kernel option.
+- Why: LHOST-03 asks for named missing prerequisites; Arch is the target.
+- Cost of change: low
+
+## 2026-12-15 Linux: without KVM the cloud starts emulated, the status message follows in phase 33
+
+- Type: assumption
+- Phase: phase 32
+- What: Without KVM the cloud starts with slower emulation in phase 32; the status message saying so comes with LHOST-02 in phase 33.
+- Why: LHOST-02 belongs to phase 33.
+- Cost of change: low
+
+## 2026-12-15 Linux: server features of phases 33 to 35 refuse until then
+
+- Type: assumption
+- Phase: phase 32
+- What: Saving state, snapshots, backups, resize, volumes, rescue, the user ISO, disk speed limits and the console refuse with "not available on Linux yet" until phases 33 to 35; with stop behaviour "save" the servers are shut down cleanly and the log says why.
+- Why: The roadmap brings them in phases 33 to 35; the existing fallbacks handle the refusal.
+- Cost of change: low
+
+## 2026-12-15 Linux: QEMU processes end with hlabd
+
+- Type: assumption
+- Phase: phase 32
+- What: Stopping the cloud ends every QEMU process before hlabd exits, and QEMU processes left over from a crash are ended at the next start.
+- Why: LHOST-01 and a clean stop leave nothing running.
+- Cost of change: low
+
+## 2026-12-15 Linux: task e2e runs only the rows ported to Linux
+
+- Type: assumption
+- Phase: phase 32
+- What: On Linux `task e2e` runs the rows of this phase and shows rows of milestone 1 not yet ported as skipped with the phase that brings them.
+- Why: The harness cannot run Windows rows on Linux; later phases port the rest.
+- Cost of change: low
+
+## 2026-12-15 Linux: end-to-end tests read only what a normal user can
+
+- Type: assumption
+- Phase: phase 32
+- What: The end-to-end tests check interfaces, routes, resolver entries, forwarding settings and the modification times of firewall configuration files; a unit test proves hlab adds and removes only its own nftables table.
+- Why: A normal user cannot list nftables rules and the tests run without root (LHOST-04).
+- Cost of change: low
+
+## 2026-12-15 Linux: the LHOST-05 test needs internet access
+
+- Type: assumption
+- Phase: phase 32
+- What: The end-to-end test of LHOST-05 has a server fetch an HTTPS page from deb.debian.org.
+- Why: Internet reachability can only be shown against a real site.
+- Cost of change: low
+
+## 2026-12-15 Tools are pinned to their major version
+
+- Type: approval
+- Phase: change
+- What: Go, Node.js, Task, golangci-lint, WiX, OpenTofu with the hcloud provider, ansible-core, hcloud-python and the collection are accepted in the version SPEC.md names or a newer one of the same major version; the end-to-end harness checks that, and CI and the release workflow install the newest release of the major version (Go 1, Node.js 24, Task 3, golangci-lint 2, WiX 7). A newer Node.js is fine for development. Libraries stay fixed by `go.mod` and the npm lock file, the OpenAPI descriptions by their locks.
+- Why: the user does not want exact tool versions, which also refused the newer OpenTofu of the Linux machine, and expects no breaks within a major version.
+- Cost of change: low
+
+## 2026-12-15 Re-pin the OpenAPI descriptions to Hetzner's current ones (Q29)
+
+- Type: approval
+- Phase: 31
+- What: phase 31 re-pins `api/openapi.lock` to the descriptions Hetzner publishes now, in a commit of its own by the steps in `docs/development/releasing.md`, and fixes what the new descriptions break in the conformance tests. Covers this one re-pin.
+- Why: the pinned copy can no longer be downloaded, so a fresh CI runner and the Linux machine cannot run the conformance tests; the user chose the re-pin over copying the old files from the Windows machine on 2026-12-15.
+- Cost of change: low
+
+## 2026-12-15 cloud.Host holds platform factories
+
+- Type: decision
+- Phase: phase 31
+- What: `cloud.Host` is an interface with the factories `NewPlatform(dataDir, switchName)` and `NewHostNet(stateDir)` plus `Listen` and `FreeDisk`, instead of a struct of ready values; it has no `Uninstall`, and `Deps` keeps `Paths` next to `Host`.
+- Why: the data folder is read from the settings at every start, and only cmd/hlabd uninstalls.
+- Cost of change: low
+
+## 2026-12-15 Disk file names come from internal/disks
+
+- Type: decision
+- Phase: phase 31
+- What: one package `internal/disks` builds every disk file name from the extension the platform passes in; images, discard, servers, volumes, the images module and cloud use it.
+- Why: file names need one place, and the PLAT-03 test checks it.
+- Cost of change: low
+
+## 2026-12-15 Image import moves behind the platform
+
+- Type: decision
+- Phase: phase 31
+- What: `images.Options.Convert` becomes `Import` plus `Ext`, and the qcow2-to-raw conversion and VHD footer move into `platform/hyperv` behind `ImportImage`, with unchanged Windows behaviour.
+- Why: the disk format comes from the platform.
+- Cost of change: low
+
+## 2026-12-15 internal/profile values per platform file
+
+- Type: decision
+- Phase: phase 31
+- What: `internal/profile` keeps its field names, adds `Group` and `Socket`, holds its values in profile_windows.go and profile_linux.go, and settings takes its default data folder from `profile.DefaultDataFolder()`.
+- Why: this keeps the `settings.Load` and `Defaults` signatures.
+- Cost of change: low
+
+## 2026-12-15 sysint.Paths.Catalog is the shipped catalog folder on both platforms
+
+- Type: decision
+- Phase: phase 31
+- What: on Linux `sysint.Paths.Catalog` is the shipped catalogs folder (`/usr/share/hlab/catalog`, or `catalog/` of the working copy for dev), as on Windows; where `hlab catalog update` writes on Linux is left to the phase that runs the cloud there.
+- Why: ARCHITECTURE listed both `/var/lib/hlab/catalog` and `/usr/share/hlab/catalog`, and the Windows meaning is the shipped folder.
+- Cost of change: low
+
+## 2026-12-15 Console relay, tray console origin and PNG tray icons wait for phases 35 and 36
+
+- Type: decision
+- Phase: phase 31
+- What: phase 31 only makes the tray compile and lint on Linux; the relay for QEMU's console, the tray's console origin per platform and PNG tray icons come in phases 35 and 36.
+- Why: no requirement of phase 31 needs them.
+- Cost of change: low
+
+## 2026-12-15 Build and lint tasks per platform
+
+- Type: decision
+- Phase: phase 31
+- What: on Linux `task build` writes the Linux binaries and only compile-checks the Windows programs, and `task lint` also runs `GOOS=windows golangci-lint`; the Windows tasks are unchanged.
+- Why: a Windows build or lint break shows on the Linux machine at once.
+- Cost of change: low
+
+## 2026-12-15 Linux CI jobs on ubuntu-latest with GTK4 from apt
+
+- Type: decision
+- Phase: phase 31
+- What: the Linux CI jobs run on `ubuntu-latest` with the GTK4 and WebKitGTK 6.0 dev packages from apt; the Windows jobs and the installer job are unchanged.
+- Why: SPEC.md names ubuntu-latest, and the tray needs these headers for its cgo build.
+- Cost of change: low
+
+## 2026-12-15 PLAT-03 fixture is a SQL dump with a data-folder placeholder
+
+- Type: decision
+- Phase: phase 31
+- What: the state written by v0.1.0 is kept as a SQL text dump with a placeholder for the data folder, so the same test checks it on Linux and Windows.
+- Why: a binary database file would hold Windows paths.
+- Cost of change: low
+
+## 2026-12-15 dev-setup.sh details
+
+- Type: decision
+- Phase: phase 31
+- What: `scripts/dev-setup.sh` recreates `/run/hlab-dev` and its mount folder (0770) at boot through tmpfiles.d, installs a sudoers file with absolute paths only after `visudo -cf`, can run again safely, and with `--remove` deletes the profile folders only when empty and names them otherwise.
+- Why: `/run` is cleared at reboot, group members create mount points, and a broken sudoers file would lock out sudo.
+- Cost of change: low
+
+## 2026-12-15 Milestone 2 approved for Build
+
+- Type: approval
+- Phase: spec
+- What: the user approved the summary of milestone 2 (Linux host, phases 31 to 38, 22 requirements end-to-end, 7 unit, 4 without a test, 4 manual), including the decisions with high cost of change: names and paths of the Linux host, qcow2, no Secure Boot on Linux, the rescue disk as `/dev/vda`.
+- Why: answer "Freigeben" on 2026-12-15, with three questions (how to run the Windows tests, the rescue disk compared with Hetzner, whether the firewall case with Docker can be checked) that are answered in the conversation; the firewall check is offered as an elevated check.
+- Cost of change: low
+
+## 2026-12-15 Linux: dev setup script stands alone and allows SMB mounts for the tests
+
+- Type: decision
+- Phase: spec
+- What: `scripts/dev-setup.sh` writes the dev unit, the group `hlab-dev`, its polkit rule, the folders and a sudoers file for `mount -t cifs` and `umount` below `/run/hlab-dev/mnt` itself; phase 31 delivers it and the user runs it once before phase 32. There is no `hlabd install` on Linux.
+- Why: the spec review found that the script would have needed a program phase 32 builds first, and that mounting an SMB share (LHOST-10) needs root while the tests run without; a developer machine, so the group may mount.
+- Cost of change: low
+
+## 2026-12-15 Linux: names, paths and file formats of the host
+
+- Type: decision
+- Phase: spec
+- What: release profile: unit `hlabd.service`, group `hlab`, socket `/run/hlab/hlab.sock` (root:hlab 0660), `/etc/hlab`, `/var/lib/hlab`, `/var/log/hlab`, bridge `hlab`, link `hlab-host`; disks are qcow2, and a disk path in the store keeps the extension of the platform that wrote it (PLAT-03); each VM folder holds `vm.json` with what is needed to start the VM again, as ARCHITECTURE "platform/qemu" describes.
+- Why: these are what a later version has to migrate; the user approved the design draft with them on 2026-12-14.
+- Cost of change: high
+
+## 2026-12-15 Linux: a host firewall with br_netfilter blocks the bridge, hlab names the ufw rule
+
+- Type: decision
+- Phase: spec
+- What: with `br_netfilter` loaded (Docker) and ufw active, TCP between ports of hlab's bridge is dropped; hlab changes nothing in the firewall, `Check` reports `firewall_blocks` with the command `sudo ufw route allow in on hlab out on hlab`, and its probe uses TCP, not ping.
+- Why: the user ran the elevated check on 2026-12-15 (E60): TCP blocked, ping still passing, the one ufw rule allows it again; the user decided that hlab never changes the user's firewall.
+- Cost of change: medium
+
+## 2026-12-15 Linux: split DNS, group rule, clean stop and trust anchor confirmed on the target machine
+
+- Type: decision
+- Phase: spec
+- What: the design for names through systemd-resolved (routing-only domains on `hlab-host`), the polkit rule for the group `hlab` on the one unit, `Type=notify` with `KillMode=mixed` and `EXTEND_TIMEOUT_USEC`, and the CA as a trust anchor with `update-ca-trust` stand as drafted.
+- Why: the user ran both elevated checks on 2026-12-15 and every line came out as expected (E56, E57); a new group member can start and stop at once, only the socket needs a new login.
+- Cost of change: medium
+
+## 2026-12-14 Windows end-to-end tests run twice in milestone 2
+
+- Type: decision
+- Phase: spec
+- What: the user runs the full Windows end-to-end tests after phase 31 and again in phase 38; `/wcc:project` stops Build after phase 31 for the first run.
+- Why: the user approved the draft that recommended two runs, so a break from the restructuring shows before seven more phases build on it.
+- Cost of change: low
+
+## 2026-12-14 Linux stack draft: QMP client of our own, qemu-img, QEMU's VNC, bridge and TAP
+
+- Type: decision
+- Phase: spec
+- What: draft for milestone 2, not yet approved: hlabd drives QEMU 11.1 through a small QMP client of its own, disks are qcow2 made with `qemu-img`, the console relays QEMU's built-in VNC, guests sit on a Linux bridge with isolated TAP ports and VLAN filtering set through netlink, saved state is a migration to a file, the tray uses Wails v3.1.0 with GTK4 and WebKitGTK 6.0, the package is a PKGBUILD built in an Arch container in the hosted CI; details and sources in `research/linux-host.md`.
+- Why: the researcher found the Go QMP libraries dormant, `qemu-img` a separate small Arch package, and QEMU's VNC simpler than the polling console Hyper-V needs.
+- Cost of change: medium
+
+## 2026-12-14 Linux: servers reach the internet through the appliance's user-mode uplink
+
+- Type: decision
+- Phase: spec
+- What: draft, to be confirmed by the feasibility check: on Linux the appliance gets its way out through QEMU's user-mode network, so hlab turns on no host forwarding and adds no NAT; the fallback is forwarding and NAT with the firewall command printed for the user.
+- Why: a separate nftables table cannot override ufw's forward drop, and hlab must not change the user's firewall; throughput matters little on a developer's machine.
+- Cost of change: medium
+
+## 2026-12-14 Linux requirements reuse the end-to-end tests of milestone 1
+
+- Type: decision
+- Phase: spec
+- What: milestone 2 does not repeat the requirements of milestone 1 per platform: LHOST-06 to LHOST-08 and LCLI-01 promise that the existing end-to-end tests pass against a cloud on Linux, and only what differs on Linux has requirements of its own; the Windows end-to-end run (PLAT-02) is `manual`, because phases are built on the Linux machine.
+- Why: one promise per behaviour, tested once per platform by the same tests; nobody but the user can run Hyper-V.
+- Cost of change: low
+
+## 2026-12-14 Linux: unloadable saved state boots from disk; tray outside the group shows a hint
+
+- Type: decision
+- Phase: spec
+- What: a saved server state that QEMU cannot load makes the server boot from its disk with a notice; for a user outside the group `hlab` the tray shows the command to join instead of a password dialog, and `sudo hlab` works in a terminal; name resolution without systemd-resolved is tested by unit tests only.
+- Why: Arch updates QEMU continuously and a refused start would block the user; a password dialog in the tray would need a second way into the root service for one rare case; switching the resolver of the developer's machine for a test is too invasive.
+- Cost of change: low
+
+## 2026-12-14 Linux: no dependency on systemd alone, DNS like Tailscale
+
+- Type: decision
+- Phase: idea
+- What: hlab finds out at cloud start how the Linux host resolves names (systemd-resolved, NetworkManager, resolvconf, at last `/etc/resolv.conf` itself, restored at stop) and uses that; the program needs no systemd, the Arch package brings the systemd integration; checked are systemd-resolved, NetworkManager without resolved and a plain `/etc/resolv.conf`.
+- Why: the user objected to requiring systemd-resolved: "there are enough other systems, take Tailscale as the example".
+- Cost of change: medium
+
+## 2026-12-14 Linux: group hlab without a password, no further hardening
+
+- Type: decision
+- Phase: idea
+- What: the package creates a group `hlab` and adds nobody; members use tray and `hlab` fully without a password, everyone else is asked for one (Plasma's dialog, `sudo`); nothing is hardened against members of the group.
+- Why: the user rejected the Windows rule (every interactive user) for Linux and asked to follow other programs that need root (Docker, libvirt), and stressed that hlab is for a developer's machine, not for production.
+- Cost of change: medium
+
+## 2026-12-14 Linux: same scope as Windows, WSL2 and net use have no counterpart
+
+- Type: assumption
+- Phase: idea
+- What: the Linux host offers everything the Windows host does (all resources, tray console, faults, MCP, Storage Boxes) except what concerns WSL2 and `net use`; supported are Arch and CachyOS on x86-64 with KDE Plasma 6 under Wayland, X11 is not checked; other distributions and desktops are target vision; containers on the host reaching servers are possible later.
+- Why: confirmed by the user with the list of assumptions on 2026-12-14.
+- Cost of change: medium
+
+## 2026-12-14 Linux: lifecycle, firewall, trust and KVM behave as on Windows
+
+- Type: assumption
+- Phase: idea
+- What: the cloud never starts with the machine and stop or a machine shutdown saves or shuts down by the setting; hlab keeps its own firewall rules apart, never changes the user's firewall and names what a blocking firewall has to allow; the trust switch uses the system trust store; without KVM hlab runs slower and says so.
+- Why: confirmed by the user with the list of assumptions on 2026-12-14.
+- Cost of change: low
+
+## 2026-12-14 Linux: pacman -R keeps user data, state is per platform
+
+- Type: assumption
+- Phase: idea
+- What: `pacman -R` removes VMs, networks, rules and the service and keeps the user data, printing the one command that deletes them; a newer package keeps settings and state; state cannot be moved between Windows and Linux; the version is v0.2.0.
+- Why: confirmed by the user with the list of assumptions on 2026-12-14; pacman cannot ask and silent deletion is too risky.
+- Cost of change: medium
+
+## 2026-12-14 Tests and CI for two platforms
+
+- Type: assumption
+- Phase: idea
+- What: the Linux end-to-end tests run on the developer's CachyOS machine, the Windows ones on a Windows machine started by the user; the hosted CI builds both platforms and runs the fast tests of both; README and guides gain the Linux parts.
+- Why: confirmed by the user with the list of assumptions on 2026-12-14.
+- Cost of change: low
+
+## 2026-12-14 Milestone 2: Linux host on Arch/CachyOS with KDE Plasma
+
+- Type: change
+- Phase: change
+- What: milestone 2 brings the target vision item "Linux as a full host" forward, first for Arch Linux and CachyOS with KDE Plasma including the tray; Windows and Linux stay supported equally, every later feature is built for both and the end-to-end tests of both run before a release; the work runs on `wcc/milestone-2`.
+- Why: the user wants to start Linux support now ("first for Arch/CachyOS and KDE Plasma") and chose "both equal" over freezing or dropping Windows.
+- Cost of change: high
+
+## 2026-12-14 Linux runs QEMU directly, without libvirt
+
+- Type: change
+- Phase: change
+- What: on Linux hlab starts and controls QEMU processes itself and needs only the QEMU package; KVM is used when available and is not required; libvirt (the earlier wording "KVM/libvirt") is not used and stays under "Possible later".
+- Why: the user asked for QEMU, said that with or without KVM does not matter, and chose QEMU directly over libvirt (fewer dependencies; VMs cannot be changed behind hlab's back in virt-manager).
+- Cost of change: high
+
+## 2026-12-14 Linux package as a file in the GitHub release
+
+- Type: change
+- Phase: change
+- What: each version publishes an Arch package file next to the MSI and the setup EXE, installed with `pacman -U` and removed with `pacman -R`; no AUR entry for now (under "Possible later").
+- Why: the user chose the package file in the release; it needs no further account and matches how Windows users update.
+- Cost of change: low
 
 ## 2026-12-10 Phases push the milestone branch, releases through /wcc:project
 
@@ -4040,7 +5621,7 @@ in ARCHITECTURE.md or the plan.
 
 - Type: decision
 - Phase: 04 (04-09)
-- What: The cached base is `<data>\images\rescue-v2.vhdx`; the name is bumped whenever the preparation changes.
+- What: The cached base is `<data>/images/rescue-v3.<ext>` (vhdx on Windows, qcow2 on Linux; v3 since phase 33 reinstalls the BIOS GRUB of the rescue disk); the name is bumped whenever the preparation changes.
 - Why: Existing installs prepare the base again instead of keeping a stale one.
 - Cost of change: low
 
@@ -5441,3 +7022,269 @@ in ARCHITECTURE.md or the plan.
 - What: IDEA.md gets "Repository and publication" (public on GitHub `webcodingcat/hlab` under Apache-2.0, a GitHub release per version with MSI, setup EXE and `SHA256SUMS.txt`); SPEC.md "Repository", REL-01, the project CLAUDE.md and `docs/development/releasing.md` say public, and the done steps "phase 30 creates it private, the user makes it public" are removed.
 - Why: the user made the repository public with the release v0.1.0.
 - Cost of change: low
+
+## 2026-12-18 Milestone 2 covers more Linux systems before v0.2.0
+
+- Type: change
+- Phase: change
+- What: milestone 2 is not released with Arch/CachyOS and KDE Plasma alone. It is extended to the common Debian-family systems (the user named Debian, Ubuntu, Kubuntu and Linux Mint) and their desktops (GNOME, Cinnamon, Xfce and MATE); v0.2.0 follows after that. Desktops, the way of checking and the supported releases are settled in the entries of the same day.
+- Why: the user: the milestone is to cover Linux, not only CachyOS/Arch. The proposal to release v0.2.0 now and make the other systems milestone 3 was rejected.
+- Cost of change: medium
+
+## 2026-12-20 The Windows end-to-end tests move into a Windows VM on the test machine (Q34)
+
+- Type: change
+- Phase: change
+- What: Windows joins the test matrix of the test machine. A phase before phase 42 lets the test machine build a Windows 11 VM by itself (KVM guest with Hyper-V and WSL2, installed unattended from the user's ISO) and run the Windows end-to-end tests in it. Its first success criterion is a full green run with 48 GB of RAM for the guest. It is phase 44, with the requirements TM-06 to TM-08; PLAT-02 keeps its promise and counts as `e2e` now that nobody runs it by hand (the user's runs after phase 31 and in phase 38 proved it until then), and the release rule in SPEC.md asks for the run in the VM instead of the user's run. The conditions of the guest are in SPEC.md "Machine prerequisites". Licence and activation stay the user's business.
+- Why: the user decided it after the experiment (EXPERIMENTS.md E163 to E166): the suite runs in the guest in 1 h 55 min against 87 min on the user's PC; the 34 failed rows of the full run came from load (30 from a 32 GB guest running out of memory) and passed alone. The user no longer has to run the Windows tests on their own PC before a release. Rejected: showing a green run first and asking again; leaving Windows as the user's run.
+- Cost of change: medium
+
+## 2026-12-20 Test machine: commands are `tm:` Task targets, the commit comes from the local checkout
+
+- Type: assumption
+- Phase: change
+- What: the commands of the test machine are Task targets with the prefix `tm:` (`tm:windows:create`, `tm:windows:e2e`) over scripts in `scripts/testmachine/`, the VMs live below `~/vm/` outside the repository, the Windows ISO is named by `HLAB_WINDOWS_ISO`, the commit under test is handed to the guest over SSH from the checkout instead of being cloned from GitHub, and every system's run ends in one text report in the same form. The Windows VM runs alone on the machine. The elevated installer suite and the hand-made Windows release-check VMs stay as they are.
+- Why: phases test commits before they are pushed; one form of command and report serves phase 44 and phases 42 and 43; a 48 GB guest leaves no room for other VMs on a 64 GB machine; Q34 was about `task e2e` only.
+- Cost of change: low
+
+## 2026-12-21 Test machine: run reports are Go tool tmreport, one text file per commit
+
+- Type: decision
+- Phase: phase 44
+- What: The report of a test-machine run is written by the Go tool `tools/tmreport` to `~/vm/reports/<system>-<full sha>.txt` with the raw log beside it; it names leaf tests only, is "passed" only with exit code 0 and no failed, unfinished or broken test, "aborted" without an exit code, and a rerun of the same commit overwrites it.
+- Why: It fits the stack, is unit-tested, and phase 42 reuses it for the Linux systems (E175).
+- Cost of change: low
+
+## 2026-12-21 Test machine: exit codes 0 passed, 1 failed, 2 refused, 3 aborted
+
+- Type: decision
+- Phase: phase 44
+- What: `tm:windows:create` and `tm:windows:e2e` exit 0 when ready or passed, 1 when failed, 2 when refused, 3 when aborted by a deadline or a guest restart.
+- Why: The caller of a long run needs to tell a refusal and an abort from a failed test.
+- Cost of change: low
+
+## 2026-12-21 Test machine: the Windows VM lives in ~/vm/windows11, its tests use their own VM
+
+- Type: decision
+- Phase: phase 44
+- What: The default VM folder is `~/vm/windows11` (`HLAB_TM_WINDOWS_VM` overrides it), the tests of the commands use `~/vm/windows11-test`, which the TM-06 row deletes and rebuilds, and SSH is fixed at 127.0.0.1:2222.
+- Why: Tests must not destroy the VM the phases use.
+- Cost of change: low
+
+## 2026-12-21 Test machine: only the tm: targets load .env
+
+- Type: decision
+- Phase: phase 44
+- What: The `tm:` Task targets load `.env` with a task-level `dotenv`, and the scripts read `HLAB_WINDOWS_ISO` from the environment and stop with a message when it is missing.
+- Why: Task gives a real variable precedence only in commands, ignores a missing file silently, and would pass every `.env` variable to every task (E177).
+- Cost of change: low
+
+## 2026-12-21 Test machine: the Windows commands refuse while the machine is busy
+
+- Type: decision
+- Phase: phase 44
+- What: Both Windows commands refuse (exit 2) while the host's dev service runs, another QEMU VM runs or port 2222 is in use.
+- Why: SPEC.md gives the 48 GB Windows VM the machine to itself.
+- Cost of change: low
+
+## 2026-12-21 Test machine: tm:windows:e2e hands over HEAD and does not warm up WSL
+
+- Type: decision
+- Phase: phase 44
+- What: `tm:windows:e2e` hands HEAD of the checkout to the guest as a git bundle without its own build, does not start WSL2 before the run and does not run `dev-setup.ps1` again; the create command and the run command both shut the VM down at the end.
+- Why: The harness builds anyway, the run itself proves the WSL fix, and E178 showed dev-setup is not needed (a commit changing the service registration needs it again).
+- Cost of change: low
+
+## 2026-12-21 Test machine: its own tests run with task tm:test
+
+- Type: decision
+- Phase: phase 44
+- What: The tests of the test-machine commands carry the build tag `testmachine && linux` and run with a new Task target `tm:test`, apart from `task e2e`.
+- Why: A Linux `task e2e` must not build and run the Windows VM.
+- Cost of change: low
+
+## 2026-12-21 WatchWSL re-applies forwarding when WSL creates its adapter
+
+- Type: decision
+- Phase: phase 44
+- What: `HostNet.WatchWSL` on Windows watches `NotifyIpInterfaceChange`, records a new `vEthernet (WSL*` adapter in the restore file with "Disabled" and enables its forwarding; it keeps its signature, is started after the host network is up and cancelled before it is taken down.
+- Why: WSL2 reached no server when WSL first started after the cloud (E167); a poll is too slow for the first connection (E168).
+- Cost of change: low
+
+## 2026-12-21 The Windows answer file stays de-DE
+
+- Type: decision
+- Phase: phase 44
+- What: The answer file of the Windows VM uses de-DE, the only ISO language checked.
+- Why: Other languages are not checked, as SPEC.md says.
+- Cost of change: low
+
+## 2026-12-21 Slow-VM deadlines are recorded, not lengthened
+
+- Type: decision
+- Phase: phase 44
+- What: In the full Windows run a test that only misses its own deadline because the VM is slow is recorded with its evidence, not given a longer wait, and a deadline inside the product goes to Open decisions.
+- Why: Tests are never weakened to pass.
+- Cost of change: low
+
+## 2026-12-21 The Windows VM script writes its vm.env on first start
+
+- Type: decision
+- Phase: phase 44
+- What: `scripts/testmachine/windows/vm.sh start` writes `vm.env` (CPU line of SPEC.md, 12 vCPUs pinned to 0-11, 48G, TPM CRB) when the VM folder has none, and later starts read it.
+- Why: one place holds the VM's settings, and the create command needs no own step for it.
+- Cost of change: low
+
+## 2026-12-21 tm:windows:e2e exits 3 when a step before the run fails
+
+- Type: decision
+- Phase: phase 44
+- What: when starting the VM, reaching it over SSH, the desktop session or the commit handover fails, `tm:windows:e2e` names the step, writes no report and exits 3 (aborted).
+- Why: no test ran, so there is nothing to report as failed, and the caller must tell it from a failed test.
+- Cost of change: low
+
+## 2026-12-22 Rows of a shared fixture start together before any takes a server slot
+
+- Type: decision
+- Phase: phase 44
+- What: the users of the shared load balancer, network and snapshot fixtures wait through one helper `startGate` (as image rows do with `startImageRow`) until every selected row of their group has started before any takes a server slot, and `task e2e` passes `-parallel 24`, which must stay above the sum of the gated groups (at most 15).
+- Why: with go test's default parallelism (GOMAXPROCS, 12 in the Windows VM) rows waiting for a slot held every parallel position while the fixtures' last users never started, and the full run hung until its time limit; with the gates it also ends in 1 h 29 min instead of 2 h 38 min.
+- Cost of change: low
+
+## 2026-12-22 The storage agent lists qgroups again when another deletion races it
+
+- Type: decision
+- Phase: phase 44
+- What: `qgroups()` in the storage agent repeats `btrfs qgroup show --sync` up to 5 times 200 ms apart, only on "cannot find the qgroup".
+- Why: a Storage Box deletion removing its qgroup during the listing made a change of another box fail (SBOX-14 in a full Windows run).
+- Cost of change: low
+
+## 2026-12-22 A Storage Box test that misses its client deadline under load is recorded, not lengthened
+
+- Type: decision
+- Phase: phase 44
+- What: SBOX-06's `change_type` request missed the test's 2-minute client deadline once in a full Windows run and passed alone and in all later full runs; the deadline stays.
+- Why: tests are never weakened to pass; the evidence points at load in the nested VM.
+- Cost of change: low
+
+## 2026-12-22 No extra full end-to-end run on the user's Windows PC before the release (Q35)
+
+- Type: decision
+- Phase: milestone 2, between phases 44 and 42
+- What: after the change to the shared end-to-end harness in phase 44 (start gates, `-parallel 24`) no additional full `task e2e` runs on the user's own Windows PC; the release checks with the installer suite (`task e2e:elevated`) remain the only run there.
+- Why: the user chose it; the change was already part of the green full run in the Windows VM of the test machine (1a2bc1c) and of the green full Linux run.
+- Cost of change: low
+
+## 2026-12-23 Desktop VMs have 10 GB RAM and a 120 GiB sparse disk, with hlab's default reserves
+
+- Type: decision
+- Phase: phase 43
+- What: The desktop VMs of the tray run have 10 GB RAM, 4 vCPUs and a 120 GiB sparse disk; two run at a time.
+- Why: SPEC's 8 GB / 60 GB cannot hold the cpx11 the console window needs with the default reserves (E194), and lowering the reserves would test a setting no user has; SPEC.md waits for the user's answer to the open decision on it.
+- Cost of change: low
+
+## 2026-12-23 A tray run boots a throw-away overlay on a cached installed base per desktop
+
+- Type: decision
+- Phase: phase 43
+- What: Each desktop has one installed base in `~/vm/linux-desktop/<system>`, rebuilt only when missing or with `-- --rebuild`; every run boots a new overlay on it, and the run VMs of the last run stay, shut down, until the next run.
+- Why: A run then takes about 10 minutes instead of 1 to 1.5 hours of installing (E204), and the kept run VMs serve the hand checks of release-checks.md.
+- Cost of change: low
+
+## 2026-12-23 The console page loads noVNC until its export is a constructor
+
+- Type: decision
+- Phase: phase 43
+- What: The console page imports noVNC through a helper that imports again until the default export is a constructor, within a deadline; the tray run counts a failed first connection as a failed step and never presses Reconnect.
+- Why: WebKitGTK failed the first connection on Kubuntu and Mint (E202), and TM-03 needs a working console window there.
+- Cost of change: low
+
+## 2026-12-23 TM-05 checks hlab's API name, a zone record and an outside name
+
+- Type: decision
+- Phase: phase 43
+- What: The Debian Xfce check resolves `api.hetzner.internal`, a zone record `web.lab.test` pointing at the server and `debian.org`, and checks that NetworkManager is active and systemd-resolved inactive.
+- Why: hlab gives servers no automatic name, so `<server>.<project>.hlab.test` never exists (E197); release-checks.md is corrected the same way.
+- Cost of change: low
+
+## 2026-12-23 The tray screenshot sheet is one self-contained HTML file
+
+- Type: decision
+- Phase: phase 43
+- What: The sheet is `~/vm/reports/tray-<sha>.html` with the PNGs embedded, each labelled desktop and step with its result, and Debian's names as text.
+- Why: It needs only Go's standard library; a PNG sheet would need a font package.
+- Cost of change: low
+
+## 2026-12-23 The tray run is `task tm:linux:tray`
+
+- Type: decision
+- Phase: phase 43
+- What: `task tm:linux:tray [-- --rebuild]` with `HLAB_TM_LINUX_SYSTEMS`, `HLAB_TM_DESKTOP_VMS` and `HLAB_TM_REPORTS`, exit codes 0 to 3 as the other tm commands, last line `sheet: <path>`; desktop VMs use SSH ports 2251 to 2255 and the QEMU name prefix `hlab-desktop`.
+- Why: It follows the existing `tm:` commands and keeps the desktop VMs apart from the development VMs.
+- Cost of change: low
+
+## 2026-12-23 The tray run builds the package from the working tree
+
+- Type: decision
+- Phase: phase 43
+- What: The run builds the package with `task package` from the working tree; the sheet names the HEAD sha and says "with local changes" when the tree is not clean.
+- Why: The commit comes from the local checkout as for the other tm commands.
+- Cost of change: low
+
+## 2026-12-24 Storage applies of waiting actions are merged
+
+- Type: decision
+- Phase: phase 43 (milestone 2 close)
+- What: a storage box action that needs a storage apply returns as soon as an apply that started after its change was stored has succeeded, instead of running one full apply of its own after every earlier one.
+- Why: in the Windows VM one apply takes 10 to 25 s, so queued actions outlived Ansible's 2-minute wait (CLI-07/storage_boxes); a failed apply still gives every waiting action its own apply and error.
+- Cost of change: low
+
+## 2026-12-23 The tray run builds its own small seed tar
+
+- Type: decision
+- Phase: phase 43
+- What: `tray.sh` builds `~/vm/cache/tray-seed.tar` (debian-13, ubuntu-24.04, rescue-v3 rebased onto the release path, the debs; 3.1 GB) instead of attaching `~/vm/cache/seed.tar`.
+- Why: the existing seed tar is 27 GB and points the rescue image at the dev path (E195).
+- Cost of change: low
+- Replaces: 2026-12-23 Desktop VMs are seeded with the image cache in the release path
+
+## 2026-12-23 Desktop bases have no screen lock and no first-login screens
+
+- Type: decision
+- Phase: phase 43
+- What: Each base switches off screen lock and display power-off and dismisses the first-login screens for good (E203); the QMP helper moves the pointer and checks the 1280x800 size before each screenshot.
+- Why: A lock or a welcome window hides the tray and spoils the screenshots.
+- Cost of change: low
+
+## 2026-12-22 The experiment VMs of phase 44 are kept
+
+- Type: decision
+- Phase: milestone 2, between phases 44 and 42
+- What: `~/vm/win11-experiment`, `~/vm/win11-clean` and `~/vm/win11-phase44` stay on the test machine until the user says otherwise.
+- Why: the user chose to keep them; deleting cannot be undone.
+- Cost of change: low
+
+## 2026-12-22 Each checked Linux system is installed on the test machine in the way the second experiment showed
+
+- Type: decision
+- Phase: milestone 2, before phase 42
+- What: Ubuntu 26.04 by autoinstall, Debian 13 by preseed, Kubuntu 26.04 by its installer Calamares driven by key presses through QMP, Linux Mint 27 by the engine of its live installer run from a script, CachyOS by its command-line installer in headless mode with ext4 and a post-install script (EXPERIMENTS.md E179 to E183).
+- Why: these are the ways that were shown to work without a person and use the distribution's own medium and installer, as TM-01 asks; the user asked to go on to phases 42 and 43 unless the experiment changes something fundamental, and it met the requirements as written. Rejected: a cloud image plus desktop packages (not what a user gets); driving the graphical installer of CachyOS or Mint (more fragile than what was shown). Known risks: Kubuntu's steps break when the installer's screens change; Mint's engine is an internal interface; the CachyOS VM has ext4 where the graphical installer defaults to btrfs.
+- Cost of change: low (one creation script per system)
+
+## 2026-12-22 Guest screens are read and operated through QMP; guest accounts are named `tester`
+
+- Type: decision
+- Phase: milestone 2, before phase 42
+- What: screenshots, clicks and keys of the Linux VMs go through QEMU's control socket only; the tray icon is found by its colour in the panel. The account in every Linux VM is `tester`.
+- Why: it is the one mechanism that worked the same on Wayland and X11 with nothing installed in the guest (E186); an account named `hlab` owns the group `hlab` and never sees the notice for users outside it (E187).
+- Cost of change: low
+
+## 2026-12-23 SPEC.md names 10 GB RAM and a 120 GiB sparse disk for a desktop VM (Q36)
+
+- Type: change
+- Phase: milestone 2, after phase 43
+- What: SPEC.md "Machine prerequisites" says a desktop VM has 10 GB RAM and a sparse disk of 120 GiB instead of 8 GB and 60 GB, as phase 43 built them.
+- Why: the user chose it; the console step does not fit the smaller VM, the sparse disk costs about 15 GB on the test machine, and lowered reserves would test a setting no user has.
+- Cost of change: low
+

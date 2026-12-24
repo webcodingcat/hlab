@@ -146,13 +146,21 @@ VNC Password: kRVjPAVG6tjB5TZ0jUdkEa6LZV0kIhFN
   so your own browser or VNC client accepts it only while the CA is
   trusted (see [Trusting the HLab CA](#trusting-the-hlab-ca)). The
   console window of the HLab window works either way.
-- The console works in any server state. While the server is off,
-  starting, stopping, saving or restoring, it shows the last picture or
-  black and the live picture returns when there is one again.
+- On Windows the console works in any server state. While the server is
+  off, starting, stopping, saving or restoring, it shows the last picture
+  or black and the live picture returns when there is one again. On Linux
+  the screen belongs to the server's QEMU process: when the server powers
+  off or is saved, that process ends and the open console closes. Request
+  a new URL after the server runs again.
 - Several consoles may be open on one server; they share keyboard and
   mouse. They close when the server is deleted or the cloud stops.
-- The picture refreshes up to 5 times a second. Each open console costs
-  about 0.7 CPU cores, almost all in the Hyper-V service `vmms.exe`.
+- On Windows the picture refreshes up to 5 times a second, and each open
+  console costs about 0.7 CPU cores, almost all in the Hyper-V service
+  `vmms.exe`.
+- On Linux the password has 8 characters, a console of a server that is
+  off does not connect until the server runs, and a second request for the
+  same server replaces the first password (see
+  [Linux host](deviations.md#linux-host)).
 
 ## Servers in the window
 
@@ -201,7 +209,14 @@ remove it, or double-click it to edit it.
   screen, scaled to the window. A pill shows **Connecting**,
   **Connected** or **Disconnected** with the reason; **Send
   Ctrl+Alt+Del** sends that key combination, and **Reconnect** appears
-  after the connection drops and connects with a new URL. Each server
+  after the connection drops and connects with a new URL. **Paste text**
+types the text of the clipboard into the server, one key at a time, so it
+also works at a login prompt; it is disabled while the console is not
+connected and reads "Pasting…" while it runs, and a disconnect stops it.
+The server must expect a US keyboard (the window says so); characters
+without a key on a US keyboard are not typed, and the bar names them
+("Not typed (no key on a US keyboard): ..."). An empty clipboard shows
+"The clipboard holds no text". Each server
   has at most one console window; **Console** again brings it to the
   front. Closing the window ends the connection, and quitting the tray
   program closes all console windows. The window works whether or not
@@ -650,13 +665,17 @@ and in WSL2:
 curl https://www.lab.internal/
 ```
 
-`hlab ca trust off` removes it again from both. The switch is
+`hlab ca trust off` removes it again from both. On Linux the CA goes into
+the system trust store (`update-ca-trust` on Arch-family systems,
+`update-ca-certificates` on Debian and Ubuntu); browsers with their own store,
+such as Firefox and Chromium, do not use it. The switch is
 off until you turn it on, and stays on across cloud starts.
 
 The risk: the HLab CA cannot be limited to your zones, because zones may
 use any domain, real ones such as `example.com` included. While the CA is
 trusted, anyone who obtains its private key can create certificates that
-Windows and WSL2 accept for any domain. Turn trust on only on a
+Windows and WSL2 accept for any domain, and on Linux every program that
+uses the system store accepts them. Turn trust on only on a
 development machine, and off when you no longer need it. HLab never adds
 the CA to servers.
 
@@ -850,6 +869,17 @@ Map each account under its own server name, the subaccount under
 `u100011-sub1.storagebox.hetzner.internal`, not under the box's. Run
 `net use` from PowerShell or cmd, not from Git Bash, which turns the
 leading `\\` into `\` so that Windows answers `System error 67`.
+
+On Linux, install `cifs-utils` and mount the share with `mount -t cifs`
+instead of `net use`; a credentials file keeps the password off the command
+line. The module `cifs` of the running kernel must be installed, so reboot
+after a kernel update first:
+
+```
+$ printf 'username=u100011\npassword=Secret-Passw0rd\n' > ~/box.cred
+$ sudo mount -t cifs -o credentials=$HOME/box.cred,uid=$(id -u),gid=$(id -g) //u100011.storagebox.hetzner.internal/backup /mnt/box
+$ sudo umount /mnt/box
+```
 
 ### WebDAV
 
@@ -1125,7 +1155,12 @@ provider "hcloud" {}
 ```
 
 For Ansible in WSL2 (see [WSL2](../README.md#wsl2)), set them in the shell that runs
-`ansible-playbook`:
+`ansible-playbook`. On Linux Ansible runs natively on the host: on Arch-family systems install
+`ansible-core` and `python-hcloud` with `sudo pacman -S ansible-core
+python-hcloud`; on Debian and Ubuntu install uv
+(`curl -LsSf https://astral.sh/uv/install.sh | sh`) and run
+`uv tool install ansible-core==2.22.0 --with hcloud==2.27.0`. Then install the collection with `ansible-galaxy collection install
+hetzner.hcloud:==7.2.0`, then set the same variables in your shell:
 
 ```bash
 export HCLOUD_ENDPOINT=http://api.hetzner.internal/v1
@@ -1669,14 +1704,18 @@ load balancers and DNS zones are kept:
 > hlab cloud stop
 the cloud is stopping
 > hlab cloud start
-the cloud is starting
+checking the host
+...
+starting the management API
+the cloud is running
 ```
 
 With `stop_behaviour = "save"` (the default) the stop saves the running
 servers and the start resumes them where they were. With `"shutdown"` the
 servers shut down cleanly and the start boots those that were running.
 Servers that were off stay off. A Windows shutdown with a running cloud
-does the same through Hyper-V; after the reboot, start the cloud again.
+does the same through Hyper-V, and a Linux shutdown stops the cloud with
+the current `stop_behaviour`; after the reboot, start the cloud again.
 The details, also on changing the setting, are under
 [Stop behaviour](configuration.md#stop-behaviour).
 
@@ -1694,7 +1733,8 @@ everything in the cloud, confirm the discard:
 
 ```
 > hlab cloud start --discard-state
-the cloud is starting
+...
+the cloud is running
 ```
 
 This deletes all projects, servers with their disks, volumes, snapshots

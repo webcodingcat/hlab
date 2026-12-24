@@ -9,28 +9,13 @@ var Name = "dev"
 // Profile holds the names of one profile.
 type Profile struct {
 	Name        string // "release" or "dev"
-	ServiceName string // Windows service
-	PipeName    string // management named pipe
-	DataDirName string // folder below %ProgramData%
+	ServiceName string // Windows service or systemd unit
+	PipeName    string // management named pipe; "" on Linux
+	DataDirName string // folder below %ProgramData%, or /etc, /var/lib, /var/log, /run on Linux
 	Tag         string // switch, VM name prefix, NAT name, NRPT comment, firewall rule group
+	Group       string // Linux group; "" on Windows
+	Socket      string // Linux management socket; "" on Windows
 }
-
-var (
-	release = Profile{
-		Name:        "release",
-		ServiceName: "hlab",
-		PipeName:    `\\.\pipe\hlab`,
-		DataDirName: "hlab",
-		Tag:         "hlab",
-	}
-	dev = Profile{
-		Name:        "dev",
-		ServiceName: "hlab-dev",
-		PipeName:    `\\.\pipe\hlab-dev`,
-		DataDirName: "hlab-dev",
-		Tag:         "hlab-dev",
-	}
-)
 
 // Current returns the profile this binary was built for. Any Name other
 // than "release" gives the dev profile.

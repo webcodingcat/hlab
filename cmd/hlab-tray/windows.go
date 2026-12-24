@@ -22,10 +22,39 @@ type Windows struct {
 	mu      sync.Mutex
 	app     *application.App
 	windows map[consoleKey]*application.WebviewWindow
+	opened  map[consoleKey]openWindow
 }
+
+// openWindow is what the tray knows of an open console window.
+type openWindow struct{ title, url string }
 
 // consoleWindows is the window service of this process.
 var consoleWindows = &Windows{}
+
+// clipboardText reads the clipboard's text. The e2e server build replaces
+// it, because Wails' clipboard does nothing in server mode.
+var clipboardText = func() (string, bool) {
+	consoleWindows.mu.Lock()
+	app := consoleWindows.app
+	consoleWindows.mu.Unlock()
+	return app.Clipboard.Text()
+}
+
+// ClipboardText returns the text on the clipboard, "" when it holds none
+// (on Linux also when the read fails). The console window reads it here
+// because the web view's own clipboard read is denied on Linux and asks on
+// Windows.
+func (w *Windows) ClipboardText() (string, error) {
+	text, _ := clipboardText()
+	return text, nil
+}
+
+// TrayNotice returns the notice for the main window, "" when the desktop
+// shows the tray icon. It waits until the check at start has ended (at most
+// about 5 s after start); always "" on Windows and in the e2e server build.
+func (w *Windows) TrayNotice() string {
+	return trayHostNotice()
+}
 
 // setApp gives the service the application it creates windows in.
 func (w *Windows) setApp(app *application.App) {
@@ -43,10 +72,14 @@ func (w *Windows) OpenConsole(project string, id int64, name string) error {
 	win := w.windows[key]
 	if win == nil {
 		ids := strconv.FormatInt(id, 10)
+		info := openWindow{
+			title: "Console: " + name,
+			url:   "/#/server-console/" + url.PathEscape(project) + "/" + ids,
+		}
 		win = w.app.Window.NewWithOptions(application.WebviewWindowOptions{
 			Name:   "console-" + project + "-" + ids,
-			Title:  "Console: " + name,
-			URL:    "/#/server-console/" + url.PathEscape(project) + "/" + ids,
+			Title:  info.title,
+			URL:    info.url,
 			Width:  1100,
 			Height: 800,
 		})
@@ -56,12 +89,15 @@ func (w *Windows) OpenConsole(project string, id int64, name string) error {
 			defer w.mu.Unlock()
 			if w.windows[key] == created {
 				delete(w.windows, key)
+				delete(w.opened, key)
 			}
 		})
 		if w.windows == nil {
 			w.windows = map[consoleKey]*application.WebviewWindow{}
+			w.opened = map[consoleKey]openWindow{}
 		}
 		w.windows[key] = win
+		w.opened[key] = info
 	}
 	w.mu.Unlock()
 	win.Show()
@@ -77,6 +113,7 @@ func (w *Windows) closeAll() {
 	for k, win := range w.windows {
 		open = append(open, win)
 		delete(w.windows, k)
+		delete(w.opened, k)
 	}
 	w.mu.Unlock()
 	for _, win := range open {

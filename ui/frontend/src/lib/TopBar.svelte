@@ -4,6 +4,7 @@
   import Button from "./Button.svelte";
   import StatusPill from "./StatusPill.svelte";
   import { faultsPill } from "./faults";
+  import { cloudNotice } from "./cloudStatus";
   import { showError } from "./toast";
   import appIcon from "../assets/app-icon.svg";
   import { adminReturn, cloud, href, route, startCloud, stopCloud, type CloudState } from "../state";
@@ -27,6 +28,8 @@
         return { tone: "warning", text: "Stopping" };
       case "refused":
         return { tone: "error", text: "Start refused" };
+      case "not_in_group":
+        return { tone: "error", text: "Not in group " + c.group };
       case "stopped":
         return c.error ? { tone: "error", text: "Stopped, start failed" } : { tone: "muted", text: "Stopped" };
       default:
@@ -34,6 +37,7 @@
     }
   }
 
+  const notice = $derived(cloudNotice($cloud));
   const pill = $derived(pillFor($cloud));
   const canStart = $derived($cloud.state === "stopped" || $cloud.state === "refused");
   const canStop = $derived($cloud.state === "running");
@@ -57,6 +61,9 @@
   <div class="breadcrumb">{@render breadcrumb?.()}</div>
   {#if $cloud.state === "running" && $cloud.faults > 0}
     <a class="faults" href={href({ area: "faults" })}><StatusPill tone="warning" text={faultsPill($cloud.faults)} /></a>
+  {/if}
+  {#if notice}
+    <StatusPill tone={notice.tone} text={notice.text} />
   {/if}
   <StatusPill role="status" tone={pill.tone} text={pill.text} />
   {#if canStop}

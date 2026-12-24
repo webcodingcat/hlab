@@ -1,0 +1,20 @@
+#!/bin/sh
+# post.sh <target mountpoint>: SSH, sudoers and autologin for the test machine (E182), run by the installer in the live system
+set -e
+R=$1
+arch-chroot "$R" pacman -S --noconfirm --needed openssh
+arch-chroot "$R" systemctl enable sshd
+arch-chroot "$R" ufw allow 22/tcp || true
+install -d -m 700 "$R/home/tester/.ssh"
+echo "@KEY@" > "$R/home/tester/.ssh/authorized_keys"
+chmod 600 "$R/home/tester/.ssh/authorized_keys"
+arch-chroot "$R" chown -R tester:tester /home/tester/.ssh
+echo "tester ALL=(ALL) NOPASSWD:ALL" > "$R/etc/sudoers.d/90-tester"
+chmod 440 "$R/etc/sudoers.d/90-tester"
+printf '[Autologin]\nUser=tester\nSession=plasma\n' > "$R/etc/plasmalogin.conf"
+sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' "$R/etc/locale.gen"
+arch-chroot "$R" locale-gen
+echo "LANG=en_US.UTF-8" > "$R/etc/locale.conf"
+install -d "$R/home/tester/.config"
+printf '[Formats]\nLANG=en_US.UTF-8\n' > "$R/home/tester/.config/plasma-localerc"
+arch-chroot "$R" chown -R tester:tester /home/tester/.config

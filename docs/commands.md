@@ -4,7 +4,7 @@
 the server type catalog, the HLab CA and faults; `hlab mcp` offers the same to AI
 agents as an [MCP server](#mcp-server).
 The installation puts it on `PATH`; in a working copy it is
-`bin\hlab.exe`. The examples write `hlab`.
+`bin\hlab.exe` on Windows and `bin/hlab` on Linux. The examples write `hlab`.
 
 `hlab cloud start`, `stop` and `status` work at any time. All other
 commands except `hlab logs`, `hlab version` and `hlab mcp` talk to the running cloud
@@ -31,13 +31,39 @@ printed). Errors go to standard error, prefixed with `hlab:`.
 
 Starts the cloud: virtual switch, appliance VM, host networking and the
 API. The servers that ran at the last stop are resumed or powered on;
-servers that were off stay off. The command returns at once; follow the
-start with `hlab cloud status`. No administrator rights are needed.
+servers that were off stay off. The command shows the steps of the start
+and returns when the cloud runs. No administrator rights are needed.
 
 ```
 > hlab cloud start
-the cloud is starting
+checking the host
+opening the state
+creating the network
+starting the appliance
+setting up the host network
+starting the API
+restoring the servers
+starting the management API
+the cloud is running
 ```
+
+While an image is downloaded, a step "downloading <name>" follows; on a
+terminal its progress (`42% (120 of 285 MB)`) updates in place. A stop in
+progress is waited out first; a start in progress is followed. If the
+cloud is running already, the command only prints `the cloud is running`.
+Exit codes: `0` when the cloud runs; `1` when the start is refused (the
+message names the problem; see `--discard-state`), fails, or the service
+stops before the cloud starts (`hlab logs` shows why). On Linux the start
+is also refused when QEMU is older than 9.0; the message names the QEMU
+version found and the one needed.
+
+With `--output json` the steps go to standard error and standard output
+carries the final status once, with `"state": "running"`.
+
+Ctrl+C ends only the display: the message `stopped watching; the cloud
+goes on starting, hlab cloud status shows its state` and exit code `1`.
+Pressed while a stop is waited out, it says `stopped waiting; the cloud
+was not started, it is still stopping`.
 
 `--discard-state` confirms that HLab may throw away a state it refused to
 start with: a state file this version cannot read (written by a newer
@@ -54,7 +80,8 @@ is then ignored and the log says so:
 
 ```
 > hlab cloud start --discard-state
-the cloud is starting
+...
+the cloud is running
 > hlab logs
 ...
 2026-11-19 19:22:23 INFO discard of the state requested, but the state is compatible; it is kept
@@ -285,7 +312,13 @@ HLab CA written to hlab-ca.pem
 `hlab ca trust on` adds the HLab CA to the trust store of Windows
 (Local Computer, Trusted Root Certification Authorities) and of every
 WSL2 distribution, as `/usr/local/share/ca-certificates/hlab-ca.crt`;
-`hlab ca trust off` removes it from both. Read the
+`hlab ca trust off` removes it from both. On Linux it adds the CA to the
+system store and `off` removes it: on Arch-family systems with
+`update-ca-trust` (anchor
+`/etc/ca-certificates/trust-source/anchors/<tag>-ca.crt`), on Debian and
+Ubuntu with `update-ca-certificates` (anchor
+`/usr/local/share/ca-certificates/<tag>-ca.crt`, removed with `--fresh`); the command then adds that browsers with their own store (Firefox,
+Chromium) do not use it. Read the
 [risk](guide.md#trusting-the-hlab-ca) first.
 
 - The switch is kept in `[certificates] trust_ca` of settings.toml; while
@@ -486,7 +519,13 @@ Claude Code, for all your projects:
 > claude mcp add --transport stdio --scope user hlab -- "C:\Program Files\hlab\hlab.exe" mcp
 ```
 
-Claude Desktop: add the server to
+On Linux the installed package puts the binary at `/usr/bin/hlab`:
+
+```
+$ claude mcp add --transport stdio --scope user hlab -- /usr/bin/hlab mcp
+```
+
+Claude Desktop (Windows): add the server to
 `%APPDATA%\Claude\claude_desktop_config.json` and restart Claude Desktop:
 
 ```json
@@ -500,8 +539,8 @@ Claude Desktop: add the server to
 }
 ```
 
-In a working copy, use the path of `bin\hlab.exe` instead; it controls the
-dev service.
+In a working copy, use the path of `bin\hlab.exe` (Windows) or `bin/hlab`
+(Linux) instead; it controls the dev service.
 
 #### Tools
 

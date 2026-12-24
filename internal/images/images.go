@@ -1,5 +1,5 @@
 // Package images downloads system images, verifies them against the
-// source's checksum file, converts them to a fixed VHD and hands that to a
+// source's checksum file, hands them to a
 // platform callback that writes the cached base disk.
 package images
 
@@ -36,8 +36,11 @@ type Options struct {
 	Catalog map[string]Source
 	// HTTP downloads images and checksum files; nil means http.DefaultClient.
 	HTTP *http.Client
-	// Convert writes the base dst from the fixed VHD src.
-	Convert func(ctx context.Context, src, dst string) error
+	// Import writes the base dst (extension Ext) from the verified download
+	// src, whose format is "raw" or "qcow2" (Platform.ImportImage).
+	Import func(ctx context.Context, src, format, dst string) error
+	// Ext is the disk extension of the platform without the dot.
+	Ext string
 	// ISOs maps ISO names to their sources; ISOs are cached unchanged.
 	ISOs map[string]Source
 	// ISOSource is consulted for names ISOs lacks (own ISOs); nil means none.
@@ -74,7 +77,7 @@ func (s *Store) Ensure(ctx context.Context, name string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("images: unknown image %q", name)
 	}
-	base := filepath.Join(s.opts.Dir, name+".vhdx")
+	base := filepath.Join(s.opts.Dir, name+"."+s.opts.Ext)
 
 	lock := s.lock(name)
 	lock.Lock()
@@ -189,43 +192,21 @@ func (s *Store) build(ctx context.Context, name string, src Source, base string)
 		return err
 	}
 
-	raw := dl
 	switch src.Format {
-	case "raw":
-	case "qcow2":
-		raw, err = newTemp(".raw")
-		if err != nil {
-			_ = dl.Close()
-			return err
-		}
-		err = qcow2ToRaw(dl, raw)
-		_ = dl.Close()
-		if err != nil {
-			_ = raw.Close()
-			return err
-		}
+	case "raw", "qcow2":
 	default:
 		_ = dl.Close()
 		return fmt.Errorf("unknown image format %q", src.Format)
 	}
-	err = appendVHDFooter(raw)
-	if cerr := raw.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
+	if err := dl.Close(); err != nil {
 		return err
 	}
-	vhd := raw.Name() + ".vhd"
-	if err := os.Rename(raw.Name(), vhd); err != nil {
-		return err
-	}
-	temps = append(temps, vhd)
 
-	partial := filepath.Join(s.opts.Dir, name+".partial.vhdx")
+	partial := filepath.Join(s.opts.Dir, name+".partial."+s.opts.Ext)
 	_ = os.Remove(partial)
 	temps = append(temps, partial)
-	if err := s.opts.Convert(ctx, vhd, partial); err != nil {
-		return fmt.Errorf("convert: %w", err)
+	if err := s.opts.Import(ctx, dl.Name(), src.Format, partial); err != nil {
+		return fmt.Errorf("import: %w", err)
 	}
 	return os.Rename(partial, base)
 }

@@ -22,11 +22,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
 const (
-	wixVersion     = "7.0.1"
 	webview2URL    = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 	webview2File   = "MicrosoftEdgeWebview2Setup.exe"
 	webview2MaxAge = 7 * 24 * time.Hour
@@ -57,12 +57,16 @@ func run(version, out string) error {
 		return err
 	}
 	if _, err := exec.LookPath("wix"); err != nil {
-		return fmt.Errorf("wix not found on PATH; install it with: dotnet tool install --global wix --version %s", wixVersion)
+		return errors.New(`wix not found on PATH; install it with: dotnet tool install --global wix --version "7.*"`)
 	}
-	if err := checkExtensions(); err != nil {
+	wixVersion, err := installedWix()
+	if err != nil {
 		return err
 	}
-	out, err := filepath.Abs(out)
+	if err := checkExtensions(wixVersion); err != nil {
+		return err
+	}
+	out, err = filepath.Abs(out)
 	if err != nil {
 		return err
 	}
@@ -97,9 +101,21 @@ func run(version, out string) error {
 	return nil
 }
 
+// installedWix returns the version of the installed WiX without its build
+// metadata ("7.0.1+<commit>" is 7.0.1).
+func installedWix() (string, error) {
+	out, err := exec.Command("wix", "--version").Output()
+	if err != nil {
+		return "", fmt.Errorf("wix --version: %w", err)
+	}
+	version, _, _ := strings.Cut(strings.TrimSpace(string(out)), "+")
+	return version, nil
+}
+
 // checkExtensions looks for both extensions in the current user's global
-// WiX extension cache (%USERPROFILE%\.wix\extensions\<id>\<version>).
-func checkExtensions() error {
+// WiX extension cache (%USERPROFILE%\.wix\extensions\<id>\<version>), in the
+// version of the installed WiX.
+func checkExtensions(wixVersion string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err

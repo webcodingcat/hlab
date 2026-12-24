@@ -14,6 +14,7 @@ import (
 
 	"github.com/webcodingcat/hlab/internal/actions"
 	"github.com/webcodingcat/hlab/internal/api"
+	"github.com/webcodingcat/hlab/internal/disks"
 	imagesres "github.com/webcodingcat/hlab/internal/resources/images"
 	"github.com/webcodingcat/hlab/internal/store"
 )
@@ -85,7 +86,7 @@ func (m *Module) baseDisk(ctx context.Context, stor *store.Store, r Record) (str
 
 // imagePath is the disk file of project image id.
 func (m *Module) imagePath(id int64) string {
-	return filepath.Join(m.d.Settings.DataFolder, "images", fmt.Sprintf("image-%d.vhdx", id))
+	return disks.Image(m.d.Settings.DataFolder, id, m.d.Platform.DiskExt())
 }
 
 // createImage makes a snapshot of the server's disk, or a backup of a
@@ -218,7 +219,12 @@ func (m *Module) startImage(ctx context.Context, stor *store.Store, acts *action
 			},
 			Hlab: imagesres.Internal{ProjectID: q.projectID, Path: m.imagePath(imgID), Automatic: q.automatic},
 		}
-		action, err = acts.Start(tx, q.projectID, "create_image", []actions.Ref{{ID: id, Type: refType}})
+		refs := []actions.Ref{{ID: id, Type: refType}}
+		if q.automatic {
+			action, err = acts.StartBackground(tx, q.projectID, "create_image", refs)
+		} else {
+			action, err = acts.Start(tx, q.projectID, "create_image", refs)
+		}
 		if err != nil {
 			return err
 		}

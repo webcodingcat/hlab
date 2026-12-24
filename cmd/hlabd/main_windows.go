@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,13 +24,16 @@ import (
 	xwin "golang.org/x/sys/windows"
 
 	"github.com/webcodingcat/hlab/internal/cloud"
+	"github.com/webcodingcat/hlab/internal/hostnet"
 	hnwin "github.com/webcodingcat/hlab/internal/hostnet/windows"
 	"github.com/webcodingcat/hlab/internal/logfile"
+	"github.com/webcodingcat/hlab/internal/platform"
 	"github.com/webcodingcat/hlab/internal/platform/hyperv"
 	"github.com/webcodingcat/hlab/internal/prereq"
 	"github.com/webcodingcat/hlab/internal/profile"
 	"github.com/webcodingcat/hlab/internal/sysint"
 	"github.com/webcodingcat/hlab/internal/sysint/windows"
+	"github.com/webcodingcat/hlab/internal/transit"
 	"github.com/webcodingcat/hlab/internal/uninstall"
 )
 
@@ -216,7 +220,7 @@ func service() int {
 	level := new(slog.LevelVar)
 	slog.SetDefault(slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: level})))
 
-	c := cloud.New(cloud.Deps{Paths: paths, Level: level})
+	c := cloud.New(cloud.Deps{Paths: paths, Level: level, Host: winHost{}})
 	err = windows.NewServiceHost().Run(
 		func(ctx context.Context, params []string) error { return c.Start(ctx, params) },
 		func(ctx context.Context, reason sysint.StopReason) error { return c.Stop(ctx, reason) },
@@ -226,4 +230,39 @@ func service() int {
 		return 1
 	}
 	return 0
+}
+
+// winHost gives the cloud the Windows parts: Hyper-V, the host network and
+// the management pipe.
+type winHost struct{}
+
+func (winHost) NewHostNet(stateDir string) hostnet.HostNet {
+	return hnwin.New(hnwin.Options{StateDir: stateDir})
+}
+
+func (winHost) NewPlatform(dataDir, switchName string) (platform.Platform, error) {
+	return hyperv.New(hyperv.Options{DataDir: dataDir, SwitchName: switchName})
+}
+
+func (winHost) Uplink(a transit.Addrs) cloud.Uplink {
+	return cloud.Uplink{
+		APIListen:      a.APIListen,
+		ConsoleListen:  a.ConsoleListen,
+		APIBackend:     a.APIListen,
+		ConsoleBackend: a.ConsoleListen,
+	}
+}
+
+func (winHost) Listen() (net.Listener, error) { return windows.ListenManagement() }
+
+func (winHost) FreeDisk(dir string) (uint64, error) {
+	p, err := xwin.UTF16PtrFromString(dir)
+	if err != nil {
+		return 0, err
+	}
+	var avail, total, free uint64
+	if err := xwin.GetDiskFreeSpaceEx(p, &avail, &total, &free); err != nil {
+		return 0, err
+	}
+	return free, nil
 }

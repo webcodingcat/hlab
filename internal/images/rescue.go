@@ -11,14 +11,15 @@ import (
 // rescueFile is the prepared rescue base in Dir. Its name carries the
 // version of the preparation: a changed preparation takes a new name, so
 // existing installs prepare the rescue base again. v2 adds the SCSI order
-// script to the initramfs.
-const rescueFile = "rescue-v2.vhdx"
+// script to the initramfs. v3 installs the BIOS boot loader again, so it
+// finds the rescue disk's own root filesystem.
+const rescueBase = "rescue-v3"
 
 // EnsureRescue returns the path of the prepared rescue base
-// (<Dir>\rescue-v2.vhdx), preparing it once from the base of RescueImage.
+// (<Dir>/rescue-v3.<ext>), preparing it once from the base of RescueImage.
 // Concurrent calls prepare once.
 func (s *Store) EnsureRescue(ctx context.Context) (string, error) {
-	dst := filepath.Join(s.opts.Dir, rescueFile)
+	dst := filepath.Join(s.opts.Dir, rescueBase+"."+s.opts.Ext)
 
 	lock := s.lock("rescue/")
 	lock.Lock()

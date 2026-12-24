@@ -241,7 +241,7 @@ func ServersDeps(t testing.TB, cat *catalog.Catalog, p platform.Platform) server
 		PublicRange: netip.MustParsePrefix("198.19.0.0/16"),
 		Store:       st,
 		Platform:    p,
-		Images:      fakeImages{dir: filepath.Join(dir, "images")},
+		Images:      fakeImages{dir: filepath.Join(dir, "images"), ext: p.DiskExt()},
 		PushAgent:   func(context.Context) error { return nil },
 		Metrics:     metrics.NewStore(24 * time.Hour),
 		Settings: servers.Settings{
@@ -290,10 +290,10 @@ func openStore(t testing.TB) *store.Store {
 
 // fakeImages names a base disk per image, ISO and the rescue base without
 // downloading anything.
-type fakeImages struct{ dir string }
+type fakeImages struct{ dir, ext string }
 
 func (f fakeImages) Ensure(_ context.Context, name string) (string, error) {
-	return filepath.Join(f.dir, name+".vhdx"), nil
+	return filepath.Join(f.dir, name+"."+f.ext), nil
 }
 
 func (f fakeImages) EnsureISO(_ context.Context, name string) (string, error) {
@@ -301,5 +301,5 @@ func (f fakeImages) EnsureISO(_ context.Context, name string) (string, error) {
 }
 
 func (f fakeImages) EnsureRescue(context.Context) (string, error) {
-	return filepath.Join(f.dir, "rescue.vhdx"), nil
+	return filepath.Join(f.dir, "rescue."+f.ext), nil
 }

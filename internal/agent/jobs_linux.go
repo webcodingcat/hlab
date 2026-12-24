@@ -290,7 +290,15 @@ func rescuePrepare(ctx context.Context, lun int) error {
 				return err
 			}
 		}
-		return installSCSIOrder(ctx, rootDir)
+		if err := installSCSIOrder(ctx, rootDir); err != nil {
+			return err
+		}
+		// The BIOS boot loader in the BIOS boot partition looks for the
+		// root filesystem by its UUID, so it still finds the image's own
+		// UUID, that of the server's disk. Installing it again embeds the
+		// new one.
+		_, err := run(ctx, "grub-install", "--target=i386-pc", "--boot-directory="+filepath.Join(rootDir, "boot"), dev)
+		return err
 	})
 }
 

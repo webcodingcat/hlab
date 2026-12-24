@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HLab
+Comment=Local Hetzner Cloud emulator
+Exec=/usr/bin/hlab-tray
+Icon=hlab-tray
+Categories=Development;System;
+StartupWMClass=hlab-tray
+Terminal=false

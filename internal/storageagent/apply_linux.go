@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -90,7 +91,10 @@ func (a *Agent) apply(ctx context.Context, doc agentapi.Storage) error {
 	if err := setPasswords(ctx, doc, skipped); err != nil {
 		errs = append(errs, err)
 	}
-	if err := a.applySSHD(ctx, sshdConfig(doc, skipped)); err != nil {
+	if err := applySSHDGroups(ctx, SSHDGroups(doc, skipped)); err != nil {
+		errs = append(errs, err)
+	}
+	if err := a.applySSHD(ctx, SSHDConfig(doc)); err != nil {
 		errs = append(errs, err)
 	}
 	if err := applyServices(ctx, doc, skipped); err != nil {
@@ -591,7 +595,7 @@ func (a *Agent) removeBox(ctx context.Context, box string) error {
 	}
 	deleted := false
 	for _, e := range entries {
-		if _, err := run(ctx, "btrfs", "subvolume", "delete", filepath.Join(snaps, e.Name())); err != nil {
+		if _, err := run(ctx, "btrfs", "subvolume", "delete", "-c", filepath.Join(snaps, e.Name())); err != nil {
 			return err
 		}
 		deleted = true
@@ -601,7 +605,7 @@ func (a *Agent) removeBox(ctx context.Context, box string) error {
 	}
 	data := filepath.Join(a.o.Root, box)
 	if _, err := os.Lstat(data); err == nil {
-		if _, err := run(ctx, "btrfs", "subvolume", "delete", data); err != nil {
+		if _, err := run(ctx, "btrfs", "subvolume", "delete", "-c", data); err != nil {
 			return err
 		}
 		deleted = true
@@ -623,8 +627,7 @@ func (a *Agent) removeBox(ctx context.Context, box string) error {
 			return err
 		}
 	}
-	_, err = run(ctx, "btrfs", "qgroup", "clear-stale", a.o.Root)
-	return err
+	return a.clearStale(ctx)
 }
 
 // killUser kills every process of UID n; pkill exits with 1 when no
@@ -724,7 +727,22 @@ type qgroup struct{ rfer, excl int64 }
 // qgroups returns the bytes of every qgroup by its ID ("0/256",
 // "1/100000") from btrfs qgroup show --raw.
 func (a *Agent) qgroups(ctx context.Context) (map[string]qgroup, error) {
-	out, err := run(ctx, "btrfs", "qgroup", "show", "--raw", "--sync", a.o.Root)
+	// A subvolume deleted for another box while the list is made takes
+	// its qgroup away under the listing ("cannot find the qgroup"); the
+	// next listing is complete.
+	var out string
+	var err error
+	for range 5 {
+		out, err = run(ctx, "btrfs", "qgroup", "show", "--raw", "--sync", a.o.Root)
+		if err == nil || !strings.Contains(out, "cannot find the qgroup") {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -741,6 +759,25 @@ func (a *Agent) qgroups(ctx context.Context) (map[string]qgroup, error) {
 		}
 	}
 	return qg, nil
+}
+
+// clearStale removes the stale qgroups. Right after a subvolume deletion
+// the cleaner may still take qgroups away while they are listed or deleted
+// ("cannot find the qgroup", "failed to delete qgroup"); the command is
+// repeatable and the next run sees the settled state.
+func (a *Agent) clearStale(ctx context.Context) error {
+	var err error
+	for range 10 {
+		if _, err = run(ctx, "btrfs", "qgroup", "clear-stale", a.o.Root); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return err
 }
 
 // ids returns name to ID (third field) of a passwd or group file.

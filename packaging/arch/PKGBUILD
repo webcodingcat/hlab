@@ -1,0 +1,33 @@
+# Maintainer: webcodingcat
+# tools/package builds the binaries into $HLAB_STAGING and sets HLAB_VERSION.
+pkgname=hlab
+pkgver=${HLAB_VERSION:?HLAB_VERSION is not set}
+pkgrel=1
+pkgdesc='Local Hetzner Cloud emulator on QEMU/KVM'
+arch=('x86_64')
+url='https://github.com/webcodingcat/hlab'
+license=('custom')
+depends=('qemu-system-x86' 'qemu-img' 'gtk4' 'webkitgtk-6.0' 'libx11' 'polkit')
+options=(!strip !debug)
+install=hlab.install
+
+package() {
+    local s=${HLAB_STAGING:?HLAB_STAGING is not set}
+    local p=$startdir
+
+    install -Dm755 "$s/hlab" "$pkgdir/usr/bin/hlab"
+    install -Dm755 "$s/hlabd" "$pkgdir/usr/bin/hlabd"
+    install -Dm755 "$s/hlab-tray" "$pkgdir/usr/bin/hlab-tray"
+    install -Dm755 "$s/hlab-agent" "$pkgdir/usr/lib/hlab/hlab-agent"
+    install -d "$pkgdir/usr/share/hlab/catalog"
+    install -m644 "$s"/catalog/*.json "$pkgdir/usr/share/hlab/catalog/"
+
+    install -Dm644 "$p/hlabd.service" "$pkgdir/usr/lib/systemd/system/hlabd.service"
+    install -Dm644 "$p/49-hlab.rules" "$pkgdir/usr/share/polkit-1/rules.d/49-hlab.rules"
+    install -Dm644 "$p/hlab.sysusers" "$pkgdir/usr/lib/sysusers.d/hlab.conf"
+    install -Dm644 "$p/hlab.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/hlab.conf"
+    install -Dm644 "$p/90-hlab.conf" "$pkgdir/usr/lib/NetworkManager/conf.d/90-hlab.conf"
+    install -Dm644 "$p/com.webcodingcat.hlab-tray.desktop" "$pkgdir/usr/share/applications/com.webcodingcat.hlab-tray.desktop"
+    install -Dm644 "$s/hlab-tray.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/hlab-tray.svg"
+    install -Dm644 "$s/hlab-tray.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.webcodingcat.hlab-tray.svg"
+}

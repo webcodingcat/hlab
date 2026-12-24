@@ -1,11 +1,13 @@
 # Release checks
 
-Before a milestone is released, HLab is checked on Windows machines that
-look like a user's: a fresh Windows 11 Pro without the history of the
-development machine. Two Hyper-V VMs on the development machine serve for
-this. Each has nested virtualization on, so HLab can run its own VMs
-inside it. This guide says how to set them up with the repository's
-scripts and what runs in which.
+Before a milestone is released, HLab is checked on machines that look like a
+user's: a fresh Windows 11 Pro without the history of the development
+machine, and fresh installations of the Linux desktops. Two Hyper-V VMs on
+the Windows machine serve for the Windows checks; each has nested
+virtualization on, so HLab can run its own VMs inside it. The Linux checks
+run on the Linux test machine. This guide says how to set up the two
+Windows VMs with the repository's scripts, how the Linux checks run, and
+what runs in which.
 
 ## What runs where
 
@@ -14,6 +16,16 @@ scripts and what runs in which.
 | Development machine | `task e2e` in full against the dev service ([Build and test](build-and-test.md#end-to-end-tests)) | the developer, in a normal terminal |
 | Development test VM | `task e2e:elevated`, the [elevated installer suite](build-and-test.md#elevated-installer-suite) (INST-01, INST-04, INST-05, INST-06) | the developer, in an administrator terminal in the VM |
 | User test VM | the manual checks a user goes through: installing with the setup program, the tray console, shutting down, uninstalling | the developer, by hand, as a user would |
+| Test machine (Linux) | `task -x tm:linux:tray`: the tray check on the five desktops with one screenshot sheet, then the hand checks of shutdown and removal in the run VMs ([Linux checks on the test machine](#linux-checks-on-the-test-machine)) | the developer, before a release |
+| Test machine (Linux) | `task tm:linux:create` builds the five Linux development VMs, `task -x tm:linux:e2e` runs the full end-to-end suite in them and writes one combined report ([Linux run on the test machine](build-and-test.md#linux-run-on-the-test-machine)) | the developer, before a release |
+| Test machine (Linux) | the full `task tm:windows:e2e` run in a Windows VM ([Windows run on the test machine](build-and-test.md#windows-run-on-the-test-machine)) | the developer, before a release |
+
+Before a release, the full Windows run happens on the Linux test machine
+with `task -x tm:windows:e2e`, in the Windows VM that
+[Developer setup](setup.md#the-windows-vm-on-a-linux-test-machine) builds;
+its report names every test that passed, failed or was skipped. The
+Windows machine keeps only the elevated installer suite (development test
+VM) and the manual checks in the user test VM.
 
 The development test VM comes first: its suite installs, updates and
 uninstalls the release automatically, so the user test VM only sees setup
@@ -313,7 +325,7 @@ It installs, and skips each part that is already there:
 
 It refreshes `PATH` between the steps, so no new terminal is needed, and
 prints the versions of Go, Node.js, Task and WiX at the end; they must
-match [Developer setup](setup.md#tools). If winget is not available yet
+not be older than in [Developer setup](setup.md#tools). If winget is not available yet
 right after the first sign-in, the script says so; wait a few minutes and
 run it again.
 
@@ -667,6 +679,180 @@ data disk, so the drive gets the space back.
   Every line of step 3 ends in `False` and no shortcut is listed. Hyper-V
   Manager shows no VM `hlab-appliance`, `hlab-storage` or `hlab-server-<n>`,
   and no switch `hlab`.
+
+## Linux checks on the test machine
+
+The Linux checks of a release run on the Linux test machine in QEMU VMs;
+no Hyper-V VM and no hand-made VM is needed. The VMs are built once and
+again after a system or the setup guide changes
+([Developer setup](setup.md#the-linux-vms-on-a-linux-test-machine)):
+
+```
+task tm:linux:create -- cachyos
+task tm:linux:create -- kubuntu-26.04
+task tm:linux:create -- ubuntu-26.04
+task tm:linux:create -- debian-13
+task tm:linux:create -- mint-27
+```
+
+Each takes 15 to 35 minutes and builds its VM in `~/vm/linux/<system>`.
+Then, before a release:
+
+```
+task -x tm:linux:e2e
+task e2e:package
+task -x tm:linux:tray
+```
+
+The first runs the suite in the five VMs, two at a time (2 h 47 min), and
+leaves `~/vm/reports/linux-<commit>.txt`, which names every test that
+passed, failed or was skipped for each system; the second runs the package
+tests (22 min). The third is the tray check below. What these cannot
+check is the hand checks at the end of this section.
+
+### The tray check (LUI-04, DUI-01 to DUI-04)
+
+`task -x tm:linux:tray` checks the package as a user meets it, on the
+five desktops: CachyOS and Kubuntu with KDE Plasma, Ubuntu with GNOME,
+Linux Mint with Cinnamon and Debian with Xfce. For `HEAD` of your
+checkout (pushed or not) it builds the packages with `task package`, and
+then, per desktop, two at a time:
+
+1. boots a new VM on the desktop's installed base (a fresh system with no
+   development tools, see [Developer setup](setup.md#the-desktop-vms-for-the-tray-check));
+2. installs the `.deb` with `apt-get` or the Arch package with `pacman -U`,
+   as a user would;
+3. starts the tray program and photographs the notice for a user outside
+   the group `hlab`;
+4. adds the user to the group, restarts the VM, starts the cloud, creates
+   a project, a token and a server `web1`;
+5. starts the tray program again and photographs the icon with the state
+   of the cloud, the menu, the window and the console window (the console
+   shows the server's screen; a failed first connection counts as a
+   failed step);
+6. on Debian only: checks the names of hlab (below).
+
+The screen shows `start <system>` and `end <system> passed`, `failed` or
+`aborted`, and the last line is `sheet: <path>`. All five took about 450 s
+once the bases existed. Exit codes: 0 all passed, 1 a step failed,
+2 refused (nothing started: a tool is missing on the host, `hlabd-dev`
+or another QEMU VM runs, or an SSH port 2251 to 2255 is in use), 3 a
+system aborted (the package, the boot or SSH failed). Use `task -x` for
+the real exit code. A first run also builds
+`~/vm/cache/tray-seed.tar`, a small copy of the images of the dev service
+data, so that the cloud in the VMs starts without downloads; it needs the
+dev service's data folder to exist on the host.
+
+The files are in `~/vm/reports` (`HLAB_TM_REPORTS` for another folder):
+`tray-<sha>.html` is the sheet, and `tray-<sha>/<system>/` has the pictures
+(`notice.png`, `icon.png`, `menu.png`, `window.png`, `console.png`), `steps.txt`
+with the result of each step, `package.txt`, `run.log` and, on Debian,
+`names.txt`. `HLAB_TM_LINUX_SYSTEMS` limits the run to some systems.
+
+#### Look at the sheet
+
+Open `~/vm/reports/tray-<sha>.html` in a browser. It is one file with the
+pictures embedded; each picture is labelled with its desktop and step and
+the result of the step. Its title names the commit and says "with local
+changes" when the working tree was not clean. This look is the manual
+check of LUI-04 and DUI-01 to DUI-04. For each desktop:
+
+- Notice: names the group `hlab` and the command
+  `sudo usermod -aG hlab <user>` with the advice to log in again; it is
+  readable and not cut off.
+- Icon: the HLab icon is sharp and shows the state of the cloud (running).
+- Menu: the status line, "Open HLab", "Stop cloud" and "Quit".
+- Window: opens with the HLab icon in its title bar and the project's
+  views.
+- Console: shows the server's screen, not an error or an empty frame.
+
+Any desktop that shows no icon is a result to note, not to hide.
+
+#### Names of hlab on Debian with Xfce (DUI-04)
+
+On Debian the run adds a zone `lab.test` with the record `web` that points
+at the server (hlab gives servers no name of their own, so
+`<server>.<project>.hlab.test` does not exist), and the sheet shows
+`names.txt` as text: `api.hetzner.internal`, `web.lab.test` and
+`debian.org` each resolve while the cloud runs, NetworkManager is active
+and systemd-resolved is not. The check passes when the sheet says
+`names passed`.
+
+### Hand checks in a run VM
+
+Two checks need a person: shutting the machine down while the cloud runs,
+and removing the package. They run in the VM of the last tray run: the run
+VMs stay, shut down, in `~/vm/linux-desktop/run/<system>` until the next
+run, with the package installed, the user in the group `hlab` and a
+project with one server. The VMs run headless; start one and work over
+SSH (the user is `tester`, with `sudo` without a password):
+
+```
+export HLAB_TM_LINUX_PORT_OFFSET=10 HLAB_TM_QEMU_PREFIX=hlab-desktop
+export HLAB_TM_LINUX_VMS=~/vm/linux-desktop/run
+scripts/testmachine/linux/vm.sh debian-13 start
+ssh -i ~/vm/linux-desktop/run/debian-13/id_ed25519 -p 2254 tester@127.0.0.1
+```
+
+The ports are 2251 (`cachyos`), 2252 (`kubuntu-26.04`), 2253
+(`ubuntu-26.04`), 2254 (`debian-13`) and 2255 (`mint-27`). Stop the VM
+with `scripts/testmachine/linux/vm.sh debian-13 stop`. The next tray run
+replaces the run VMs.
+
+#### Shutdown with a running cloud (LLIFE-05)
+
+- Start: SSH into the run VM; start it with `vm.sh` as above.
+- Setup: `stop_behaviour = "save"` in `/etc/hlab/settings.toml` (the
+  default; the file may not mention it). Run `hlab cloud start`; it ends
+  with `the cloud is running`. The run VM has the server `web1` of the
+  tray run. The VM has no `hcloud`; the token of the run is in `~/tok`.
+  List the servers with `python3` (Ubuntu, Mint and Kubuntu have no
+  `curl`), which does not print the token:
+  ```
+  python3 -c 'import json,os,urllib.request as u; r=u.Request("http://api.hetzner.internal/v1/servers", headers={"Authorization":"Bearer "+open(os.path.expanduser("~/tok")).read().strip()}); print([(s["name"],s["status"]) for s in json.load(u.urlopen(r))["servers"]])'
+  ```
+  The answer lists `web1` with its `status`, `running` or `off`.
+- Steps:
+  1. `sudo systemctl poweroff` while the cloud runs.
+  2. Start the VM again with `vm.sh start` and SSH in. Run `hlab cloud
+     status`.
+  3. `tail -n 5 /var/log/hlab/hlabd.log`
+  4. `hlab cloud start`, then the server list from the setup.
+  5. Optional: set `stop_behaviour = "shutdown"` in the file with
+     `sudoedit /etc/hlab/settings.toml` and repeat steps 1 to 4.
+- Expected: the shutdown waits for HLab and does not hang. The log ends
+  with `cloud stopped` and has no `cloud stopped with errors`. After the
+  restart `hlab cloud status` says `state: stopped`; the cloud does not
+  start by itself. With `save` the server runs again after the start and
+  keeps its state (`running`); with `shutdown` it is `off`.
+
+#### Remove the package
+
+- Start: SSH into the run VM; start it with `vm.sh` as above.
+- Setup: HLab installed, the cloud running (start it if not).
+- Steps on Debian-family systems:
+  1. `sudo apt remove hlab`
+  2. Read the text it prints at the end.
+  3. `ls /etc/needrestart/conf.d/hlab.conf` and `ls /etc/hlab /var/lib/hlab`
+  4. `sudo apt purge hlab`
+  5. `sudo find / -xdev -iname '*hlab*' -not -path '/proc/*' 2>/dev/null`
+     and `getent group hlab`
+  6. `find ~ -iname '*hlab*'` and `ip -br a`
+- Steps on CachyOS:
+  1. `sudo pacman -R hlab`
+  2. Read the text it prints at the end, and run the printed `sudo rm -rf`
+     command as your own user.
+  3. The `find` and `getent` commands of steps 5 and 6 above.
+- Expected: the removal stops the cloud and deletes its VMs and bridge
+  before it removes the files. On Debian-family systems the text says that
+  `sudo apt purge hlab` deletes the kept settings, state and logs; after
+  `apt remove` the configuration file
+  `/etc/needrestart/conf.d/hlab.conf` and the kept data are still there.
+  On CachyOS the text prints "To delete the kept settings, state and logs
+  of HLab, run:" with one `sudo rm -rf` command. After the purge (or that
+  command) the first `find` lists nothing, the one in the home folder only
+  the copied package file, no network interface of HLab is left, and only
+  the group `hlab` stays.
 
 ## Reading the documentation
 

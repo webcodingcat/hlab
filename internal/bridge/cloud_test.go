@@ -573,3 +573,90 @@ func testEndAllFaults(t *testing.T) {
 		t.Errorf("EndAllFaults error %q, want the message \"the cloud is not running\"", err)
 	}
 }
+
+// testKVMTray checks the tray's status and tooltip of a running cloud with
+// and without the problem kvm_missing (LHOST-02).
+func testKVMTray(t *testing.T) {
+	const slow = "Cloud running without KVM, servers run slower"
+	kvm := cloudstatus.Problem{Code: "kvm_missing", Message: "/dev/kvm is not usable, servers run slower"}
+	other := cloudstatus.Problem{Code: "dns_conflict", Message: "port 53 is taken"}
+	cases := []struct {
+		name     string
+		problems []cloudstatus.Problem
+		status   string
+	}{
+		{"kvm_missing", []cloudstatus.Problem{kvm}, slow},
+		{"kvm_missing among others", []cloudstatus.Problem{other, kvm}, slow},
+		{"no problem", nil, "Cloud running"},
+		{"other problem", []cloudstatus.Problem{other}, "Cloud running"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := bridge.Tray(bridge.State{State: "running", Problems: tc.problems})
+			if m.Status != tc.status {
+				t.Errorf("status line %q, want %q", m.Status, tc.status)
+			}
+			if want := "HLab: " + tc.status; m.Tooltip != want {
+				t.Errorf("tooltip %q, want %q", m.Tooltip, want)
+			}
+			if m.CloudItem != "Stop cloud" || m.CloudAction != "stop" {
+				t.Errorf("cloud item %q with action %q, want \"Stop cloud\" with action \"stop\"", m.CloudItem, m.CloudAction)
+			}
+		})
+	}
+}
+
+// testGroupNotice checks the state and tray of a user outside the
+// profile's group: the notice with the join command, the cloud item
+// disabled, and no start asked of the service manager (LLIFE-02).
+func testGroupNotice(t *testing.T) {
+	scm := &fakeSCM{state: sysint.StateStopped, afterStart: sysint.StateStarting}
+	f := newFakeMgmt(t, statusMux())
+	f.down.Store(true)
+	rec := &changes{}
+	c := bridge.NewCloud(bridge.CloudDeps{
+		Service:    scm,
+		Client:     f.client(),
+		StatusFile: filepath.Join(t.TempDir(), "status.json"),
+		Interval:   pollInterval,
+		OnChange:   rec.add,
+		Membership: func() (string, string, bool) { return "hlab", "alice", false },
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+
+	s := waitCloud(t, c, rec, "state not_in_group", func(s bridge.State) bool { return s.State == "not_in_group" })
+	if s.Group != "hlab" || s.JoinCommand != sysint.JoinCommand("hlab", "alice") {
+		t.Errorf("state not_in_group with group %q and join command %q, want %q and %q", s.Group, s.JoinCommand, "hlab", sysint.JoinCommand("hlab", "alice"))
+	}
+
+	m := bridge.Tray(s)
+	if m.Status != "Your user is not in the group hlab" {
+		t.Errorf("status line %q, want %q", m.Status, "Your user is not in the group hlab")
+	}
+	if m.Icon != "error" {
+		t.Errorf("icon %q, want \"error\"", m.Icon)
+	}
+	if m.CloudAction != "" {
+		t.Errorf("cloud item %q with action %q, want the item disabled", m.CloudItem, m.CloudAction)
+	}
+
+	_ = callWithin(t, "Start outside the group", func() error { return c.Start(false) })
+	scm.mu.Lock()
+	starts := len(scm.starts)
+	scm.mu.Unlock()
+	if starts != 0 {
+		t.Errorf("the service manager was asked to start %d times outside the group, want none", starts)
+	}
+	if got := c.Status().State; got != "not_in_group" {
+		t.Errorf("state after Start outside the group %q, want not_in_group", got)
+	}
+}

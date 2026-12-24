@@ -86,21 +86,6 @@ func (e *env) deleteZone(id int64) error {
 	return nil
 }
 
-// hostLookup asks the host resolver (through NRPT) for the A records of a
-// name or, for an IP address, its PTR names.
-func hostLookup(query string, ptr bool) ([]string, error) {
-	q := strings.ReplaceAll(query, "'", "''")
-	script := "ConvertTo-Json -Compress -InputObject @(Resolve-DnsName -Name '" + q + "' -Type A -DnsOnly -ErrorAction Stop |" +
-		" ForEach-Object { $_.IP4Address } | Where-Object { $_ })"
-	if ptr {
-		script = "ConvertTo-Json -Compress -InputObject @(Resolve-DnsName -Name '" + q + "' -Type PTR -DnsOnly -ErrorAction Stop |" +
-			" ForEach-Object { $_.NameHost } | Where-Object { $_ })"
-	}
-	var got []string
-	err := powershellJSON(context.Background(), script, &got)
-	return got, err
-}
-
 // getentFields parses `getent -s dns hosts` output: the address followed by
 // the names. Only DNS is asked, so /etc/hosts cannot answer.
 func getentFields(r result) []string {
@@ -120,7 +105,7 @@ func getentMatches(fields []string, want string, ptr bool) bool {
 }
 
 // resolvesEverywhere checks that query resolves to want from the host, from
-// the WSL2 distro and from the server, each within dnsWait. With ptr the
+// the WSL2 distro (none on Linux) and from the server, each within dnsWait. With ptr the
 // query is an IPv4 address and want its PTR name.
 func resolvesEverywhere(t *testing.T, e *env, srv *server, w *wslEnv, query, want string, ptr bool) {
 	t.Helper()
@@ -142,13 +127,15 @@ func resolvesEverywhere(t *testing.T, e *env, srv *server, w *wslEnv, query, wan
 	}
 
 	cmd := "getent -s dns hosts " + query
-	var wslLast result
-	if err := waitFor(dnsWait, 3*time.Second, func() (bool, error) {
-		r, err := w.run(context.Background(), time.Minute, nil, cmd+"\n")
-		wslLast = r
-		return err == nil && getentMatches(getentFields(r), want, ptr), nil
-	}); err != nil {
-		t.Errorf("WSL2 %s: %s did not give %s: %v\n%s", w.distro, cmd, want, err, wslLast)
+	if w != nil {
+		var wslLast result
+		if err := waitFor(dnsWait, 3*time.Second, func() (bool, error) {
+			r, err := w.run(context.Background(), time.Minute, nil, cmd+"\n")
+			wslLast = r
+			return err == nil && getentMatches(getentFields(r), want, ptr), nil
+		}); err != nil {
+			t.Errorf("WSL2 %s: %s did not give %s: %v\n%s", w.distro, cmd, want, err, wslLast)
+		}
 	}
 
 	var srvLast result
@@ -165,7 +152,7 @@ func resolvesEverywhere(t *testing.T, e *env, srv *server, w *wslEnv, query, wan
 // and from a server.
 func testDNS02(t *testing.T) {
 	e, srv := sharedServer(t)
-	_, w := sharedWSL(t)
+	w := hostWSL(t)
 	const addr = "198.51.100.7"
 	zone := zoneName("dns02")
 	e.createZone(t, zone, []map[string]any{{
@@ -252,7 +239,7 @@ func testDNS03(t *testing.T) {
 // from WSL2 and from the server.
 func testRDNS02(t *testing.T) {
 	e, srv := sharedServer(t)
-	_, w := sharedWSL(t)
+	w := hostWSL(t)
 	ptr := "rdns02." + harness.runID + ".example.com"
 	path := fmt.Sprintf("/servers/%d/actions/change_dns_ptr", srv.ID)
 

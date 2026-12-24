@@ -525,6 +525,50 @@ func TestFloatingIPs(t *testing.T) {
 			t.Errorf("after assign: server floating_ips %v, want %d", got, ip.ID)
 		}
 	})
+
+	t.Run("CLI-02/create_queue", func(t *testing.T) {
+		e := newFIPEnv(t)
+		s := createServer(t, e, "busy", "cx23", "fsn1")
+		vol := createVolume(t, e)
+
+		releaseAttach := e.fake.Block("AttachDisk")
+		t.Cleanup(sync.OnceFunc(releaseAttach))
+		attach := startAction(t, e.Do(http.MethodPost, fmt.Sprintf("/volumes/%d/actions/attach", vol), map[string]any{"server": s.ID}), "attach volume")
+		waitCall(t, e, "AttachDisk", "attach volume")
+		e.gate.Close()
+
+		resp := e.Do(http.MethodPost, "/floating_ips", map[string]any{"name": "queued", "type": "ipv4", "server": s.ID})
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST /floating_ips with server %d while a volume attaches to it: status %d (%s), want 201",
+				s.ID, resp.StatusCode, apitest.ErrorCode(t, resp))
+		}
+		var b struct {
+			FloatingIP fipView         `json:"floating_ip"`
+			Action     *apitest.Action `json:"action"`
+		}
+		apitest.Decode(t, resp, &b)
+		if b.Action == nil {
+			t.Fatalf("POST /floating_ips with server: action null, want a running assign_floating_ip")
+		}
+		if b.Action.Command != "assign_floating_ip" || b.Action.Status != "running" {
+			t.Errorf("POST /floating_ips with server: action %q %q, want assign_floating_ip running", b.Action.Command, b.Action.Status)
+		}
+
+		releaseAttach()
+		releaseAssign := e.gate.Next(t, "assign queued behind the volume attach")
+		if a := e.GetAction(attach.ID); a.Status != "success" {
+			t.Errorf("volume attach when the queued assign worked: %q, want success", a.Status)
+		}
+		releaseAssign()
+		e.gate.Open()
+		waitSuccess(t, e, b.Action.ID, "assign_floating_ip of the create")
+		if got := serverOf(mustFIP(t, e, b.FloatingIP.ID)); got != s.ID {
+			t.Errorf("after the create's assign: server %d, want %d", got, s.ID)
+		}
+		if got := getServer(t, e, s.ID).PublicNet.FloatingIPs; !slices.Contains(got, b.FloatingIP.ID) {
+			t.Errorf("after the create's assign: server floating_ips %v, want %d", got, b.FloatingIP.ID)
+		}
+	})
 }
 
 // startAction expects 201 for the action request and returns the action,

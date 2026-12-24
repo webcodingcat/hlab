@@ -1,0 +1,29 @@
+#!/bin/sh
+case "$1" in
+remove | purge)
+    if [ -d /run/systemd/system ]; then systemctl --system daemon-reload >/dev/null || true; fi
+    if command -v nmcli >/dev/null 2>&1 && systemctl is-active --quiet NetworkManager >/dev/null 2>&1; then nmcli general reload conf >/dev/null 2>&1 || true; fi
+    ;;
+esac
+case "$1" in
+purge)
+    list=/var/lib/hlab/purge-paths
+    if [ -f "$list" ]; then
+        while read -r op path; do
+            case "$path" in
+            /) continue ;;
+            /*) ;;
+            *) continue ;;
+            esac
+            case "$op" in
+            rm-rf) rm -rf -- "$path" || true ;;
+            rmdir) rmdir -- "$path" 2>/dev/null || true ;;
+            esac
+        done <"$list"
+        rm -f "$list" || true
+    else
+        rm -rf /etc/hlab /var/lib/hlab /var/log/hlab || true
+    fi
+    ;;
+esac
+exit 0

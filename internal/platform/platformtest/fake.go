@@ -36,6 +36,7 @@ type vm struct {
 	holdShutdown bool
 	sample       *platform.Sample
 	nics         []platform.NICSpec
+	discard      bool           // the next start of a Saved VM discards its state
 	iops         map[string]int // disk path -> MaximumIOPS set with SetDiskIOPS
 }
 
@@ -49,6 +50,7 @@ type Fake struct {
 	calls    []Call
 	failNext map[string][]error
 	blocks   map[string][]chan struct{}
+	ext      string
 }
 
 var _ platform.Platform = (*Fake)(nil)
@@ -61,11 +63,41 @@ func NewFake() *Fake {
 		disks: map[string]int64{},
 		res: platform.Resources{
 			MemoryMB: 64 * 1024, FreeMemoryMB: 64 * 1024,
-			LogicalCPUs: 16, FreeDiskBytes: 1 << 40,
+			LogicalCPUs: 16, FreeDiskBytes: 1 << 40, Accelerated: true,
 		},
 		failNext: map[string][]error{},
 		blocks:   map[string][]chan struct{}{},
+		ext:      "vhdx",
 	}
+}
+
+// SetDiskExt sets what DiskExt returns (default "vhdx").
+func (f *Fake) SetDiskExt(ext string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ext = ext
+}
+
+// DiskExt returns the configured extension.
+func (f *Fake) DiskExt() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ext
+}
+
+// ImportImage records the call with dst as Arg and writes dst.
+func (f *Fake) ImportImage(ctx context.Context, src, format, dst string) error {
+	if err := f.begin(ctx, "ImportImage", "", dst); err != nil {
+		return err
+	}
+	defer f.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return errOf(platform.Failed, "ImportImage", "%v", err)
+	}
+	if err := os.WriteFile(dst, []byte(format), 0o644); err != nil {
+		return errOf(platform.Failed, "ImportImage", "%v", err)
+	}
+	return nil
 }
 
 // SetResources sets what HostResources returns.
@@ -275,6 +307,16 @@ func (f *Fake) DeleteVM(ctx context.Context, name string) error {
 	return nil
 }
 
+// DiscardSavedState makes the next start of the Saved VM name run it from
+// its disk and return an error wrapping platform.ErrStateDiscarded.
+func (f *Fake) DiscardSavedState(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if v, ok := f.vms[name]; ok {
+		v.discard = true
+	}
+}
+
 // Power applies op: Start, Reboot, Reset run the VM; Stop turns it off;
 // Shutdown turns it off unless HoldShutdown was called; Save saves it;
 // Pause pauses a Running or Paused VM (InvalidState otherwise); Resume
@@ -290,6 +332,10 @@ func (f *Fake) Power(ctx context.Context, name string, op platform.PowerOp) erro
 	}
 	switch op {
 	case platform.PowerStart, platform.PowerReboot, platform.PowerReset:
+		if op == platform.PowerStart && v.state == platform.StateSaved && v.discard {
+			v.discard, v.state = false, platform.StateRunning
+			return errOf(platform.Failed, "Power", "%w", platform.ErrStateDiscarded)
+		}
 		v.state = platform.StateRunning
 	case platform.PowerStop:
 		v.state = platform.StateOff

@@ -105,15 +105,17 @@ action holds it.
 
 | Endpoint | Waits for actions on | Refuses |
 |---|---|---|
-| `POST /servers/{id}/actions/attach_to_network`, `POST /servers/{id}/actions/detach_from_network`, `POST /servers/{id}/actions/change_alias_ips` | the network | the server |
-| `POST /load_balancers/{id}/actions/attach_to_network`, `POST /load_balancers/{id}/actions/detach_from_network` | the network | the load balancer |
+| `POST /servers/{id}/actions/attach_to_network`, `POST /servers/{id}/actions/detach_from_network`, `POST /servers/{id}/actions/change_alias_ips` | the network and actions that only queue on the server | an action that changes the server itself |
+| `POST /load_balancers/{id}/actions/attach_to_network`, `POST /load_balancers/{id}/actions/detach_from_network` | the network and target and service actions of the load balancer | an action that changes the load balancer itself |
 | `POST /networks/{id}/actions/add_subnet`, `POST /networks/{id}/actions/delete_subnet`, `POST /networks/{id}/actions/add_route`, `POST /networks/{id}/actions/delete_route` | the network | - |
 | `POST /load_balancers/{id}/actions/add_target`, `POST /load_balancers/{id}/actions/remove_target`, `POST /load_balancers/{id}/actions/add_service`, `POST /load_balancers/{id}/actions/update_service`, `POST /load_balancers/{id}/actions/delete_service` | the load balancer and its target servers | - |
 | `POST /volumes/{id}/actions/attach`, `POST /volumes/{id}/actions/detach`, `POST /volumes` with `server` | the server | the volume |
-| `POST /floating_ips/{id}/actions/assign`, `POST /floating_ips/{id}/actions/unassign` | the server | the floating IP |
-| `POST /primary_ips/{id}/actions/assign`, `POST /primary_ips/{id}/actions/unassign` | the server | the primary IP |
+| `POST /floating_ips/{id}/actions/assign`, `POST /floating_ips/{id}/actions/unassign`, `POST /floating_ips` with `server` | the server | the floating IP |
+| `POST /primary_ips/{id}/actions/assign`, `POST /primary_ips/{id}/actions/unassign`, `POST /primary_ips` with `assignee_id` | the server | the primary IP |
 | `POST /firewalls/{id}/actions/apply_to_resources`, `POST /firewalls/{id}/actions/remove_from_resources` | the servers | the firewall |
 | `POST /servers` with `firewalls` (its firewall actions) | the firewall | - |
+| `POST /servers/{id}/actions/change_dns_ptr` | actions that only queue on the server | an action that changes the server itself |
+| any command on a server while its automatic daily backup (`create_image`) runs | the backup | - |
 | `POST /zones/{id}/rrsets`, `DELETE /zones/{id}/rrsets/{rr_name}/{rr_type}` and the RRSet actions | the zone | - |
 
 ## POST /servers
@@ -180,17 +182,26 @@ action holds it.
   not `running` the action answers 409 `conflict`. When the cloud stops
   during the action, the action ends with `server_error` at the next
   start, and the server no longer receives the new password.
+- A `start_server` action whose saved state cannot be loaded on Linux, for
+  example after a QEMU update, discards the state and boots the server from
+  its disk. The server runs; the action carries the HLab error code
+  `saved_state_discarded`, and the log has a warning.
 - `request_console` works in every server state, also while another
   action runs, and records a finished `request_console` action; the
   server does not change. `wss_url` is
   `wss://console.hetzner.internal/?server_id=<id>&token=<uuid>`, served
   by hlabd on port 8781 of the second address of `public_range`
-  (`198.19.0.2:8781` by default) behind a TCP forward on port 443 of the
+  (`198.19.0.2:8781` by default; on Linux `127.0.0.1:8781`, reached by the
+  appliance through its user network) behind a TCP forward on port 443 of the
   appliance, with a certificate the HLab CA issues at every cloud start.
   The token allows one connection, started within one minute. The
-  console speaks RFB 3.8 with VNC Authentication only, Raw encoding and
-  the DesktopSize pseudo-encoding, and shows the Hyper-V screen of the
-  VM; a wrong password fails the VNC handshake with a reason, and an
+  console speaks RFB 3.8 with VNC Authentication only; on Windows with
+  Raw encoding and the DesktopSize pseudo-encoding, on Linux QEMU's own
+  RFB server answers and every encoding the client asks for passes
+  through. It shows the screen of the
+  VM (Hyper-V's on Windows, QEMU's VNC on Linux, where the password has 8
+  characters, a server that is off does not connect and the console closes
+  when the server powers off or is saved); a wrong password fails the VNC handshake with a reason, and an
   unknown, used, expired or foreign token gets HTTP 403 before the
   WebSocket upgrade.
 
