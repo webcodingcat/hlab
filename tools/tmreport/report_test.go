@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -288,6 +289,9 @@ func TestReport(t *testing.T) {
 		sha := "0123456789abcdef0123456789abcdef01234567"
 		dir := t.TempDir()
 		bin := filepath.Join(dir, "tmreport")
+		if runtime.GOOS == "windows" {
+			bin += ".exe"
+		}
 		if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 			t.Fatalf("build tmreport: %v\n%s", err, out)
 		}
