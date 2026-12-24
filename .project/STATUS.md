@@ -1,4 +1,4 @@
-STATUS: MANUAL_CHECK
+STATUS: DONE
 
 <!-- Allowed values: IDEA, IDEA_DONE, SPEC_REVIEW, READY, IN_PROGRESS, MANUAL_CHECK, BLOCKED, DONE -->
 
@@ -26,7 +26,7 @@ STATUS: MANUAL_CHECK
      phases/<id>/CHECKS.md. /wcc:project walks through them at the end of the
      milestone. -->
 
-- DOC-13 (41): the developer guide describes building and installing hlab from source on Linux
+- none
 
 
 ## Open decisions
